@@ -3,36 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111820">
+  <meta name="theme-color" content="#f4f3ee">
   <meta name="description" content="Draft an all-time Manchester United XI and take on ten legendary United sides. One defeat and your run is over.">
   <title>The Stretford Gauntlet — draft a Manchester United XI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="polish.css">
+  
   <script src="data.js" defer></script>
+  <script src="match-engine.js" defer></script>
   <script src="game.js" defer></script>
 </head>
 <body>
   <div class="wrap">
     <header class="top">
       <div class="brand"><span class="brand-mark" aria-hidden="true">SG<span>77</span></span><div><div class="eyebrow">OLD TRAFFORD / THE DRAFT ROOM</div><h1>STRETFORD <span>GAUNTLET</span></h1></div></div>
-      <div class="top-right"><a class="top-link" href="/">← Zaid Tactics Board</a><div class="sub"><span class="live-dot"></span> Eleven players. Ten historic opponents. One run.</div></div>
-    </header>
+      <div class="top-right"><a class="top-link" href="/">← Zaid Tactics Board</a><nav><button id="game-home" class="text-button">Your runs</button><button id="help-open" class="text-button">How to play</button></nav></div>
+    </header><div class="journey" id="journey" aria-label="Run progress"></div>
 
     <main>
       <section class="screen on" id="s-setup">
         <div class="setup">
           <div class="resume" id="resume"><div><b>You have a run in progress</b><span id="resume-desc"></span></div><div class="actions"><button class="btn" id="resume-go">Resume run</button><button class="btn ghost" id="resume-drop">Abandon it</button></div></div>
-          <div class="setup-intro"><div class="eyebrow">01 / BUILD THE SIDE</div><h2>YOUR UNITED XI.<br><em>ONE WAY THROUGH.</em></h2><p class="rules">Draft eleven players from fourteen spins, then face ten historic United sides. Shared playing time strengthens chemistry; wrong positions and poor links lower your rating. Heroes and partnerships bring bonuses. Win a match to choose a new boost for your run.</p><div class="steps"><span><b>01</b> Choose manager</span><span><b>02</b> Draft XI</span><span><b>03</b> Wildcard</span><span><b>04</b> Survive ten matches</span></div></div>
+          <div class="setup-intro"><div class="eyebrow">01 / BUILD THE SIDE</div><h2>Eleven legends.<br><em>Your United story.</em></h2><p class="rules">Build an all-time United XI. Find the partnerships. Take on ten historic sides. Fourteen picks, one wildcard, and a little Old Trafford magic.</p><div class="steps"><span><b>01</b> Choose manager</span><span><b>02</b> Draft XI</span><span><b>03</b> Wildcard</span><span><b>04</b> Survive ten matches</span></div><div class="intro-start"><div class="actions"><button class="btn" id="start">Start the draft <span aria-hidden="true">↗</span></button><button class="btn ghost" id="daily">Daily challenge</button></div><div class="note" id="dailynote"></div></div></div>
           <div class="setup-grid"><div class="setup-controls">
             <div><h3>Eras in the draft pool</h3><div class="eras" id="eras"></div><div class="note" id="eranote"></div></div>
             <div><h3>Formation</h3><div class="formations" id="formations"></div></div>
             <div class="modes"><h3>Mode</h3><button class="chip" id="hardcore" aria-pressed="false">Hardcore — hide ratings and chemistry</button></div>
-            <div class="actions"><button class="btn" id="start">Start the draft <span aria-hidden="true">↗</span></button><button class="btn ghost" id="daily">Daily challenge</button></div>
-            <div class="note" id="dailynote"></div>
+            
+            
           </div><aside class="setup-sidebar">
             <div class="sidebar-head"><span class="eyebrow">THE RUN</span><b>10 MATCHES</b></div>
             <details><summary>The opponents and their traits</summary><div class="opplist" id="opplist"></div></details>
@@ -62,8 +62,8 @@
             <div class="rating-breakdown" id="st-breakdown"></div>
             <div class="link-guide"><span><i class="strong"></i> Strong link</span><span><i class="partial"></i> Partial link</span><span><i class="weak"></i> No shared time</span></div>
             <div class="tray"><div class="trayhead"><div class="spins">Spin <span id="spin-n">1</span> of 14</div><button class="btn ghost" id="skip">Skip all three</button></div><div class="offers" id="offers"></div><div class="note" id="note">Pick a player, then tap a slot on the pitch.</div></div>
-            <div class="note" id="perks"></div>
-            <div class="actions"><button class="btn" id="finish" disabled>Done — to the wildcard</button></div>
+            <details class="draft-guide"><summary>Your manager & partnerships</summary><div class="note" id="perks"></div></details>
+            <div class="actions"><button class="btn ghost" id="undo-pick" disabled>Undo last pick</button><button class="btn" id="finish" disabled>Done — to the wildcard</button></div>
             <div class="detail" id="detail"></div>
             <details><summary class="small-summary">Who you'll face</summary><div class="opplist" id="opplist2"></div></details>
           </div>
@@ -83,15 +83,15 @@
 
       <section class="screen" id="s-gauntlet">
         <div class="gauntlet">
-          <div><div class="stat"><div><small>Your team rating</small><b id="g-rating">–</b></div></div><div class="rating-breakdown" id="g-breakdown"></div><div class="run-perks" id="run-perks"></div><div class="ladder" id="ladder"></div><div class="actions"><button class="btn ghost" id="reshape">Change formation (once per run)</button></div><div id="reshape-panel" hidden><div class="formations" id="reshape-forms"></div><div class="pitchwrap" id="reshape-pitch"></div><div class="note" id="reshape-note"></div><div class="actions"><button class="btn" id="reshape-ok">Confirm</button><button class="btn ghost" id="reshape-cancel">Cancel</button></div></div></div>
-          <div><div class="matchcard"><div class="vs"><div class="t">Your XI<small id="g-mgr"></small></div><div class="sc" id="score">0–0</div><div class="t" id="opp-name">–<small id="opp-mgr"></small></div></div><div class="clock" id="clock">Kick-off</div><div class="oppxi" id="opp-xi"></div><div class="trait" id="trait"></div><div class="log" id="log" aria-live="polite"></div><div class="after" id="after"><button class="btn" id="kickoff">Kick off</button><button class="btn ghost" id="skipsim" hidden>Skip to full-time</button></div></div></div>
+          <div><div class="stat"><div><small>Your team rating</small><b id="g-rating">–</b></div></div><div class="rating-breakdown" id="g-breakdown"></div><div class="run-perks" id="run-perks"></div><div class="ladder" id="ladder"></div><details class="your-lineup"><summary>Your starting XI</summary><div class="pitchwrap" id="match-pitch"></div></details><div class="actions"><button class="btn ghost" id="reshape">Change formation (once per run)</button></div><div id="reshape-panel" hidden><div class="formations" id="reshape-forms"></div><div class="pitchwrap" id="reshape-pitch"></div><div class="note" id="reshape-note"></div><div class="actions"><button class="btn" id="reshape-ok">Confirm</button><button class="btn ghost" id="reshape-cancel">Cancel</button></div></div></div>
+          <div><div class="matchcard"><div class="eyebrow" id="round-label"></div><div class="vs"><div class="t">Your XI<small id="g-mgr"></small></div><div class="sc" id="score">0–0</div><div class="t" id="opp-name">–<small id="opp-mgr"></small></div></div><div class="clock" id="clock">Kick-off</div><div class="oppxi" id="opp-xi"></div><div class="trait" id="trait"></div><div class="log" id="log" aria-live="polite"></div><div class="after" id="after"><button class="btn" id="kickoff">Kick off</button><button class="btn ghost" id="skipsim" hidden>Skip to full-time</button></div></div></div>
         </div>
       </section>
 
       <section class="screen" id="s-result"><div class="result"><figure class="lineup-figure"><canvas id="card" width="1080" height="1460" aria-label="Your final Manchester United lineup and gauntlet result"></canvas><figcaption>Your final XI, positions and links are included in the image.</figcaption></figure><div class="share"><h2 id="r-title">Run over</h2><div class="note" id="r-sub"></div><div class="detail on" id="verdict"></div><div class="lineup-summary" id="result-lineup"></div><textarea id="r-text" readonly aria-label="Shareable result"></textarea><div class="actions"><button class="btn" id="share-image">Share lineup image</button><button class="btn ghost" id="copy">Copy result</button><button class="btn ghost" id="save">Save lineup image</button><button class="btn ghost" id="copyfull">Copy full breakdown</button></div><div class="note" id="savetip"></div><div id="newach"></div><button class="btn ghost" id="again">Play again</button></div></div></section>
-    </main>
+    </main><dialog id="help-dialog"><button class="text-button" id="help-close" autofocus>Close ×</button><div class="eyebrow">The matchday guide</div><h2>Build a side.<br>Make history.</h2><ol><li><b>Choose your manager.</b> Familiar players gain chemistry. Each manager brings a style.</li><li><b>Draft your eleven.</b> Pick one of three cards, then a pitch position. Green fits naturally; amber is a small penalty; red is a big one. Preview numbers show the result before you place.</li><li><b>Build connections.</b> Teammates from overlapping United seasons link together. Famous partnerships add bonuses. You can swap positions by tapping two players.</li><li><b>Use your wildcard.</b> Three 88+ cards, one optional substitution. Cancel or undo freely before entering.</li><li><b>Run the gauntlet.</b> Win to earn a positive perk. Draws go to extra time and penalties. One defeat ends the run.</li></ol><p>Career ratings stay on unplaced cards. On the pitch, the large number includes position, chemistry and perks. Ratings are subjective; chemistry uses estimated shared playing time.</p></dialog>
 
-    <footer class="foot"><span>Unofficial fan project — not affiliated with or endorsed by Manchester United FC. <small class="inspiration">Inspired by <a href="https://kopgauntlet.com/" target="_blank" rel="noopener noreferrer">Kop Gauntlet</a>.</small></span><span class="meta">The Stretford Gauntlet · v1.0</span></footer>
+    <footer class="foot"><span>Unofficial fan project — not affiliated with or endorsed by Manchester United FC. <small class="inspiration">Inspired by <a href="https://kopgauntlet.com/" target="_blank" rel="noopener noreferrer">Kop Gauntlet</a>.</small></span><span class="meta">The Stretford Gauntlet · v2.0</span></footer>
   </div>
 </body>
 </html>
