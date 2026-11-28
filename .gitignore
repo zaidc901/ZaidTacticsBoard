@@ -7,3 +7,7 @@ dist/
 
 .codex-*.log
 .codex-*.png
+
+# Generated PitchAPI snapshot (built in CI) and its raw-response cache
+.cache/
+public/data/pl/
