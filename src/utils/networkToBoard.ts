@@ -50,7 +50,8 @@ export function networkToBoard(network: TeamNetwork, lineup: TeamLineup | undefi
   starterIds.forEach(id => add(id, true));
   // Starters with no coordinates anywhere: spread along their own half instead of stacking.
   players.filter(p => p.starter && p.x === 0.5 && p.y === 0.5).forEach((p, i, list) => Object.assign(p, teamPointToBoard(0.3, (i + 1) / (list.length + 1), format)));
-  for (const p of lineup?.players ?? []) if (!p.starter && nodeById.has(p.playerId)) add(p.playerId, false);
+  // PitchAPI's network stops at the first substitution, so substitutes come from the lineup's bench.
+  for (const p of lineup?.players ?? []) if (!p.starter) add(p.playerId, false);
   for (const n of network.nodes) if (!players.some(p => p.sourceId === n.playerId)) add(n.playerId, false);
 
   const index = new Map(players.map((p, i) => [p.sourceId, i]));

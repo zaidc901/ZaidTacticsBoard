@@ -261,7 +261,7 @@ function applyKit(team: Team, kitVariant: KitVariant): Team {
 function labelFromName(name = '') {
   const cleaned = name.replace(/\s+/g, ' ').trim();
   if (!cleaned) return '';
-  const particles = new Set(['al', 'bin', 'de', 'del', 'der', 'di', 'el', 'la', 'van', 'von']);
+  const particles = new Set(['al', 'bin', 'de', 'del', 'der', 'di', 'el', 'la', 'mac', 'van', 'von']);
   const parts = cleaned.split(' ').filter(Boolean);
   let label = parts[parts.length - 1] ?? cleaned;
   if (parts.length > 1 && particles.has(parts[parts.length - 2].toLowerCase())) label = `${parts[parts.length - 2]} ${label}`;
