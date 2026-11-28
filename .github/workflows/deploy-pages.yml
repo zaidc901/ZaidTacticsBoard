@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Daily Premier League snapshot refresh (early UTC, after the evening's matches).
+  schedule:
+    - cron: '23 4 * * *'
 
 permissions:
   contents: read
@@ -12,7 +15,8 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Don't cancel a run mid-fetch; a queued run picks up right after.
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -35,6 +39,29 @@ jobs:
 
       - name: Test application
         run: npm test
+
+      # Raw PitchAPI responses per match, carried between runs so only new
+      # matches cost requests. A fresh cache (eviction) just means a full refetch.
+      - name: Restore PitchAPI cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/pitchapi
+          key: pitchapi-pl-${{ github.run_id }}
+          restore-keys: pitchapi-pl-
+
+      # Writes public/data/pl/*.json. The key exists only in this step's env.
+      # Without the secret it rebuilds from the cache, or skips (site shows demo).
+      - name: Fetch Premier League snapshot
+        run: node --import tsx scripts/fetch-pl-stats.mjs
+        env:
+          PITCHAPI_KEY: ${{ secrets.PITCHAPI_KEY }}
+
+      - name: Save PitchAPI cache
+        if: always() && hashFiles('.cache/pitchapi/league.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/pitchapi
+          key: pitchapi-pl-${{ github.run_id }}
 
       - name: Build
         run: npm run build
