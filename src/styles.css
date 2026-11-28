@@ -612,3 +612,17 @@ input[type='color'] { min-height: 2.25rem; border-radius: .75rem; border: 1px so
 @media (prefers-reduced-motion: reduce) {
   .studio-home *, .studio-home *::before { transition: none !important; }
 }
+
+/* Tactics board: player hover card */
+.player-hover-card {
+  animation: player-hover-card-in 140ms ease-out;
+}
+
+@keyframes player-hover-card-in {
+  from { opacity: 0; margin-top: 4px; }
+  to { opacity: 1; margin-top: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-hover-card { animation: none; }
+}

@@ -173,3 +173,14 @@ Files and profiles stay in tab memory. **Save my players** downloads a totals CS
 The palette button on the home page or Data Hub opens live appearance controls: five accents, light/dark mode, soft/crisp panels, comfortable/compact tables, role/accent player colors, marker size, chart height, grid visibility, and smooth/reduced motion. Appearance preferences are stored locally under `ztb.studio.appearance.v1`; named chart views under `ztb.stats.views.v1` store axes, units, benchmark filters, columns and display toggles only. Neither store contains player datasets or API keys. Up to eight named views can be saved, restored or removed. The existing board theme persistence is unchanged.
 
 Home-page entrances and hover states, dialog entrances, percentile bars and scatter-point movement use short CSS transitions. Point movement is disabled above 500 plotted players. Both the personal reduced-motion preference and the operating system's `prefers-reduced-motion` setting suppress transitions. Pitch interaction mechanics are unaffected.
+
+## Player hover cards
+
+Hover a named player marker on the tactics board to see a small card with their team, role and stats.
+
+- **Premier League presets** use the Stats Analysis snapshot (`public/data/pl/players.json`, refreshed daily by `scripts/fetch-pl-stats.mjs`). The card shows apps, minutes, goals and assists plus two role-specific numbers, and **Full stats** opens that player's profile in Stats Analysis (`#stats/player/<id>`).
+- **Other teams**: paste a stats table per team in Squad → Stats (CSV or copied from a spreadsheet, header row required). Pasted stats also override the snapshot for that player.
+- Turn cards off in the Pitch tab (Hover player cards). They are HTML overlays, so they never appear in PNG or video exports.
+- Name matching ignores accents and never guesses between two candidates; see `src/utils/boardStatsImport.ts` and `tests/boardPlayerStats.test.ts`.
+
+Also on the board: Export → Project file saves and reopens the whole board as `.json`, and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z (or Ctrl+Y) and Delete/Backspace undo, redo and delete selected drawings.
