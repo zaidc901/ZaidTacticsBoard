@@ -1,12 +1,13 @@
 import { boardZoomMin, BOARD_ZOOM_MAX, BOARD_ZOOM_STEP, clampBoardZoom } from '../utils/boardZoom';
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, BadgeHelp, Circle as CircleIcon, CircleDot, Copy, Download, Eraser, Eye, EyeOff, Film, Frown, ImageDown, ImagePlus, Link2, Minus, MousePointer2, MoveHorizontal, MoveRight, MoveVertical, Palette, PanelBottom, PanelRight, Pencil, Play, Plus, Redo2, RotateCcw, Route, Settings2, Shield, SlidersHorizontal, Square, Trash2, Type, Undo2, Unlink2, UserMinus, UsersRound } from 'lucide-react';
+import { AlertTriangle, BadgeHelp, Circle as CircleIcon, CircleDot, Copy, Download, Eraser, Eye, EyeOff, Film, Frown, ImageDown, ImagePlus, Link2, Minus, MousePointer2, MoveHorizontal, MoveRight, MoveVertical, Palette, PanelBottom, PanelRight, Pencil, Play, Plus, Redo2, RotateCcw, Route, Settings2, Shield, SlidersHorizontal, Square, Trash2, Type, Undo2, Unlink2, UserMinus, UsersRound, BarChart3, FolderOpen } from 'lucide-react';
 import { formations, FormationKey } from '../data/formations';
 import { flagImageUrlByPresetId, presetCollections, PresetCollectionId, teamPresetById, teamPresets, TeamPreset } from '../data/teamPresets';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useTacticsStore } from '../store/tacticsStore';
-import { BallDesign, BoardFormat, BoardSettings, DockTab, ExportRegion, FillPattern, Scene, Tool, ToolStyle } from '../types/domain';
+import { hasAnyStats, matchStatsToSquad, parseStatsTable } from '../utils/boardStatsImport';
+import { BallDesign, BoardFormat, BoardPlayerStats, BoardSettings, DockTab, ExportRegion, FillPattern, Scene, Team, Tool, ToolStyle } from '../types/domain';
 
 type ControlDockProps = {
   forceBottomDock?: boolean;
@@ -474,13 +475,53 @@ function PagePanel() {
         {ballDesigns.map(design => <option key={design.id} value={design.id}>{design.label}</option>)}
       </select>
       <ColorField label="Player selection ring" value={project.settings.selectionColor ?? '#facc15'} onChange={selectionColor => updateSettings({ selectionColor })} />
+      <button title="Show a player card with stats when hovering a marker" aria-pressed={project.settings.hoverCards !== false} onClick={() => updateSettings({ hoverCards: project.settings.hoverCards === false })} className={`flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border px-2 text-[10px] font-black uppercase ${project.settings.hoverCards !== false ? 'border-[#2563eb] bg-[#eff6ff] text-[#1d4ed8]' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a]'}`}><BarChart3 size={13} /> Hover player cards {project.settings.hoverCards !== false ? 'on' : 'off'}</button>
     </section>
+  </div>;
+}
+
+const statsPlaceholder = 'Name,Apps,Goals,Assists,Minutes\nBukayo Saka,12,5,4,980';
+
+function StatsImporter({ team, dark, onClose }: { team: Team; dark: boolean; onClose: () => void }) {
+  const setTeamStats = useTacticsStore(s => s.setTeamStats);
+  const [text, setText] = useState('');
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const withStats = team.squad.filter(player => hasAnyStats(player.stats)).length;
+  const premierLeague = team.preset ? teamPresetById[team.preset]?.collection === 'premier-league' : false;
+  const apply = () => {
+    const parsed = parseStatsTable(text);
+    if (parsed.error) { setMessage({ tone: 'error', text: parsed.error }); return; }
+    const matched = matchStatsToSquad(parsed.rows, team.squad);
+    const count = Object.keys(matched).length;
+    if (!count) { setMessage({ tone: 'error', text: `None of the ${parsed.rows.length} rows matched a player in ${team.name}. Check the names.` }); return; }
+    setTeamStats(team.id, matched);
+    const unmatched = parsed.rows.length - count;
+    setMessage({ tone: 'ok', text: `Added stats for ${count} player${count === 1 ? '' : 's'}${unmatched > 0 ? ` (${unmatched} row${unmatched === 1 ? '' : 's'} not matched)` : ''}.` });
+    setText('');
+  };
+  const clear = () => {
+    setTeamStats(team.id, Object.fromEntries(team.squad.map(player => [player.id, undefined as BoardPlayerStats | undefined])));
+    setMessage({ tone: 'ok', text: 'Pasted stats cleared for this team.' });
+  };
+  return <div className={`space-y-1.5 rounded-lg border p-2 ${dark ? 'border-slate-700 bg-slate-900/60' : 'border-[#bfdbfe] bg-[#f8fbff]'}`}>
+    <div className="flex items-center justify-between gap-2">
+      <p className="text-[9px] font-black uppercase tracking-[0.16em] text-[#2563eb]">Player stats · {withStats}/{team.squad.length} pasted</p>
+      <button onClick={onClose} className="text-[10px] font-black uppercase text-slate-500 hover:text-[#2563eb]">Close</button>
+    </div>
+    <p className="text-[10px] font-semibold text-slate-500">{premierLeague ? 'This club already uses live Premier League stats from Stats Analysis. Anything pasted here replaces them on the hover cards. ' : ''}Paste a table with a header row (CSV, or copied from a spreadsheet). Columns: Name, Apps, Starts, Minutes, Goals, Assists, xG, xA, Clean sheets, Saves, Yellow, Red, Rating, Age, Nation, Season.</p>
+    <textarea aria-label={`Stats for ${team.name}`} value={text} onChange={event => setText(event.target.value)} placeholder={statsPlaceholder} rows={3} className="w-full resize-y rounded-md border border-[#d7e5f6] bg-white px-2 py-1.5 font-mono text-[11px] text-[#0b172a] outline-none focus:border-[#2563eb]" />
+    <div className="flex flex-wrap items-center gap-2">
+      <button onClick={apply} disabled={!text.trim()} className="h-8 rounded-lg bg-[#2563eb] px-3 text-xs font-black text-white disabled:opacity-40">Apply stats</button>
+      {withStats > 0 && <button onClick={clear} className="h-8 rounded-lg bg-red-50 px-3 text-xs font-black text-red-600 ring-1 ring-red-100">Clear</button>}
+      {message && <span role="status" className={`text-[10px] font-bold ${message.tone === 'ok' ? 'text-emerald-600' : 'text-red-600'}`}>{message.text}</span>}
+    </div>
   </div>;
 }
 
 function SquadPanel() {
   const { project, selectedId, select, updateTeam, setTeamKitVariant, updateTeamKit, addPlayer, applyFormation, setTeamPlayerCount } = useTacticsStore(useShallow(state => ({ project: state.project, selectedId: state.selectedId, select: state.select, updateTeam: state.updateTeam, setTeamKitVariant: state.setTeamKitVariant, updateTeamKit: state.updateTeamKit, addPlayer: state.addPlayer, applyFormation: state.applyFormation, setTeamPlayerCount: state.setTeamPlayerCount })));
   const dark = project.settings.theme === 'dark';
+  const [statsTeamId, setStatsTeamId] = useState<string | null>(null);
   return <div className="space-y-3">
     <div className="dock-team-grid grid gap-3 lg:grid-cols-2">
       {project.teams.map(team => {
@@ -531,7 +572,9 @@ function SquadPanel() {
             }} />
           </label>
           {team.badge && <button title="Remove team badge" onClick={() => updateTeam(team.id, { badge: undefined })} className="grid h-9 w-9 place-items-center rounded-lg bg-red-50 text-red-600 ring-1 ring-red-100"><Trash2 size={14} /></button>}
+          <button title="Add player stats for the hover cards" aria-expanded={statsTeamId === team.id} onClick={() => setStatsTeamId(current => current === team.id ? null : team.id)} className={`flex h-9 items-center gap-1.5 rounded-lg border px-2 text-[10px] font-black uppercase ${statsTeamId === team.id ? 'border-[#2563eb] bg-[#eff6ff] text-[#1d4ed8]' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a]'}`}><BarChart3 size={14} /> Stats</button>
         </div>
+        {statsTeamId === team.id && <StatsImporter team={team} dark={dark} onClose={() => setStatsTeamId(null)} />}
         <div className="grid gap-2">
           <div>
             <p className="mb-1 text-[9px] font-black uppercase tracking-[0.16em] text-[#2563eb]">On pitch · {starters.length}</p>
@@ -841,7 +884,51 @@ function ExportPanel({ onExportImage, onExportVideo }: Pick<ControlDockProps, 'o
         <button onClick={() => onExportVideo(region)} disabled={playing || project.scenes.length < 2} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#d7e5f6] bg-white/80 text-sm font-black text-[#0b172a] disabled:opacity-40"><Film size={16} /> MP4</button>
       </div>
     </section>
+    <ProjectFilePanel />
   </div>;
+}
+
+function ProjectFilePanel() {
+  const { project, playing, importProject } = useTacticsStore(useShallow(state => ({ project: state.project, playing: state.playing, importProject: state.importProject })));
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const saveProject = () => {
+    const href = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    const slug = project.teams.map(team => team.shortName || team.name).join('-v-').replace(/[^a-z0-9-]+/gi, '-').toLowerCase() || 'board';
+    link.download = `tactics-${slug}.json`;
+    link.href = href;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+    setMessage({ tone: 'ok', text: 'Project saved.' });
+  };
+  const openProject = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text());
+      const valid = parsed && Array.isArray(parsed.teams) && parsed.teams.every((team: unknown) => Array.isArray((team as { squad?: unknown })?.squad))
+        && parsed.settings && typeof parsed.settings === 'object' && parsed.ball && typeof parsed.ball === 'object';
+      if (!valid) { setMessage({ tone: 'error', text: 'That file is not a tactics board project.' }); return; }
+      if (!window.confirm('Replace the current board with this project? Unsaved changes will be lost.')) return;
+      importProject(parsed);
+      setMessage({ tone: 'ok', text: `Opened ${file.name}.` });
+    } catch {
+      setMessage({ tone: 'error', text: 'Could not read that file.' });
+    }
+  };
+  return <section className={panelClass('space-y-2', project.settings.theme === 'dark')}>
+    <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#2563eb]">Project file</p>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <button onClick={saveProject} className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#d7e5f6] bg-white/80 text-sm font-black text-[#0b172a] hover:border-[#2563eb]"><Download size={16} /> Save project</button>
+      <label className={`flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#d7e5f6] bg-white/80 text-sm font-black text-[#0b172a] hover:border-[#2563eb] ${playing ? 'pointer-events-none opacity-40' : ''}`}>
+        <FolderOpen size={16} /> Open project
+        <input type="file" accept="application/json,.json" className="hidden" disabled={playing} onChange={event => {
+          const file = event.target.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void openProject(file);
+        }} />
+      </label>
+    </div>
+    <p role="status" className="text-[10px] font-semibold text-slate-500">{message ? <span className={message.tone === 'ok' ? 'text-emerald-600' : 'text-red-600'}>{message.text}</span> : 'Saves teams, drawings, scenes and pasted stats as a .json file you can reopen later.'}</p>
+  </section>;
 }
 
 export function ControlDock({ forceBottomDock = false, onExportImage, onPreviewAnimation, onExportVideo }: ControlDockProps) {

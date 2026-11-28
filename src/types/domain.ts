@@ -17,6 +17,25 @@ export interface ToolStyle {
   fillPattern: FillPattern;
 }
 
+/** Stats a user pasted in for a board player (Squad → Stats). Live PL stats come from the Stats Analysis snapshot instead. */
+export interface BoardPlayerStats {
+  season?: string;
+  age?: number;
+  nationality?: string;
+  apps?: number;
+  starts?: number;
+  minutes?: number;
+  goals?: number;
+  assists?: number;
+  xg?: number;
+  xa?: number;
+  cleanSheets?: number;
+  saves?: number;
+  yellowCards?: number;
+  redCards?: number;
+  rating?: number;
+}
+
 export interface Player {
   id: string;
   teamId: string;
@@ -41,6 +60,9 @@ export interface Player {
   hidden: boolean;
   zIndex: number;
   notes?: string;
+  /** Lineup role from the preset starting XI, e.g. "RW" or "CDM". */
+  role?: string;
+  stats?: BoardPlayerStats;
 }
 
 export type KitVariant = 'home' | 'away';
@@ -136,6 +158,8 @@ export interface BoardSettings {
   pepZones: boolean;
   linkedAreasFollowPlayers: boolean;
   selectionColor: string;
+  /** Player info card on marker hover. Optional for older saved projects. */
+  hoverCards?: boolean;
   theme: ThemeName;
   accentColor: string;
 }
