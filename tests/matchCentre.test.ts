@@ -83,8 +83,8 @@ test('network → board maps team space to both board formats with the keeper at
   const p9 = load.players.find(p => p.sourceId === 'p_9')!; assert.ok(p9.starter); assert.ok(Math.abs(p9.y - (1 - 0.75)) < 1e-9);
   // Duplicate shirt numbers are resolved so the board never shows two #1s.
   assert.equal(new Set(load.players.map(p => p.number)).size, load.players.length);
-  // Subs who played are benched; unused subs not in the network are dropped.
-  assert.deepEqual(load.players.filter(p => !p.starter).map(p => p.fullName), ['Sub Player']);
+  // The whole lineup bench goes to the board's bench.
+  assert.deepEqual(load.players.filter(p => !p.starter).map(p => p.fullName), ['Sub Player', 'Unused']);
   // Only links between starters, strongest first, above the minimum.
   assert.equal(load.arrows.length, 2);
   assert.equal(load.arrows[0].count, 20); assert.equal(load.arrows[1].count, 12);
@@ -147,6 +147,13 @@ test('parses the live PitchAPI shapes (trimmed sample from a real 2026/27 match,
   assert.deepEqual(b.lineups[0].players.map(p => [p.playerId, p.number, p.starter]), [['p_GK', 1, true], ['p_R', 41, true], ['p_L', 49, true], ['p_S', 36, false]]);
   const load = networkToBoard(net, b.lineups[0], 'portrait', { teamName: 'Arsenal', minLinkPasses: 1 });
   assert.equal(load.players.find(p => p.sourceId === 'p_GK')!.position, 'GK');
-  assert.deepEqual(load.players.map(p => p.number).sort((a, b) => a - b), [1, 41, 49]);
+  assert.deepEqual(load.players.map(p => p.number).sort((a, b) => a - b), [1, 36, 41, 49]);
   assert.equal(load.arrows.length, 1);
+});
+
+test('lineup pitch_y is flipped to the shot/network convention (verified on live data: right-backs 0.88 in lineups, ~0.2 in networks)', () => {
+  const [l] = parseLineups({ home: { starters: [{ player_id: 'p_rb', name: 'Right Back', shirt_number: '2', pitch_x: 0.36, pitch_y: 0.88 }] } }, match);
+  assert.ok(Math.abs(l.players[0].y! - 0.12) < 1e-9);
+  // …so on the board (portrait, attacking up) the right-back lands on the right.
+  assert.ok(teamPointToBoard(l.players[0].x!, l.players[0].y!, 'portrait').x > 0.8);
 });

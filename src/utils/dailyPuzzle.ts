@@ -55,7 +55,9 @@ export function dailyPlayer(players: PlayerStats[], dateKey: string, season: str
 export type Hint = { label: string; value: string; kind: 'role' | 'club' | 'minutes' | 'initial' };
 /** Hints unlock one per wrong guess: role, club colour, minutes band, then first initial. */
 export function hintsFor(player: PlayerStats, wrongGuesses: number): Hint[] {
-  const band = player.minutes >= 2500 ? '2,500+ minutes' : player.minutes >= 1800 ? '1,800–2,499 minutes' : player.minutes >= 1200 ? '1,200–1,799 minutes' : 'under 1,200 minutes';
+  // 200-minute bands: tight enough to help early in a season, when everyone is under 1,200.
+  const lo = Math.floor(player.minutes / 200) * 200;
+  const band = `${lo.toLocaleString('en-GB')}–${(lo + 199).toLocaleString('en-GB')} minutes`;
   const all: Hint[] = [
     { kind: 'role', label: 'Role', value: { GK: 'Goalkeeper', DEF: 'Defender', MID: 'Midfielder', FWD: 'Forward', Unknown: 'Unknown' }[player.role] },
     { kind: 'club', label: 'Club colours', value: `${clubColors(player.club).primary}|${clubColors(player.club).secondary}` },

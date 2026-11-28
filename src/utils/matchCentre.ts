@@ -150,7 +150,9 @@ function lineupSide(raw: Json | undefined, side: Side, teamId: string): TeamLine
     const x = pickNum(p, ['pitch_x', 'x', 'position_x']), y = pickNum(p, ['pitch_y', 'y', 'position_y']);
     return { playerId, starter, name: pickStr(p, ['player_name', 'name', 'player.name', 'short_name', 'player.short_name']) ?? 'Player',
       number: pickNum(p, ['shirt_number', 'jersey_number', 'number', 'shirt', 'player.shirt_number']),
-      x: x === null ? null : x > 1.0001 ? clamp01(x / 100) : clamp01(x), y: y === null ? null : y > 1.0001 ? clamp01(y / 100) : clamp01(y),
+      // Lineup pitch_y runs the opposite way to shots and networks (live data: right-backs sit at
+      // pitch_y 0.88 but network avg_y ≈ 0.2), so flip it to "0 = attacker's right" like the rest.
+      x: x === null ? null : x > 1.0001 ? clamp01(x / 100) : clamp01(x), y: y === null ? null : 1 - (y > 1.0001 ? clamp01(y / 100) : clamp01(y)),
       position: pickStr(p, ['position', 'position_name', 'role', 'usual_position']) };
   };
   const starters = (Array.isArray(raw.starters) ? raw.starters : Array.isArray(raw.starting) ? raw.starting : Array.isArray(raw.players) ? raw.players.filter((p: Json) => p?.starter !== false && p?.is_starter !== false) : []) as Json[];
