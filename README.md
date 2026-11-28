@@ -138,6 +138,15 @@ The snapshot is generated in CI and is git-ignored, so `main` never receives bot
 
 **Player radar and share card:** select a player, then open **Radar & share card** in the spotlight. Percentiles are per 90 (mid-rank for ties) against same-role players with at least 450 minutes, across 13 metrics in shooting, creation, progression and defending. **Download card** saves a 1080×1350 PNG.
 
+### Match Centre, board link, similar players and daily game
+
+- **Match Centre** (`#stats/matches`, `#stats/match/<id>`): fixtures by gameweek and club, then per match an xG race with goal markers, a shot map per team (bubble size = xG, fill = outcome, hover/focus/tap shows player, minute, xG and xGOT), a momentum wave (−100..100, positive = home) and pass networks (average positions, node size = passes made + received, line width = passes between the pair). Hovering a player highlights them across every chart; clicking opens their radar. Animations use framer-motion and respect `prefers-reduced-motion`. Data comes from the snapshot's `matches/<id>.json` bundles, or through the visitor's own key for imported leagues.
+- **Open on board:** loads that team's XI onto the tactics board at their average positions, with names and shirt numbers from `/lineups` and, optionally, the strongest passing links as arrows (`loadMatchTeam` in `src/store/tacticsStore.ts`, mapping in `src/utils/networkToBoard.ts`). The other team moves to its bench; Undo restores the previous board.
+- **Similar players:** in a player's profile, **Find similar players** ranks same-role players with at least 450 minutes by cosine similarity of their centred percentile vectors and overlays their radars (`src/utils/statsSimilarity.ts`).
+- **Guess the player** (`#stats/daily`): a hidden radar from the built-in snapshot, chosen by rendezvous hashing on the UTC date and season, so everyone gets the same player and the daily data refresh doesn't change it. Five guesses with hints (role, club colours, minutes band, initial). Streaks live in `localStorage`; results share as an emoji grid.
+- **Command palette:** ⌘K / Ctrl+K jumps to any player, club, match or section.
+- **Your own key:** the data dialog now separates the built-in Premier League from **Use your own PitchAPI key**, with a step-by-step guide and FAQ. Any league and season the key covers can be imported. The relay additionally allows `/momentum`, `/advanced/network` and season strings like `2026`, `2026%2F2027` or `2026-2027`. **Redeploy the Cloudflare relay (`server/pitchapi-proxy.mjs`) after merging**, or Match Centre requests through a visitor key will be refused.
+
 ### Private relay and production setup
 
 PitchAPI currently allows browser CORS requests only from its own website. `server/pitchapi-proxy.mjs` therefore provides a narrow, stateless relay: it accepts a visitor's key in a POST header, forwards it only to `https://api.pitchapi.dev`, disables redirects and caching, permits only the endpoints needed by the hub, and sanitizes upstream errors. The relay never logs or persists the key or payload. The same handler is mounted at `/api/pitchapi` during `npm run dev`.

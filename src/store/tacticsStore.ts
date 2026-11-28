@@ -7,6 +7,7 @@ import { presetStartingLineups, PresetStartingLineupPlayer } from '../data/prese
 import { premierLeagueSquads, premierLeagueStartingLineups } from '../data/premierLeagueSquads';
 import { teamPresetById } from '../data/teamPresets';
 import worldCupSquadsByPresetId from '../data/worldCupSquads.generated.json';
+import type { BoardLoad } from '../utils/networkToBoard';
 import { Ball, BoardFormat, BoardSettings, DockPosition, DockTab, Drawing, KitColors, KitVariant, PlaybackFrame, Player, Project, Scene, Team, Tool, ToolStyle } from '../types/domain';
 
 const id = () => crypto.randomUUID();
@@ -494,6 +495,8 @@ interface Store {
   deleteScene: (sceneId: string) => void;
   applyScene: (sceneId: string) => void;
   importProject: (project: Project) => void;
+  /** Stats → board: replace the first team with a match XI at average positions; the second team goes to its bench. */
+  loadMatchTeam: (load: BoardLoad, kit: { primaryColor: string; secondaryColor: string; goalkeeperColor?: string }, withArrows: boolean) => void;
 }
 
 type SavedBoardState = Pick<Store, 'project' | 'toolStyle' | 'viewZoom' | 'dockPosition' | 'dockTab'>;
@@ -878,6 +881,29 @@ export const useTacticsStore = create<Store>()(persist((set, get) => ({
       historyFuture: [],
     }));
   },
+  loadMatchTeam: (load, kit, withArrows) => set(({ project, historyPast }) => {
+    const [first, ...rest] = project.teams;
+    if (!first) return {};
+    const goalkeeperColor = kit.goalkeeperColor ?? (kit.secondaryColor.toLowerCase() === '#ffffff' ? '#f59e0b' : kit.secondaryColor);
+    let bench = 0;
+    const squad: Player[] = load.players.map((p, index) => ({
+      id: id(), teamId: first.id, fullName: p.fullName, displayName: labelFromName(p.fullName), number: p.number, position: p.position,
+      ...(p.starter ? { x: p.x, y: p.y } : { x: 0.08, y: 0.1 + (bench++) * 0.05 }),
+      color: p.position === 'GK' ? goalkeeperColor : kit.primaryColor, secondaryColor: kit.secondaryColor, outline: '#f8fbff', opacity: 1,
+      labelPosition: 'bottom', markerStyle: 'circle', showNumber: true, starter: p.starter, locked: false, hidden: false, zIndex: index + 10,
+    }));
+    const homeKit: KitColors = { primaryColor: kit.primaryColor, secondaryColor: kit.secondaryColor, goalkeeperColor };
+    const team: Team = { ...first, name: load.teamName, shortName: load.shortName, ...homeKit, homeKit, kitVariant: 'home', preset: undefined, badge: undefined, showNames: true, showNumbers: true, formation: load.formation ?? first.formation, squad };
+    const arrows: Drawing[] = withArrows ? load.arrows.map((a, i) => ({
+      id: id(), type: 'arrow', points: [...a.points], color: '#facc15', strokeWidth: a.strokeWidth, opacity: 0.9, dashed: false, locked: false, hidden: false, zIndex: 10 + i,
+      text: `${a.count} passes`, linkedPlayerIds: [squad[a.from].id, squad[a.to].id],
+    })) : [];
+    return {
+      project: { ...project, teams: [team, ...rest.map(t => ({ ...t, squad: t.squad.map(p => ({ ...p, starter: false })) }))], drawings: arrows, updatedAt: now() },
+      selectedId: undefined, selectedIds: [], playbackFrame: undefined,
+      historyPast: [...historyPast.slice(-49), snapshotBoard(project)], historyFuture: [],
+    };
+  }),
   importProject: (project) => set({ project: { ...project, updatedAt: now() }, historyPast: [], historyFuture: [] }),
 }), {
   name: 'tactical-studio-session-v5',

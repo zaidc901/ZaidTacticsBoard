@@ -52,3 +52,23 @@ test('client distinguishes missing advanced analytics from account, network and 
  assert.equal(result.matches,1);assert.equal(result.players[0].metrics.xg,0);assert.equal(result.players[0].metrics.progressivePasses,null);
  unavailable=false;await assert.rejects(new PitchApiClient(fakeKey).importSeason(league,'2026/2027',0,()=>{},new AbortController().signal),/Unavailable/);
 });
+test('relay allows Match Centre endpoints and any league/season shape, and nothing looser',()=>{
+ for(const path of ['/v1/matches/m_ABC123/momentum','/v1/matches/m_ABC123/advanced/network','/v1/matches/m_ABC123/shots','/v1/leagues/l_XYZ789/matches?season=2026','/v1/leagues/l_XYZ789/matches?season=2021%2F2022','/v1/leagues/l_XYZ789/matches?season=2025-2026'])assert.equal(allowedPath(path),true,path);
+ for(const path of ['/v1/matches/m_ABC123/momentum?x=1','/v1/matches/m_ABC123/advanced/network/../../account','/v1/matches/m_ABC123/advanced','/v1/matches/m_ABC12/momentum','/v1/matches/m_ABC123/momentum/','/v1/leagues/l_XYZ789/matches?season=2026%2F','/v1/leagues/l_XYZ789/matches?season=2026%2F2027%26key%3Dx','/v1/leagues/l_XYZ789/matches?season=26','/v1/leagues/l_XYZ789','/v1/leagues/l_XYZ789/matches?season=2026&limit=1000',' /v1/leagues','/v1/leagues/'])assert.equal(allowedPath(path),false,path);
+});
+test('client lists every covered league with Premier League first and loads a match bundle tolerating missing analytics',async(t)=>{
+ const paths:string[]=[];
+ t.mock.method(globalThis,'fetch',async(_url,options:any)=>{
+  const {path}=JSON.parse(options.body);paths.push(path);
+  if(path==='/v1/leagues')return Response.json({data:{leagues:[{id:'l_SPA001',name:'LaLiga',country_code:'ESP',seasons:['2025/2026']},{id:'l_ENG001',name:'Premier League',country_code:'ENG',seasons:['2026/2027']},{id:'l_BAD001',name:'Empty',country_code:'XXX',seasons:[]},{id:'l_GER001',name:'Bundesliga',country_code:'GER',seasons:['2025/2026']}]}});
+  if(path.endsWith('/momentum'))return Response.json({error:{code:'ANALYTICS_UNAVAILABLE',message:'n/a'}},{status:404});
+  if(path.endsWith('/advanced/network'))return Response.json({error:{code:'RESOURCE_NOT_FOUND',message:'n/a'}},{status:404});
+  return Response.json({data:{ok:path}});
+ });
+ const client=new PitchApiClient(fakeKey);
+ assert.deepEqual((await client.leagues()).map(l=>l.name),['Premier League','LaLiga','Bundesliga']);
+ const bundle=await client.matchBundle({id:'m_ABC123',date:'2026-01-01',status:'finished',home_team:{id:'t_h',name:'H'},away_team:{id:'t_a',name:'A'},score_home:1,score_away:0});
+ assert.equal(bundle.momentum,null);assert.deepEqual(bundle.warnings,[]);assert.equal(bundle.network,null);assert.deepEqual(bundle.shots,{ok:'/v1/matches/m_ABC123/shots'});assert.equal(bundle.match.score_home,1);
+ for(const p of paths)assert.equal(allowedPath(p),true,p);
+ await assert.rejects(client.matchBundle({id:'../x',date:'',status:'',home_team:{id:'',name:''},away_team:{id:'',name:''}}),/Unknown match/);
+});
