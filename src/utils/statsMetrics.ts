@@ -11,14 +11,23 @@ export const METRICS: { key: MetricKey; label: string; short: string; group: str
   { key:'assists',label:'Assists',short:'Assists',group:'Creation',description:'Assists reported in player match statistics.' },
   { key:'keyPasses',label:'Key passes',short:'Key passes',group:'Creation',description:'PitchAPI counts passes leading to shots, including those producing goals.' },
   { key:'sca',label:'Shot-creating actions',short:'SCA',group:'Creation',description:'Actions contributing to a shot, using PitchAPI’s event-derived definition.' },
+  { key:'xgChain',label:'xGChain',short:'xGChain',group:'Creation',description:'xG of every possession the player was involved in that ended in a shot.' },
+  { key:'xgBuildup',label:'xGBuildup',short:'xGBuildup',group:'Creation',description:'xGChain excluding the shot and the key pass: build-up involvement.' },
+  { key:'takeOnsWon',label:'Take-ons won',short:'Take-ons won',group:'Creation',description:'Successful dribbles past an opponent.' },
   { key:'progressivePasses',label:'Progressive passes',short:'Progressive passes',group:'Progression',description:'Completed open-play passes from the attacking two thirds moving at least 25% closer to goal, using PitchAPI’s definition.' },
   { key:'progressiveCarries',label:'Progressive carries',short:'Progressive carries',group:'Progression',description:'Progressive carries derived by PitchAPI. Its carry and pass thresholds differ.' },
   { key:'passesIntoBox',label:'Passes into the box',short:'Passes into box',group:'Progression',description:'Completed passes entering the opposition penalty area.' },
   { key:'passAccuracy',label:'Pass completion %',short:'Pass completion',group:'Progression',description:'Completed passes / attempted passes across the sample. Percentages are never divided by 90.',rate:true },
+  { key:'carriesIntoBox',label:'Carries into the box',short:'Carries into box',group:'Progression',description:'Carries ending inside the opposition penalty area.' },
   { key:'xT',label:'Expected threat (xT)',short:'xT',group:'Progression',description:'Total event-derived expected threat from PitchAPI’s model.',signed:true },
   { key:'touches',label:'Touches',short:'Touches',group:'Involvement',description:'Recorded ball touches.' },
   { key:'tackles',label:'Tackles',short:'Tackles',group:'Defending',description:'Tackles reported in player match statistics.' },
   { key:'interceptions',label:'Interceptions',short:'Interceptions',group:'Defending',description:'Recorded interceptions.' },
+  { key:'duelsWon',label:'Duels won',short:'Duels won',group:'Defending',description:'Ground and aerial duels won.' },
+  { key:'aerialsWon',label:'Aerial duels won',short:'Aerials won',group:'Defending',description:'Aerial duels won.' },
+  { key:'clearances',label:'Clearances',short:'Clearances',group:'Defending',description:'Defensive clearances.' },
+  { key:'blocks',label:'Blocks',short:'Blocks',group:'Defending',description:'Shots and passes blocked.' },
+  { key:'vaep',label:'VAEP',short:'VAEP',group:'Involvement',description:'Valuing Actions by Estimating Probabilities: total action value from PitchAPI’s model.',signed:true },
 ];
 export const METRIC_BY_KEY = Object.fromEntries(METRICS.map(m=>[m.key,m])) as Record<MetricKey, typeof METRICS[number]>;
 export const ROLE_COLORS = { GK:'#a67b37', DEF:'#648cc1', MID:'#319c88', FWD:'#b479b2', Unknown:'#8a949e' };
@@ -37,7 +46,7 @@ export function metricValue(player: PlayerStats, key: MetricKey, per90: boolean)
   return player.minutes > 0 ? value * 90 / player.minutes : null;
 }
 export const metricLabel = (key:MetricKey, per90:boolean) => `${METRIC_BY_KEY[key].short}${METRIC_BY_KEY[key].rate ? ' %' : per90 ? ' / 90' : ''}`;
-export const formatStat = (value:number|null, key?:MetricKey) => value===null ? '—' : new Intl.NumberFormat('en-GB',{maximumFractionDigits:key==='xT'?3:2}).format(value);
+export const formatStat = (value:number|null, key?:MetricKey) => value===null ? '—' : new Intl.NumberFormat('en-GB',{maximumFractionDigits:key==='xT'||key==='vaep'?3:2}).format(value);
 export function niceDomain(values:number[]): [number,number] {
   const finite=values.filter(Number.isFinite);
   if (!finite.length) return [0,1];
