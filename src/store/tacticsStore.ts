@@ -8,7 +8,7 @@ import { premierLeagueSquads, premierLeagueStartingLineups } from '../data/premi
 import { teamPresetById } from '../data/teamPresets';
 import worldCupSquadsByPresetId from '../data/worldCupSquads.generated.json';
 import type { BoardLoad } from '../utils/networkToBoard';
-import { Ball, BoardFormat, BoardSettings, DockPosition, DockTab, Drawing, KitColors, KitVariant, PlaybackFrame, Player, Project, Scene, Team, Tool, ToolStyle } from '../types/domain';
+import { Ball, BoardFormat, BoardSettings, DockPosition, DockTab, Drawing, KitColors, KitVariant, PlaybackFrame, Player, BoardPlayerStats, Project, Scene, Team, Tool, ToolStyle } from '../types/domain';
 
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -135,6 +135,7 @@ const defaultSettings: BoardSettings = {
   pepZones: false,
   linkedAreasFollowPlayers: true,
   selectionColor: '#facc15',
+  hoverCards: true,
   theme: 'portfolio-light',
   accentColor: '#0f766e',
 };
@@ -152,7 +153,7 @@ const defaultToolStyle: ToolStyle = {
 const roleNames = ['Keeper', 'Left Back', 'Left Centre Back', 'Right Centre Back', 'Right Back', 'Left 8', 'Six', 'Right 8', 'Left Wing', 'Striker', 'Right Wing'];
 const generatedRoleLabels = new Set(roleNames.map(name => name.toUpperCase()));
 const defaultPositions = ['GK', 'LB', 'LCB', 'RCB', 'RB', 'LCM', 'DM', 'RCM', 'LW', 'ST', 'RW'];
-type PresetSquadPlayer = { no: number; pos: string; name?: string };
+type PresetSquadPlayer = { no: number; pos: string; name?: string; role?: string };
 const worldCupSquads = worldCupSquadsByPresetId as Record<string, PresetSquadPlayer[] | undefined>;
 const presetSquads: Record<string, PresetSquadPlayer[] | undefined> = { ...worldCupSquads, ...premierLeagueSquads };
 const allPresetStartingLineups: Record<string, { formation: FormationKey; players: PresetStartingLineupPlayer[] }> = {
@@ -327,9 +328,9 @@ function rosterFromStartingLineup(presetId: string, roster: PresetSquadPlayer[])
       .sort((a, b) => b.score - a.score)[0];
     if (match && match.score >= 45) {
       used.add(match.player);
-      return { ...match.player, pos: positionForLineupRole(entry.role) };
+      return { ...match.player, pos: positionForLineupRole(entry.role), role: entry.role };
     }
-    return { no: nextNumber++, pos: positionForLineupRole(entry.role), name: entry.name };
+    return { no: nextNumber++, pos: positionForLineupRole(entry.role), name: entry.name, role: entry.role };
   });
   return [...starters, ...roster.filter(player => !used.has(player))];
 }
@@ -391,6 +392,7 @@ function makePresetSquad(teamId: string, presetId: string, format: BoardFormat, 
       labelPosition: 'bottom',
       markerStyle: 'circle',
       flag: preset.id,
+      role: item.role,
       showNumber: true,
       starter,
       locked: false,
@@ -474,6 +476,7 @@ interface Store {
   applyBaseplate: (teamId: string, entryX?: number) => void;
   applyIraqPreset: (teamId: string) => void;
   updateTeam: (teamId: string, patch: Partial<Team>) => void;
+  setTeamStats: (teamId: string, statsByPlayerId: Record<string, BoardPlayerStats | undefined>) => void;
   setTeamKitVariant: (teamId: string, kitVariant: KitVariant) => void;
   updateTeamKit: (teamId: string, patch: Partial<KitColors>) => void;
   moveBall: (x: number, y: number) => void;
@@ -733,6 +736,16 @@ export const useTacticsStore = create<Store>()(persist((set, get) => ({
     color: p.position === 'GK' ? (patch.goalkeeperColor ?? p.color) : (patch.primaryColor ?? p.color),
     secondaryColor: patch.secondaryColor ?? p.secondaryColor,
   })) } : t), updatedAt: now() } })),
+  setTeamStats: (teamId, statsByPlayerId) => set(({ project }) => ({
+    project: {
+      ...project,
+      teams: project.teams.map(team => team.id !== teamId ? team : {
+        ...team,
+        squad: team.squad.map(player => player.id in statsByPlayerId ? { ...player, stats: statsByPlayerId[player.id] } : player),
+      }),
+      updatedAt: now(),
+    },
+  })),
   setTeamKitVariant: (teamId, kitVariant) => set(({ project }) => ({
     project: { ...project, teams: project.teams.map(team => team.id === teamId ? applyKit(team, kitVariant) : team), updatedAt: now() },
   })),
@@ -904,7 +917,22 @@ export const useTacticsStore = create<Store>()(persist((set, get) => ({
       historyPast: [...historyPast.slice(-49), snapshotBoard(project)], historyFuture: [],
     };
   }),
-  importProject: (project) => set({ project: { ...project, updatedAt: now() }, historyPast: [], historyFuture: [] }),
+  importProject: (project) => set({
+    project: {
+      ...project,
+      id: project.id ?? id(),
+      name: project.name ?? 'Imported project',
+      settings: { ...defaultSettings, ...project.settings },
+      drawings: Array.isArray(project.drawings) ? project.drawings : [],
+      scenes: Array.isArray(project.scenes) ? project.scenes : [],
+      updatedAt: now(),
+    },
+    selectedId: undefined,
+    selectedIds: [],
+    playbackFrame: undefined,
+    historyPast: [],
+    historyFuture: [],
+  }),
 }), {
   name: 'tactical-studio-session-v5',
   version: 12,
