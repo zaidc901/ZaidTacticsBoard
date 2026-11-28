@@ -54,6 +54,16 @@ export function matchPlayers(match:PitchMatch, basic:unknown, advanced:unknown, 
       keyPasses:numeric(adv?.passing?.key_passes),passesIntoBox:numeric(adv?.passing?.passes_into_box),
       sca:numeric(adv?.creation?.sca),xT:numeric(adv?.possession_value?.xt_total),
     });
+    // The provider omits expected_assists for players with no chances created. xA is only
+    // credited to passes leading to shots, so zero chances created is a genuine zero.
+    if(metrics.xa===null && get('chances_created')===0) metrics.xa=0;
+    // Advanced-feed paths verified against live /advanced/players responses (Nov 2026).
+    Object.assign(metrics,{
+      xgChain:numeric(adv?.creation?.xg_chain),xgBuildup:numeric(adv?.creation?.xg_buildup),vaep:numeric(adv?.possession_value?.vaep_total),
+      carriesIntoBox:numeric(adv?.carrying?.carries_into_box),takeOnsWon:numeric(adv?.carrying?.take_ons_won),
+      duelsWon:numeric(adv?.defending?.duels_won)??get('duel_won'),aerialsWon:numeric(adv?.defending?.aerials_won)??get('aerials_won'),
+      clearances:numeric(adv?.defending?.clearances)??get('clearances'),blocks:numeric(adv?.defending?.blocks),
+    });
     if(hasShotFeed) {
       const attempts=shots.filter(s=>s.player?.id===entry.player.id && s.team_id===entry.team_id && s.event_type!=='OwnGoal');
       const sum=(values:(number|null)[])=>values.some(v=>v===null)?null:values.reduce<number>((s,v)=>s+v!,0);
