@@ -35,6 +35,13 @@ export function viewFromHash(hash:string):StatsView {
   if(parts[1]==='daily')return {view:'daily'};
   return {view:'explorer'};
 }
+/** `#stats/player/<id>` (linked from the tactics board's hover cards) opens the explorer on that player. */
+export function playerFromHash(hash:string):string|null {
+  const parts=hash.replace(/^#/,'').split('/');
+  if(parts[0]!=='stats'||parts[1]!=='player'||!parts[2])return null;
+  let id:string;try{id=decodeURIComponent(parts[2]);}catch{return null;}
+  return /^[A-Za-z0-9_-]{1,60}$/.test(id)?id:null;
+}
 const hashFor=(v:StatsView)=>v.view==='explorer'?'#stats':v.view==='match'?`#stats/match/${v.id}`:`#stats/${v.view}`;
 
 const groups=[...new Set(METRICS.map(m=>m.group))];
@@ -43,7 +50,8 @@ function MetricSelect({label,value,onChange}:{label:string;value:MetricKey;onCha
 }
 export function StatsHub({onHome,onOpenBoard,onPersonalize}:{onHome:()=>void;onOpenBoard:()=>void;onPersonalize:()=>void}) {
   const [route,setRoute]=useState<StatsView>(()=>viewFromHash(window.location.hash));
-  useEffect(()=>{const sync=()=>{if(window.location.hash.startsWith('#stats'))setRoute(viewFromHash(window.location.hash));};window.addEventListener('hashchange',sync);return ()=>window.removeEventListener('hashchange',sync);},[]);
+  const [linkedPlayerId,setLinkedPlayerId]=useState<string|null>(()=>playerFromHash(window.location.hash));
+  useEffect(()=>{const sync=()=>{if(window.location.hash.startsWith('#stats')){setRoute(viewFromHash(window.location.hash));setLinkedPlayerId(playerFromHash(window.location.hash));}};window.addEventListener('hashchange',sync);return ()=>window.removeEventListener('hashchange',sync);},[]);
   const navigate=(next:StatsView)=>{const hash=hashFor(next);if(window.location.hash!==hash)window.location.hash=hash;setRoute(next);window.scrollTo({top:0});};
   const [paletteOpen,setPaletteOpen]=useState(false),[matchClub,setMatchClub]=useState('all'),[matches,setMatches]=useState<MatchSummary[]>([]),[matchesLoading,setMatchesLoading]=useState(false);
   // ⌘K / Ctrl+K anywhere in the hub. The hub stays mounted while hidden, so check it is the visible mode.
@@ -75,6 +83,15 @@ export function StatsHub({onHome,onOpenBoard,onPersonalize}:{onHome:()=>void;onO
     return ()=>controller.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
+  // Open a player linked from the tactics board once the snapshot that contains them has loaded.
+  useEffect(()=>{
+    if(!linkedPlayerId||loadingSnapshot)return;
+    const player=dataset.players.find(p=>p.id===linkedPlayerId);
+    if(player){setClub('all');setRole('all');setSearch('');setMinimum(0);setSelectedId(player.id);setProfilePlayer(player);}
+    else setError('That player is not in the current Stats Analysis data.');
+    setLinkedPlayerId(null);
+    if(window.location.hash.startsWith('#stats/player/'))window.history.replaceState(null,'',window.location.pathname+window.location.search+'#stats');
+  },[linkedPlayerId,loadingSnapshot,dataset]);
   useEffect(()=>{if(!toast)return;const id=setTimeout(()=>setToast(''),4000);return ()=>clearTimeout(id);},[toast]);
   const clubs=useMemo(()=>[...new Set(dataset.players.map(p=>p.club))].sort(),[dataset]);
   const benchmark=useMemo(()=>dataset.players.filter(p=>(club==='all'||p.club===club)&&(role==='all'||p.role===role)&&p.minutes>=minimum&&(!search||`${p.name} ${p.club}`.toLowerCase().includes(search.toLowerCase()))),[dataset,club,role,minimum,search]);

@@ -1,7 +1,7 @@
 import { StudioLogo } from './StudioLogo';
 import { useShallow } from 'zustand/react/shallow';
 import { memo, RefObject, useMemo, useRef, useState, useEffect } from 'react';
-import { Copy, Home, Mail, Moon, Share2, Sun, Video, X } from 'lucide-react';
+import { ArrowUpRight, Copy, Home, Mail, Moon, Share2, Sun, Video, X } from 'lucide-react';
 import { Stage, Layer, Rect, Line, Circle, Text, Group, Arrow, Image as KonvaImage } from 'react-konva';
 import Konva from 'konva';
 import { flagImageUrlByPresetId, teamPresetById } from '../data/teamPresets';
@@ -12,6 +12,9 @@ import { boardDragMoved, constrainBoardMove } from '../utils/boardInteraction';
 import { boardCanvasPixelRatio, boardFitZoom, boardZoomBaseline } from '../utils/boardZoom';
 import { trackBoardPointer } from '../utils/boardPointer';
 import { useTacticsStore } from '../store/tacticsStore';
+import { playerCardData, presetUsesSnapshot, statsPlayerHash, useBoardSnapshot } from '../utils/boardPlayerStats';
+import { roleLabel } from '../utils/boardStatsImport';
+import type { StatsDataset } from '../types/stats';
 import { Ball, BallDesign, Drawing, FillPattern, PlaybackDrawing, Player, Team, ToolStyle } from '../types/domain';
 
 const pitchMargin = 56;
@@ -311,6 +314,51 @@ const PlayerMarker = memo(function PlayerMarker({ player, mapper }: { player: Pl
     </Group>
   </Group>;
 });
+
+function titleCaseName(value: string) {
+  return value.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, lead: string, letter: string) => lead + letter.toUpperCase());
+}
+
+function PlayerHoverCard({ player, team, dataset, snapshotLoaded, left, top, below, dark, onEnter, onLeave }: {
+  player: Player; team?: Team; dataset: StatsDataset | null; snapshotLoaded: boolean; left: number; top: number; below: boolean; dark: boolean; onEnter: () => void; onLeave: () => void;
+}) {
+  const name = titleCaseName((player.fullName.trim() || player.displayName.trim()));
+  const card = playerCardData(player, dataset);
+  const chipText = readableTextColor(player.color);
+  const muted = dark ? 'text-slate-400' : 'text-slate-500';
+  const empty = presetUsesSnapshot(player.flag)
+    ? snapshotLoaded ? 'No Premier League minutes recorded yet this season.' : 'Loading Premier League stats…'
+    : 'No stats loaded. Paste them in for this team from Squad → Stats.';
+  return <div
+    role="tooltip"
+    data-board-overlay
+    onPointerEnter={onEnter}
+    onPointerLeave={onLeave}
+    className={`player-hover-card absolute z-40 w-60 rounded-xl border p-2.5 text-left shadow-[0_16px_40px_rgba(2,6,23,.35)] backdrop-blur-md ${dark ? 'border-slate-700 bg-slate-950/95 text-slate-100' : 'border-[#d7e5f6] bg-white/95 text-[#0b172a]'}`}
+    style={{ left, top, transform: below ? 'translate(-50%, 0)' : 'translate(-50%, -100%)' }}
+  >
+    <div className="flex items-center gap-2.5">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 text-sm font-black" style={{ backgroundColor: player.color, borderColor: player.secondaryColor, color: chipText }}>{player.number}</span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-black leading-tight">{name}</p>
+        <p className={`truncate text-[10px] font-bold ${muted}`}>{[team?.name, roleLabel(player)].filter(Boolean).join(' · ')}</p>
+      </div>
+    </div>
+    {card.meta && <p className={`mt-1.5 text-[10px] font-bold ${dark ? 'text-slate-300' : 'text-slate-600'}`}>{card.meta}</p>}
+    {card.tiles.length > 0
+      ? <div className="mt-2 grid grid-cols-3 gap-1">
+        {card.tiles.map(tile => <div key={tile.label} className={`rounded-md px-1.5 py-1 text-center ${dark ? 'bg-slate-900' : 'bg-[#f1f6fd]'}`}>
+          <p className="text-sm font-black leading-none">{tile.value}</p>
+          <p className={`mt-0.5 text-[8px] font-black uppercase tracking-[0.1em] ${muted}`}>{tile.label}</p>
+        </div>)}
+      </div>
+      : <p className={`mt-2 rounded-md px-2 py-1.5 text-[10px] font-semibold ${dark ? 'bg-slate-900 text-slate-400' : 'bg-[#f1f6fd] text-slate-500'}`}>{empty}</p>}
+    {(card.footer || card.statsPlayerId) && <div className="mt-2 flex items-center justify-between gap-2">
+      <span className={`flex min-w-0 items-center gap-1 truncate text-[9px] font-bold uppercase tracking-[0.1em] ${dark ? 'text-slate-500' : 'text-slate-400'}`}>{card.live && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />}{card.footer}</span>
+      {card.statsPlayerId && <button type="button" onClick={() => { window.location.hash = statsPlayerHash(card.statsPlayerId!); }} className="flex shrink-0 items-center gap-0.5 rounded-md bg-[#2563eb] px-2 py-1 text-[10px] font-black text-white hover:bg-[#1d4ed8]">Full stats <ArrowUpRight size={11} /></button>}
+    </div>}
+  </div>;
+}
 
 type FieldPlayerDrag = { teamId: string; playerIds: string[] };
 
@@ -1072,6 +1120,18 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
   const [shareDone, setShareDone] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
+  const [hoveredPlayerId, setHoveredPlayerId] = useState<string | null>(null);
+  const hoverHideRef = useRef<number | null>(null);
+  const canHover = useMediaQuery('(hover: hover) and (pointer: fine)');
+  const boardHasSnapshotTeam = project.teams.some(team => presetUsesSnapshot(team.preset));
+  const snapshot = useBoardSnapshot(canHover && project.settings.hoverCards !== false && boardHasSnapshotTeam);
+  const cancelHoverHide = () => { if (hoverHideRef.current !== null) { window.clearTimeout(hoverHideRef.current); hoverHideRef.current = null; } };
+  const showHover = (playerId: string | null) => {
+    if (playerId) { cancelHoverHide(); setHoveredPlayerId(current => current === playerId ? current : playerId); return; }
+    if (hoverHideRef.current === null) hoverHideRef.current = window.setTimeout(() => { hoverHideRef.current = null; setHoveredPlayerId(null); }, 180);
+  };
+  const clearHover = () => { cancelHoverHide(); setHoveredPlayerId(null); };
+  useEffect(() => () => cancelHoverHide(), []);
   const activePointerRef = useRef<number | null>(null);
   const pointerFrameRef = useRef<number | null>(null);
   const boardDragFrameRef = useRef<number | null>(null);
@@ -1192,6 +1252,27 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
   useEffect(() => {
     const cancelTool = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { cancelInteraction(); setTool('select'); }
+      // Undo / redo / delete, but never while typing in a field.
+      const target = event.target as HTMLElement | null;
+      const typing = Boolean(target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)));
+      if (typing || event.altKey || !window.location.hash.startsWith('#board')) return;
+      const store = useTacticsStore.getState();
+      if (store.playing) return;
+      const modifier = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      if (modifier && key === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) store.redoLastDrawing(); else store.undoLastDrawing();
+      } else if (modifier && key === 'y') {
+        event.preventDefault();
+        store.redoLastDrawing();
+      } else if (!modifier && (event.key === 'Delete' || event.key === 'Backspace')) {
+        const drawingIds = new Set(store.project.drawings.map(drawing => drawing.id));
+        if (store.selectedIds.some(selectedId => drawingIds.has(selectedId))) {
+          event.preventDefault();
+          store.removeSelectedDrawings();
+        }
+      }
     };
     window.addEventListener('keydown', cancelTool);
     return () => window.removeEventListener('keydown', cancelTool);
@@ -1202,6 +1283,20 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
     if (pointerFrameRef.current !== null) cancelAnimationFrame(pointerFrameRef.current);
     if (boardDragFrameRef.current !== null) cancelAnimationFrame(boardDragFrameRef.current);
   }, []);
+
+  const hoveredPlayer = canHover && project.settings.hoverCards !== false && boardInteractive && hoveredPlayerId && !boardDragPreview
+    ? displayPlayers.find(player => player.id === hoveredPlayerId && player.starter && !player.hidden)
+    : undefined;
+  const hoverCard = hoveredPlayer ? (() => {
+    const [px, py] = mapper.toAbs(hoveredPlayer.x, hoveredPlayer.y);
+    const radius = baseMarkerRadius * clampRange(hoveredPlayer.size ?? 1, 0.65, 1.65);
+    const stageWidth = width * displayScale;
+    const halfCard = 120;
+    const left = clampRange(px * displayScale, halfCard + 4, Math.max(halfCard + 4, stageWidth - halfCard - 4));
+    const below = (py - radius) * displayScale < 200;
+    const top = below ? (py + radius + 34) * displayScale : (py - radius - 6) * displayScale;
+    return { player: hoveredPlayer, left, top, below };
+  })() : undefined;
 
   const beginAt = (stage: Konva.Stage) => {
     const rel = pointerRel(stage);
@@ -1438,6 +1533,7 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
   };
   const beginPointer = (event: React.PointerEvent<HTMLDivElement>) => {
     if (playing || event.button !== 0 || !event.isPrimary) return;
+    clearHover();
     const stage = stageRef.current;
     if (!stage) return;
     // A new primary down always starts a new gesture, including after an
@@ -1478,7 +1574,11 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
     if (!stage) return;
     stage.setPointersPositions(event.nativeEvent);
     if (activePointerRef.current === null) {
-      const item = !canDraw && !playing ? boardItemAt(stage).item : undefined;
+      if (event.target instanceof Element && event.target.closest('[data-board-overlay]')) return;
+      const hit = !canDraw && !playing ? boardItemAt(stage) : undefined;
+      const item = hit?.item;
+      const hoverable = hit?.player && (hit.player.fullName.trim() || hit.player.displayName.trim()) ? hit.player.id : null;
+      if (canHover && project.settings.hoverCards !== false) showHover(hoverable);
       stage.container().style.cursor = canDraw ? 'crosshair' : item ? item.locked ? 'not-allowed' : 'grab' : 'default';
       return;
     }
@@ -1637,7 +1737,7 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
     <BoardToolbox />
     <div ref={containerRef} onDragOver={e => e.preventDefault()} onDrop={dropPlayer} className="board-viewport relative min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain">
       <div className="board-center relative z-10 grid min-h-full min-w-full place-items-center">
-        <div role="application" aria-label="Tactics board canvas. Drag players to move them. Shift-click to select multiple items." onPointerDownCapture={event => { if (!(event.target instanceof Element && event.target.closest('button'))) beginPointer(event); }} onPointerMove={movePointer} onPointerUp={finishPointer} onPointerCancel={() => { if (activePointerRef.current !== null) cancelInteraction(); }} onLostPointerCapture={() => { if (activePointerRef.current !== null && !boardDragRef.current) cancelInteraction(); }} className="board-stage-wrap relative shrink-0 touch-none" style={{ width: width * displayScale, height: height * displayScale }}>
+        <div role="application" aria-label="Tactics board canvas. Drag players to move them. Shift-click to select multiple items." onPointerDownCapture={event => { if (!(event.target instanceof Element && event.target.closest('button, [data-board-overlay]'))) beginPointer(event); }} onPointerMove={movePointer} onPointerLeave={() => showHover(null)} onPointerUp={finishPointer} onPointerCancel={() => { if (activePointerRef.current !== null) cancelInteraction(); }} onLostPointerCapture={() => { if (activePointerRef.current !== null && !boardDragRef.current) cancelInteraction(); }} className="board-stage-wrap relative shrink-0 touch-none" style={{ width: width * displayScale, height: height * displayScale }}>
           <div style={{ width: width * scale, height: height * scale, transform: `scale(${magnification})`, transformOrigin: 'top left', willChange: 'transform' }}>
           <Stage ref={stageRef} width={width * scale} height={height * scale} scale={stageScale}>
           <Layer listening={false}><Pitch width={width} height={height} mapper={mapper} /></Layer>
@@ -1664,6 +1764,19 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
           <Layer ref={dragLayerRef} listening={false} />
           </Stage>
           </div>
+          {hoverCard && <PlayerHoverCard
+            key={hoverCard.player.id}
+            player={hoverCard.player}
+            team={project.teams.find(team => team.id === hoverCard.player.teamId)}
+            dataset={snapshot}
+            snapshotLoaded={Boolean(snapshot)}
+            left={hoverCard.left}
+            top={hoverCard.top}
+            below={hoverCard.below}
+            dark={dark}
+            onEnter={cancelHoverHide}
+            onLeave={() => showHover(null)}
+          />}
           {boardInteractive && selectedCurveDrawing && selectedCurveControl && <button
             type="button"
             aria-label="Reshape selected arrow"
