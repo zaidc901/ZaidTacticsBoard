@@ -5,9 +5,10 @@ import { formatStat, ROLE_COLORS } from '../../utils/statsMetrics';
 import { buildRadar, RADAR_MIN_MINUTES, topStrengths } from '../../utils/statsRadar';
 import { downloadPlayerCard } from '../../utils/statsCard';
 import { PercentileRadar, RadarLegend } from './PercentileRadar';
+import { SimilarPlayers } from './SimilarPlayers';
 
-type Props = { player: PlayerStats | null; players: PlayerStats[]; context: string; attribution: string; onClose: () => void; onError: (message: string) => void };
-export function PlayerProfileDialog({ player, players, context, attribution, onClose, onError }: Props) {
+type Props = { player: PlayerStats | null; players: PlayerStats[]; context: string; attribution: string; onClose: () => void; onError: (message: string) => void; onOpenPlayer?: (player: PlayerStats) => void };
+export function PlayerProfileDialog({ player, players, context, attribution, onClose, onError, onOpenPlayer }: Props) {
   const dialog = useRef<HTMLDialogElement>(null), [busy, setBusy] = useState(false);
   useEffect(() => { if (player && !dialog.current?.open) dialog.current?.showModal(); else if (!player && dialog.current?.open) dialog.current.close(); }, [player]);
   const radar = useMemo(() => player ? buildRadar(player, players) : null, [player, players]);
@@ -23,6 +24,7 @@ export function PlayerProfileDialog({ player, players, context, attribution, onC
       <RadarLegend radar={radar} />
       <p className="stats-helper">Per 90 percentiles against {radar.poolSize} {radar.roleLabel} with at least {RADAR_MIN_MINUTES} minutes{player.personal ? ' (benchmark players only)' : ''}. 50 is the middle of the group.{radar.lowMinutes ? ` ${player.name.split(' ')[0]} has fewer than ${RADAR_MIN_MINUTES} minutes, so treat this as an early read.` : ''}</p>
       <div className="stats-strengths">{topStrengths(radar).map(s => <div key={s.key}><strong style={{ color: s.color }}>{Math.round(s.percentile)}</strong><span>{s.label}</span><small>{formatStat(s.value, s.key)} per 90</small></div>)}</div>
+      {onOpenPlayer && <SimilarPlayers key={player.id} player={player} radar={radar} players={players} onOpen={onOpenPlayer} />}
       <div className="stats-connect-row"><span className="stats-helper">1080×1350 PNG · ready for socials</span><button className="stats-button stats-button-primary" onClick={() => void download()} disabled={busy || !radar.slices.length}>{busy ? <LoaderCircle className="stats-spin" size={15} /> : <Download size={15} />} Download card</button></div>
     </>}
   </dialog>;
