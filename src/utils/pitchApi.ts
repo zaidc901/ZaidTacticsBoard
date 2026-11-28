@@ -26,6 +26,14 @@ export class PitchApiClient {
     if(!Object.hasOwn(payload,'data'))throw new Error('Unexpected response from the data service.');
     this.#cache.set(path,payload.data);return payload.data;
   }
+  /** Every league this key covers, with seasons, Premier League first then by country and name. */
+  async leagues(signal?:AbortSignal):Promise<PitchLeague[]> {
+    const data=await this.request<{leagues:PitchLeague[]}>('/v1/leagues',signal);
+    if(!Array.isArray(data?.leagues))throw new Error('Unexpected league-list format.');
+    const valid=data.leagues.filter(l=>l&&typeof l.id==='string'&&typeof l.name==='string'&&Array.isArray(l.seasons)&&l.seasons.length>0);
+    const isPl=(l:PitchLeague)=>l.name==='Premier League'&&l.country_code==='ENG';
+    return [...valid].sort((a,b)=>Number(isPl(b))-Number(isPl(a))||String(a.country_code??'').localeCompare(String(b.country_code??''))||a.name.localeCompare(b.name));
+  }
   async premierLeague(signal?:AbortSignal) {
     const data=await this.request<{leagues:PitchLeague[]}>('/v1/leagues',signal);
     const league=data.leagues?.find(l=>l.name==='Premier League' && l.country_code==='ENG');
@@ -56,6 +64,19 @@ export class PitchApiClient {
     const players=aggregatePlayers(rows);
     if(!players.length)throw new Error('No players with recorded minutes were returned. Your previous data has been kept.');
     return {version:1,source:'PitchAPI',season,updatedAt:new Date().toISOString(),matches:matches.length,players,matchList:matches};
+  }
+  /** Raw Match Centre bundle for one match. Sections the provider has no analytics for come back as null. */
+  async matchBundle(match:PitchMatch,signal?:AbortSignal) {
+    if(!/^m_[a-zA-Z0-9]{6}$/.test(match.id))throw new Error('Unknown match.');
+    const optional=async(path:string)=>{try{return await this.request<unknown>(path,signal);}catch(e){const code=(e as Error & {code?:string}).code;if(code==='ANALYTICS_UNAVAILABLE'||code==='RESOURCE_NOT_FOUND')return null;throw e;}};
+    const base=`/v1/matches/${match.id}`;
+    // Sequential: at most one request in flight per match keeps visitors well inside their per-minute limit.
+    const warnings:string[]=[];
+    // Shots and lineups are the core: their errors (bad key, quota) surface. Momentum and the network are
+    // extras: a failure there (e.g. a 429 mid-match) leaves the rest of the page usable.
+    const extra=async(path:string,label:string)=>{try{return await optional(path);}catch(e){if((e as Error).name==='AbortError'||signal?.aborted)throw e;warnings.push(`${label}: ${(e as Error).message}`);return null;}};
+    const shots=await optional(`${base}/shots`),lineups=await optional(`${base}/lineups`),momentum=await extra(`${base}/momentum`,'Momentum'),network=await extra(`${base}/advanced/network`,'Pass network');
+    return {warnings,match:{id:match.id,date:match.date,time_utc:match.time_utc,home_team:match.home_team,away_team:match.away_team,score_home:match.score_home??null,score_away:match.score_away??null},shots,momentum,network,lineups};
   }
   heatmap(matchId:string,signal:AbortSignal){return this.request<Heatmap>(`/v1/matches/${matchId}/heatmaps`,signal);}
 }

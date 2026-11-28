@@ -20,6 +20,8 @@ type AppMode = 'home' | 'board' | 'video' | 'stats';
 function modeFromHash(): AppMode {
   const hash = window.location.hash.replace('#', '');
   if (hash === 'board' || hash === 'video' || hash === 'stats') return hash;
+  // Stats sub-routes: #stats/matches, #stats/match/<id>, #stats/daily.
+  if (hash.startsWith('stats/')) return 'stats';
   return 'home';
 }
 
