@@ -16,6 +16,6 @@ export type StatsDataset = {
   /** Present when the dataset is the site's daily static snapshot. */
   snapshot?: { competition: string; seasonLabel: string; fixture?: boolean };
 };
-export type PitchMatch = { id: string; date: string; status: string; home_team: { id: string; name: string }; away_team: { id: string; name: string } };
+export type PitchMatch = { id: string; date: string; status: string; home_team: { id: string; name: string }; away_team: { id: string; name: string }; time_utc?: string; score_home?: number | null; score_away?: number | null };
 export type PitchLeague = { id: string; name: string; country_code: string; seasons: string[] };
 export type Heatmap = { grid: { length: number; width: number; frame: string }; players: { player: { id: string; name: string }; cells: number[][]; actions: number }[] };

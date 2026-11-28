@@ -3,8 +3,10 @@ const ORIGINS = new Set(['https://zaidtacticsboard.com','https://www.zaidtactics
 export function allowedPath(path) {
   if(typeof path!=='string'||path.length>200)return false;
   if(path==='/v1/leagues')return true;
-  if(/^\/v1\/matches\/m_[a-zA-Z0-9]{6}\/(players|advanced\/players|lineups|shots|heatmaps)$/.test(path))return true;
-  return /^\/v1\/leagues\/l_[a-zA-Z0-9]{6}\/matches\?season=\d{4}(?:%2F\d{4})?$/.test(path);
+  // Per-match reads used by imports, heatmaps and the Match Centre. Exact suffixes only: no queries, no traversal.
+  if(/^\/v1\/matches\/m_[a-zA-Z0-9]{6}\/(players|advanced\/players|advanced\/network|lineups|shots|heatmaps|momentum)$/.test(path))return true;
+  // Any league's fixture list. Seasons are "2026", "2026/2027" (sent as 2026%2F2027) or "2026-2027".
+  return /^\/v1\/leagues\/l_[a-zA-Z0-9]{6}\/matches\?season=\d{4}(?:(?:%2F|-)\d{4})?$/.test(path);
 }
 export async function proxyPitchApi(request, env={}, upstreamFetch=fetch) {
   const origin=request.headers.get('origin')??'';
