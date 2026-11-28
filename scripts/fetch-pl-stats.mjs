@@ -49,7 +49,7 @@ async function api(apiPath) {
     try {
       response = await fetch(API + apiPath, { headers: { 'X-API-KEY': KEY, Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(30000) });
     } catch (error) {
-      if (attempt < 3) { await sleep(2000 * 2 ** attempt); continue; }
+      if (attempt < 3) { log(`retry ${apiPath}: ${error.cause?.code ?? error.name}`); await sleep(2000 * 2 ** attempt); continue; }
       throw new Error(`${apiPath}: network error (${error.name})`);
     }
     if (response.ok) {
@@ -62,6 +62,7 @@ async function api(apiPath) {
     if (response.status === 401 || response.status === 403) throw new Error(`PitchAPI rejected the key (HTTP ${response.status}). Check the PITCHAPI_KEY secret.`);
     if ((response.status === 429 || response.status >= 500) && attempt < 4) {
       const retryAfter = Number(response.headers.get('retry-after'));
+      log(`retry ${apiPath}: HTTP ${response.status}${retryAfter ? `, retry-after ${retryAfter}s` : ''}`);
       await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 5000 * 2 ** attempt); continue;
     }
     throw new Error(`${apiPath}: HTTP ${response.status}${code ? ` ${code}` : ''}`);
