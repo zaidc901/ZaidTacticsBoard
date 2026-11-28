@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f3ee">
+  <meta name="theme-color" content="#0f0a0c">
   <meta name="description" content="Draft an all-time Manchester United XI and take on ten legendary United sides. One defeat and your run is over.">
   <title>The Stretford Gauntlet — draft a Manchester United XI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -26,7 +26,7 @@
       <section class="screen on" id="s-setup">
         <div class="setup">
           <div class="resume" id="resume"><div><b>You have a run in progress</b><span id="resume-desc"></span></div><div class="actions"><button class="btn" id="resume-go">Resume run</button><button class="btn ghost" id="resume-drop">Abandon it</button></div></div>
-          <div class="setup-intro"><div class="eyebrow">01 / BUILD THE SIDE</div><h2>Eleven legends.<br><em>Your United story.</em></h2><p class="rules">Build an all-time United XI. Find the partnerships. Take on ten historic sides. Fourteen picks, one wildcard, and a little Old Trafford magic.</p><div class="steps"><span><b>01</b> Choose manager</span><span><b>02</b> Draft XI</span><span><b>03</b> Wildcard</span><span><b>04</b> Survive ten matches</span></div><div class="intro-start"><div class="actions"><button class="btn" id="start">Start the draft <span aria-hidden="true">↗</span></button><button class="btn ghost" id="daily">Daily challenge</button></div><div class="note" id="dailynote"></div></div></div>
+          <div class="setup-intro"><div class="eyebrow">01 / BUILD THE SIDE</div><h2>Eleven legends.<br><em>Your United story.</em></h2><p class="rules">Fourteen spins to build an all-time United XI from legends, cult heroes and the odd Djemba-Djemba. Link up teammates who actually shared a dressing room, dodge the cursed cards, then take on ten of United’s greatest sides. Lose once and it’s over.</p><div class="steps"><span><b>01</b> Choose manager</span><span><b>02</b> Draft XI</span><span><b>03</b> Wildcard</span><span><b>04</b> Survive ten matches</span></div><div class="intro-start"><div class="actions"><button class="btn" id="start">Start the draft <span aria-hidden="true">↗</span></button><button class="btn ghost" id="daily">Daily challenge</button></div><div class="note" id="dailynote"></div></div></div>
           <div class="setup-grid"><div class="setup-controls">
             <div><h3>Eras in the draft pool</h3><div class="eras" id="eras"></div><div class="note" id="eranote"></div></div>
             <div><h3>Formation</h3><div class="formations" id="formations"></div></div>
@@ -35,7 +35,7 @@
             
           </div><aside class="setup-sidebar">
             <div class="sidebar-head"><span class="eyebrow">THE RUN</span><b>10 MATCHES</b></div>
-            <details><summary>The opponents and their traits</summary><div class="opplist" id="opplist"></div></details>
+            <details><summary>The ten opponents and their quirks</summary><div class="opplist" id="opplist"></div></details>
             <div class="stats" id="stats"></div>
             <div><h3>Recent runs</h3><div class="hist" id="hist"></div></div>
             <details><summary>Achievements</summary><div class="ach" id="ach"></div></details>
@@ -89,9 +89,9 @@
       </section>
 
       <section class="screen" id="s-result"><div class="result"><figure class="lineup-figure"><canvas id="card" width="1080" height="1460" aria-label="Your final Manchester United lineup and gauntlet result"></canvas><figcaption>Your final XI, positions and links are included in the image.</figcaption></figure><div class="share"><h2 id="r-title">Run over</h2><div class="note" id="r-sub"></div><div class="detail on" id="verdict"></div><div class="lineup-summary" id="result-lineup"></div><textarea id="r-text" readonly aria-label="Shareable result"></textarea><div class="actions"><button class="btn" id="share-image">Share lineup image</button><button class="btn ghost" id="copy">Copy result</button><button class="btn ghost" id="save">Save lineup image</button><button class="btn ghost" id="copyfull">Copy full breakdown</button></div><div class="note" id="savetip"></div><div id="newach"></div><button class="btn ghost" id="again">Play again</button></div></div></section>
-    </main><dialog id="help-dialog"><button class="text-button" id="help-close" autofocus>Close ×</button><div class="eyebrow">The matchday guide</div><h2>Build a side.<br>Make history.</h2><ol><li><b>Choose your manager.</b> Familiar players gain chemistry. Each manager brings a style.</li><li><b>Draft your eleven.</b> Pick one of three cards, then a pitch position. Green fits naturally; amber is a small penalty; red is a big one. Preview numbers show the result before you place.</li><li><b>Build connections.</b> Teammates from overlapping United seasons link together. Famous partnerships add bonuses. You can swap positions by tapping two players.</li><li><b>Use your wildcard.</b> Three 88+ cards, one optional substitution. Cancel or undo freely before entering.</li><li><b>Run the gauntlet.</b> Win to earn a positive perk. Draws go to extra time and penalties. One defeat ends the run.</li></ol><p>Career ratings stay on unplaced cards. On the pitch, the large number includes position, chemistry and perks. Ratings are subjective; chemistry uses estimated shared playing time.</p></dialog>
+    </main><dialog id="help-dialog"><button class="text-button" id="help-close" autofocus>Close ×</button><div class="eyebrow">The matchday guide</div><h2>Build a side.<br>Make history.</h2><ol><li><b>Choose your manager.</b> Familiar players gain chemistry. Each manager brings a style.</li><li><b>Draft your eleven.</b> Pick one of three cards, then a pitch position. Green fits naturally; amber is a small penalty; red is a big one. Preview numbers show the result before you place. Three skips per draft.</li><li><b>Know your cards.</b> <i>Rainbow-edged</i> heroes get a boost in their natural position. <i>Teal</i> cult heroes are modest players with a quirk: Solskjaer and Macheda go lethal late on, Phil Jones plays anywhere, Ighalo brings the vibes. <i>Purple</i> cursed cards drag your rating and links down wherever they play.</li><li><b>Build connections.</b> Teammates from overlapping United seasons link together. Famous partnerships add bonuses. You can swap positions by tapping two players.</li><li><b>Use your wildcard.</b> Three 88+ cards, one optional substitution. Cancel or undo freely before entering.</li><li><b>Run the gauntlet.</b> Every opponent has a quirk that changes how the match plays: Fergie time, Moscow rain, a Camp Nou finish. Read it before kick-off. Win to earn a perk. Draws go to extra time and penalties. One defeat ends the run.</li></ol><p>Career ratings stay on unplaced cards. On the pitch, the large number includes position, chemistry and perks. Ratings are subjective; chemistry uses estimated shared playing time.</p></dialog>
 
-    <footer class="foot"><span>Unofficial fan project — not affiliated with or endorsed by Manchester United FC. <small class="inspiration">Inspired by <a href="https://kopgauntlet.com/" target="_blank" rel="noopener noreferrer">Kop Gauntlet</a>.</small></span><span class="meta">The Stretford Gauntlet · v2.0</span></footer>
+    <footer class="foot"><span>Unofficial fan project — not affiliated with or endorsed by Manchester United FC. <small class="inspiration">Inspired by <a href="https://kopgauntlet.com/" target="_blank" rel="noopener noreferrer">Kop Gauntlet</a>.</small></span><span class="meta">The Stretford Gauntlet · v3.0</span></footer>
   </div>
 </body>
 </html>

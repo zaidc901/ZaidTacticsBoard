@@ -61,3 +61,15 @@ test('daily wildcard and match outcome are stable across a reload',()=>{
 test('same-year arrivals do not receive phantom teammate or manager links',()=>{const h=harness();assert.equal(h.run("chemistryLink(PLAYERS.find(p=>p.name==='Rio Ferdinand'),PLAYERS.find(p=>p.name==='Ángel Di María'))"),0);assert.equal(h.run("playedUnder(PLAYERS.find(p=>p.name==='Rio Ferdinand'),manager('Louis van Gaal'))"),false)});
 
 test('undoing and replaying the same pick does not reroll the next offers',()=>{const h=harness();start(h);h.run("G.picked=G.offers[0];slotClick(0,'pitch')");const next=h.run('JSON.stringify(G.offers)');h.click('undo-pick');h.run("G.picked=G.offers[0];slotClick(0,'pitch')");assert.equal(h.run('JSON.stringify(G.offers)'),next)});
+test('cult heroes, cursed cards, duds and opponent quirks behave as described',()=>{
+ const h=harness();
+ assert.equal(h.run("fit(PLAYERS.find(p=>p.name==='Phil Jones'),'ST')"),0);
+ assert.equal(h.run("fit(PLAYERS.find(p=>p.name==='Phil Jones'),'GK')"),50);
+ assert.ok(h.run("PLAYERS.filter(p=>p.rating<65).length>=25"));
+ assert.ok(h.run("PLAYERS.every(p=>p.rating>=50&&p.rating<=94)"));
+ assert.ok(h.run("Object.keys(CULT).every(n=>PLAYERS.some(p=>p.name===n))&&Object.keys(CURSE_EFFECTS).every(n=>PLAYERS.some(p=>p.name===n))"));
+ assert.ok(h.run("OPPONENTS.every(o=>o.desc&&o.desc.length>20)&&new Set(OPPONENTS.map(o=>o.trait)).size===10"));
+ start(h);draft(h);
+ const r=h.run(`(()=>{const ev=evaluate(),o=OPPONENTS.find(x=>x.trait==='Camp Nou finish');let stoppage=0,flashes=0;for(let i=0;i<400;i++){const m=simulateUnitedMatch({...ev,per:ev.per.map(p=>({...p,value:92}))},G.team,G.formation,null,o,seedRandom('cn-'+i));if(m.events.some(e=>/three added minutes/.test(e.text)))stoppage++}return stoppage})()`);
+ assert.ok(r>50,'Camp Nou finish adds stoppage time when they trail: '+r);
+});
