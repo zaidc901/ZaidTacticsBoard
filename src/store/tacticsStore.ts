@@ -8,7 +8,7 @@ import { premierLeagueSquads, premierLeagueStartingLineups } from '../data/premi
 import { teamPresetById } from '../data/teamPresets';
 import worldCupSquadsByPresetId from '../data/worldCupSquads.generated.json';
 import type { BoardLoad } from '../utils/networkToBoard';
-import { Ball, BoardFormat, BoardSettings, DockPosition, DockTab, Drawing, KitColors, KitVariant, PlaybackFrame, Player, BoardPlayerStats, Project, Scene, Team, Tool, ToolStyle } from '../types/domain';
+import { Ball, BoardFormat, BoardSettings, DockPosition, DockTab, Drawing, KitColors, KitVariant, PlaybackFrame, Player, BoardPlayerStats, Project, Scene, Team, TeamMatchSource, Tool, ToolStyle } from '../types/domain';
 
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -499,7 +499,51 @@ interface Store {
   applyScene: (sceneId: string) => void;
   importProject: (project: Project) => void;
   /** Stats → board: replace the first team with a match XI at average positions; the second team goes to its bench. */
-  loadMatchTeam: (load: BoardLoad, kit: { primaryColor: string; secondaryColor: string; goalkeeperColor?: string }, withArrows: boolean) => void;
+  loadMatchTeam: (load: BoardLoad, kit: { primaryColor: string; secondaryColor: string; goalkeeperColor?: string }, withArrows: boolean, source?: TeamMatchSource) => void;
+  /** Replace one team with a real match lineup. Its old passing links go; other drawings stay. */
+  loadMatchLineup: (teamId: string, load: BoardLoad, opts: MatchLineupOptions) => void;
+}
+
+export type MatchLineupOptions = {
+  kit: { primaryColor: string; secondaryColor: string; goalkeeperColor?: string };
+  presetId?: string;
+  passLinks: boolean;
+  source?: TeamMatchSource;
+};
+
+/** Translucent bands between linked players, thicker and stronger for more passes. */
+function passLinkDrawings(load: BoardLoad, squad: Player[], startZ: number): Drawing[] {
+  // A→B and B→A are one link.
+  const pairs = new Map<string, BoardLoad['arrows'][number]>();
+  for (const arrow of load.arrows) {
+    const key = [arrow.from, arrow.to].sort((x, y) => x - y).join('|');
+    const existing = pairs.get(key);
+    pairs.set(key, existing ? { ...existing, count: existing.count + arrow.count } : arrow);
+  }
+  const links = [...pairs.values()];
+  const max = Math.max(1, ...links.map(a => a.count));
+  return links.flatMap((a, i) => {
+    const from = squad[a.from], to = squad[a.to];
+    if (!from || !to) return [];
+    return [{
+      id: id(), type: 'pass-link' as const, points: [from.x, from.y, to.x, to.y], color: '#ffffff',
+      strokeWidth: Math.round(4 + 10 * a.count / max), opacity: 0.22 + 0.5 * a.count / max, dashed: false, locked: false, hidden: false, zIndex: startZ + i,
+      text: String(a.count), linkedPlayerIds: [from.id, to.id],
+    }];
+  });
+}
+
+function matchSquad(load: BoardLoad, teamId: string, kit: MatchLineupOptions['kit'], presetId?: string): { squad: Player[]; goalkeeperColor: string } {
+  const goalkeeperColor = kit.goalkeeperColor ?? (kit.secondaryColor.toLowerCase() === '#ffffff' ? '#f59e0b' : kit.secondaryColor);
+  let bench = 0;
+  const squad: Player[] = load.players.map((p, index) => ({
+    id: id(), teamId, fullName: p.fullName, displayName: labelFromName(p.fullName), number: p.number, position: p.position,
+    ...(p.starter ? { x: p.x, y: p.y } : { x: 0.08, y: 0.1 + (bench++) * 0.05 }),
+    color: p.position === 'GK' ? goalkeeperColor : kit.primaryColor, secondaryColor: kit.secondaryColor, outline: '#f8fbff', opacity: 1,
+    labelPosition: 'bottom', markerStyle: 'circle', showNumber: true, starter: p.starter, locked: false, hidden: false, zIndex: index + 10,
+    statsId: p.sourceId, ...(presetId ? { flag: presetId } : {}),
+  }));
+  return { squad, goalkeeperColor };
 }
 
 type SavedBoardState = Pick<Store, 'project' | 'toolStyle' | 'viewZoom' | 'dockPosition' | 'dockTab'>;
@@ -894,7 +938,32 @@ export const useTacticsStore = create<Store>()(persist((set, get) => ({
       historyFuture: [],
     }));
   },
-  loadMatchTeam: (load, kit, withArrows) => set(({ project, historyPast }) => {
+  loadMatchLineup: (teamId, load, opts) => set(({ project, historyPast }) => {
+    const team = project.teams.find(candidate => candidate.id === teamId);
+    if (!team) return {};
+    const { squad, goalkeeperColor } = matchSquad(load, teamId, opts.kit, opts.presetId);
+    const homeKit: KitColors = { primaryColor: opts.kit.primaryColor, secondaryColor: opts.kit.secondaryColor, goalkeeperColor };
+    const nextTeam: Team = {
+      ...team, name: load.teamName, shortName: load.shortName, ...homeKit, homeKit, awayKit: undefined, kitVariant: 'home',
+      preset: opts.presetId, badge: undefined, showNames: true, showNumbers: true, formation: load.formation ?? team.formation, squad,
+      matchSource: opts.source,
+    };
+    const oldIds = new Set(team.squad.map(player => player.id));
+    const kept = project.drawings.filter(drawing => !(drawing.type === 'pass-link' && drawing.linkedPlayerIds?.some(playerId => oldIds.has(playerId))));
+    const links = opts.passLinks ? passLinkDrawings(load, squad, 5) : [];
+    return {
+      project: {
+        ...project,
+        teams: project.teams.map(candidate => candidate.id === teamId ? nextTeam : candidate),
+        drawings: [...links, ...kept],
+        settings: links.length && project.settings.passLinks === false ? { ...project.settings, passLinks: true } : project.settings,
+        updatedAt: now(),
+      },
+      selectedId: undefined, selectedIds: [], playbackFrame: undefined,
+      historyPast: [...historyPast.slice(-49), snapshotBoard(project)], historyFuture: [],
+    };
+  }),
+  loadMatchTeam: (load, kit, withArrows, source) => set(({ project, historyPast }) => {
     const [first, ...rest] = project.teams;
     if (!first) return {};
     const goalkeeperColor = kit.goalkeeperColor ?? (kit.secondaryColor.toLowerCase() === '#ffffff' ? '#f59e0b' : kit.secondaryColor);
@@ -906,13 +975,11 @@ export const useTacticsStore = create<Store>()(persist((set, get) => ({
       labelPosition: 'bottom', markerStyle: 'circle', showNumber: true, starter: p.starter, locked: false, hidden: false, zIndex: index + 10,
     }));
     const homeKit: KitColors = { primaryColor: kit.primaryColor, secondaryColor: kit.secondaryColor, goalkeeperColor };
-    const team: Team = { ...first, name: load.teamName, shortName: load.shortName, ...homeKit, homeKit, kitVariant: 'home', preset: undefined, badge: undefined, showNames: true, showNumbers: true, formation: load.formation ?? first.formation, squad };
-    const arrows: Drawing[] = withArrows ? load.arrows.map((a, i) => ({
-      id: id(), type: 'arrow', points: [...a.points], color: '#facc15', strokeWidth: a.strokeWidth, opacity: 0.9, dashed: false, locked: false, hidden: false, zIndex: 10 + i,
-      text: `${a.count} passes`, linkedPlayerIds: [squad[a.from].id, squad[a.to].id],
-    })) : [];
+    const team: Team = { ...first, name: load.teamName, shortName: load.shortName, ...homeKit, homeKit, kitVariant: 'home', preset: undefined, badge: undefined, showNames: true, showNumbers: true, formation: load.formation ?? first.formation, squad, matchSource: source };
+    squad.forEach((player, index) => { player.statsId = load.players[index]?.sourceId; });
+    const arrows: Drawing[] = withArrows ? passLinkDrawings(load, squad, 5) : [];
     return {
-      project: { ...project, teams: [team, ...rest.map(t => ({ ...t, squad: t.squad.map(p => ({ ...p, starter: false })) }))], drawings: arrows, updatedAt: now() },
+      project: { ...project, teams: [team, ...rest.map(t => ({ ...t, squad: t.squad.map(p => ({ ...p, starter: false })) }))], drawings: arrows, settings: arrows.length && project.settings.passLinks === false ? { ...project.settings, passLinks: true } : project.settings, updatedAt: now() },
       selectedId: undefined, selectedIds: [], playbackFrame: undefined,
       historyPast: [...historyPast.slice(-49), snapshotBoard(project)], historyFuture: [],
     };

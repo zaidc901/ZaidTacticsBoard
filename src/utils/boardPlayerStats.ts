@@ -4,6 +4,8 @@ import type { Player } from '../types/domain';
 import type { PlayerStats, StatsDataset } from '../types/stats';
 import { findPlayerRow, hasAnyStats } from './boardStatsImport';
 import { loadSnapshot } from './statsSnapshot';
+import { playerStatsFor } from '../store/boardStats';
+import type { Team } from '../types/domain';
 
 /**
  * Links tactics-board players to the Stats Analysis snapshot
@@ -76,9 +78,12 @@ export function cardFromSnapshot(player: PlayerStats, dataset: StatsDataset): Pl
   return {
     tiles,
     live: true,
-    statsPlayerId: player.id,
+    // Stats Analysis can only open players from the site's Premier League snapshot.
+    statsPlayerId: dataset.snapshot ? player.id : undefined,
     meta: player.club.includes(' / ') ? player.club : undefined,
-    footer: `${dataset.snapshot?.competition === 'Premier League' || !dataset.snapshot ? 'PL' : dataset.snapshot.competition} ${dataset.snapshot?.seasonLabel ?? dataset.season}`,
+    footer: dataset.snapshot
+      ? `${dataset.snapshot.competition === 'Premier League' ? 'PL' : dataset.snapshot.competition} ${dataset.snapshot.seasonLabel ?? dataset.season}`
+      : `${dataset.label ? `${dataset.label} · ` : ''}${dataset.season}`,
   };
 }
 
@@ -111,3 +116,11 @@ export function playerCardData(player: Player, dataset: StatsDataset | null): Pl
 
 /** Hash that opens a player's profile in Stats Analysis. */
 export const statsPlayerHash = (statsPlayerId: string) => `#stats/player/${encodeURIComponent(statsPlayerId)}`;
+
+/** Hover card data for a board player: pasted stats first, then the team's loaded season. */
+export function teamPlayerCard(player: Player, team: Team | undefined, dataset: StatsDataset | null | undefined): PlayerCardData {
+  const manual = cardFromManual(player);
+  if (manual) return manual;
+  const row = team ? playerStatsFor(dataset, player, team) : undefined;
+  return row && dataset ? cardFromSnapshot(row, dataset) : { tiles: [], live: false };
+}

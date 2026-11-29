@@ -1,7 +1,7 @@
 import { StudioLogo } from './StudioLogo';
 import { useShallow } from 'zustand/react/shallow';
 import { memo, RefObject, useMemo, useRef, useState, useEffect } from 'react';
-import { ArrowUpRight, Copy, Home, Mail, Moon, Share2, Sun, Video, X } from 'lucide-react';
+import { ArrowUpRight, BarChart3, ChevronDown, ChevronUp, Copy, Home, Mail, Moon, Share2, Sun, Video, X } from 'lucide-react';
 import { Stage, Layer, Rect, Line, Circle, Text, Group, Arrow, Image as KonvaImage } from 'react-konva';
 import Konva from 'konva';
 import { flagImageUrlByPresetId, teamPresetById } from '../data/teamPresets';
@@ -9,12 +9,13 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useStudioTheme } from '../hooks/useStudioTheme';
 import { BoardToolbox, PitchScaleControl, QuickActions } from './ControlDock';
 import { boardDragMoved, constrainBoardMove } from '../utils/boardInteraction';
-import { boardCanvasPixelRatio, boardFitZoom, boardZoomBaseline } from '../utils/boardZoom';
+import { boardCanvasPixelRatio, boardFitZoom, boardRenderMagnification, boardZoomBaseline } from '../utils/boardZoom';
 import { trackBoardPointer } from '../utils/boardPointer';
 import { useTacticsStore } from '../store/tacticsStore';
-import { playerCardData, presetUsesSnapshot, statsPlayerHash, useBoardSnapshot } from '../utils/boardPlayerStats';
+import { statsPlayerHash, teamPlayerCard } from '../utils/boardPlayerStats';
+import { statsSourceFor, teamStatsState, useBoardStats, type TeamStatsState } from '../store/boardStats';
+import { usePitchSession } from '../store/pitchSession';
 import { roleLabel } from '../utils/boardStatsImport';
-import type { StatsDataset } from '../types/stats';
 import { Ball, BallDesign, Drawing, FillPattern, PlaybackDrawing, Player, Team, ToolStyle } from '../types/domain';
 
 const pitchMargin = 56;
@@ -278,6 +279,25 @@ function readableTextColor(background: string) {
   return red * 0.299 + green * 0.587 + blue * 0.114 > 155 ? '#0b172a' : '#ffffff';
 }
 
+const LABEL_FONT_FAMILY = 'Inter, "Segoe UI", Arial, sans-serif';
+let measureContext: CanvasRenderingContext2D | null | undefined;
+function measureText(text: string, fontSize: number) {
+  if (measureContext === undefined) measureContext = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (!measureContext) return text.length * fontSize * 0.62;
+  measureContext.font = `800 ${fontSize}px ${LABEL_FONT_FAMILY}`;
+  return measureContext.measureText(text).width;
+}
+
+/** Name label text and pill size. Shared by drawing and hit testing so they always agree. */
+export function playerLabel(player: Pick<Player, 'displayName' | 'size'>) {
+  const size = clampRange(player.size ?? 1, 0.65, 1.65);
+  const text = player.displayName.length > 16 ? `${player.displayName.slice(0, 15)}…` : player.displayName;
+  const fontSize = Math.round(13 * clampRange(size, 0.85, 1.35));
+  const height = fontSize + 9;
+  const width = Math.max(height, Math.ceil(measureText(text, fontSize)) + 16);
+  return { text, fontSize, width, height, gap: 5 };
+}
+
 const PlayerMarker = memo(function PlayerMarker({ player, mapper }: { player: Player; mapper: Mapper }) {
   const selected = useTacticsStore(state => state.selectedIds.includes(player.id));
   const playing = useTacticsStore(state => state.playing);
@@ -286,9 +306,8 @@ const PlayerMarker = memo(function PlayerMarker({ player, mapper }: { player: Pl
   const [x, y] = mapper.toAbs(player.x, player.y);
   const isSelected = !playing && selected;
   const markerRadius = baseMarkerRadius * clampRange(player.size ?? 1, 0.65, 1.65);
-  const labelWidth = Math.max(88, 108 * clampRange(player.size ?? 1, 0.65, 1.65));
   const hasName = (team?.showNames ?? true) && player.displayName.trim().length > 0;
-  const displayName = player.displayName.length > 14 ? `${player.displayName.slice(0, 13)}.` : player.displayName;
+  const label = playerLabel(player);
   const nameBackground = player.nameBackground ?? '#ffffff';
   const nameTextColor = readableTextColor(nameBackground);
   const badgeImage = team?.badge;
@@ -299,17 +318,19 @@ const PlayerMarker = memo(function PlayerMarker({ player, mapper }: { player: Pl
   const numberColor = hasBadge ? '#07111f' : readableTextColor(player.color);
   if (player.hidden || !player.starter) return null;
 
+  const numberSize = Math.round(clampRange(markerRadius * 0.78, 13, 26));
+  // Shapes skip Konva's offscreen "perfect draw" buffer and stroke shadows: same look, far cheaper redraws while dragging.
   return <Group id={`player-node-${player.id}`} x={x} y={y} listening={false}>
     <Group>
-      {isSelected && <Circle radius={markerRadius + 13} fill={selectionColor} opacity={0.22} stroke={selectionColor} strokeWidth={4} />}
-      <Circle radius={markerRadius + 5} fill="#071b12" opacity={0.94} shadowBlur={12} shadowColor="#020617" shadowOpacity={0.32} />
-      <Circle radius={markerRadius} fill={player.color} stroke={isSelected ? selectionColor : player.secondaryColor} strokeWidth={isSelected ? 4 : 3} shadowBlur={5} shadowColor="#020617" shadowOpacity={0.32} opacity={player.opacity} />
+      {isSelected && <Circle radius={markerRadius + 11} fill={selectionColor} opacity={0.24} stroke={selectionColor} strokeWidth={3} perfectDrawEnabled={false} />}
+      <Circle radius={markerRadius + 3.5} fill="#06140d" opacity={0.9} shadowBlur={8} shadowOffsetY={2} shadowColor="#020617" shadowOpacity={0.35} perfectDrawEnabled={false} shadowForStrokeEnabled={false} />
+      <Circle radius={markerRadius} fill={player.color} stroke={isSelected ? selectionColor : player.secondaryColor} strokeWidth={isSelected ? 3.5 : 2.5} opacity={player.opacity} perfectDrawEnabled={false} />
       {showCountryFlag && player.flag && !badgeImage && <CountryFlag flagId={player.flag} radius={markerRadius} />}
       {badgeImage && <CustomBadge url={badgeImage} radius={markerRadius} />}
-      {(team?.showNumbers ?? true) && (player.showNumber ?? true) && <Text text={String(player.number)} width={markerRadius * 2} height={markerRadius * 2} x={-markerRadius} y={-markerRadius} offsetY={1} align="center" verticalAlign="middle" fill={numberColor} fontFamily="Inter, Arial, sans-serif" fontStyle="bold" fontSize={clampRange(markerRadius * 0.76, 13, 25)} lineHeight={1} shadowColor={hasBadge ? '#ffffff' : numberColor === '#07111f' ? '#ffffff' : '#020617'} shadowBlur={4} shadowOpacity={0.96} />}
-      {hasName && <Group x={-labelWidth / 2} y={markerRadius + 6} opacity={player.opacity}>
-        <Rect width={labelWidth} height={25} fill={nameBackground} stroke={isSelected ? '#0f766e' : '#c7d8ee'} strokeWidth={1.4} cornerRadius={7} shadowBlur={6} shadowColor="#0b172a" shadowOpacity={0.18} />
-        <Text text={displayName} width={labelWidth} height={25} align="center" verticalAlign="middle" fill={nameTextColor} fontFamily="Inter, Arial, sans-serif" fontSize={12} fontStyle="bold" />
+      {(team?.showNumbers ?? true) && (player.showNumber ?? true) && <Text text={String(player.number)} width={markerRadius * 2} height={markerRadius * 2} x={-markerRadius} y={-markerRadius} align="center" verticalAlign="middle" fill={numberColor} fontFamily={LABEL_FONT_FAMILY} fontStyle="800" fontSize={numberSize} lineHeight={1} {...(hasBadge ? { stroke: '#ffffff', strokeWidth: 3, fillAfterStrokeEnabled: true, lineJoin: 'round' as const } : {})} perfectDrawEnabled={false} />}
+      {hasName && <Group x={-label.width / 2} y={markerRadius + label.gap} opacity={player.opacity}>
+        <Rect width={label.width} height={label.height} fill={nameBackground} opacity={0.94} stroke={isSelected ? selectionColor : 'rgba(11,23,42,0.18)'} strokeWidth={isSelected ? 2 : 1} cornerRadius={label.height / 2} perfectDrawEnabled={false} />
+        <Text text={label.text} width={label.width} height={label.height} align="center" verticalAlign="middle" fill={nameTextColor} fontFamily={LABEL_FONT_FAMILY} fontSize={label.fontSize} fontStyle="800" letterSpacing={0.2} perfectDrawEnabled={false} />
       </Group>}
     </Group>
   </Group>;
@@ -319,16 +340,17 @@ function titleCaseName(value: string) {
   return value.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, lead: string, letter: string) => lead + letter.toUpperCase());
 }
 
-function PlayerHoverCard({ player, team, dataset, snapshotLoaded, left, top, below, dark, onEnter, onLeave }: {
-  player: Player; team?: Team; dataset: StatsDataset | null; snapshotLoaded: boolean; left: number; top: number; below: boolean; dark: boolean; onEnter: () => void; onLeave: () => void;
+function PlayerHoverCard({ player, team, stats, hasSource, left, top, below, dark, onEnter, onLeave }: {
+  player: Player; team?: Team; stats?: TeamStatsState; hasSource: boolean; left: number; top: number; below: boolean; dark: boolean; onEnter: () => void; onLeave: () => void;
 }) {
   const name = titleCaseName((player.fullName.trim() || player.displayName.trim()));
-  const card = playerCardData(player, dataset);
+  const card = teamPlayerCard(player, team, stats?.dataset);
   const chipText = readableTextColor(player.color);
   const muted = dark ? 'text-slate-400' : 'text-slate-500';
-  const empty = presetUsesSnapshot(player.flag)
-    ? snapshotLoaded ? 'No Premier League minutes recorded yet this season.' : 'Loading Premier League stats…'
-    : 'No stats loaded. Paste them in for this team from Squad → Stats.';
+  const empty = stats?.status === 'loading' ? 'Loading stats…'
+    : stats?.status === 'ready' ? `No minutes recorded in ${stats.label ?? 'this season'}.`
+      : stats?.status === 'error' ? stats.message ?? 'Stats couldn’t be loaded.'
+        : hasSource ? 'Stats not loaded yet. Open Teams → Load stats.' : 'No stats for this team yet. Open Teams → Load stats.';
   return <div
     role="tooltip"
     data-board-overlay
@@ -367,19 +389,22 @@ function BenchTray({ team, side, fieldPlayerDrag }: { team: Team; side: 'left' |
   const players = team.squad.filter(player => !player.starter || player.hidden);
   const sideClass = side === 'left' ? 'left-2 sm:left-3' : 'right-2 sm:right-3';
   const receiving = fieldPlayerDrag?.teamId === team.id;
+  const [open, setOpen] = useState(false);
+  // Collapsed to a small tab so it never covers the pitch; it opens while a player is dragged towards it.
+  const expanded = open || receiving;
   const teamTextColor = readableTextColor(team.primaryColor);
   return <aside
     data-bench-team={team.id}
     data-empty={players.length === 0}
-    className={`bench-tray bench-tray-${side} pointer-events-auto absolute top-[4.25rem] z-30 flex max-h-[min(58dvh,27rem)] w-[4.5rem] flex-col overflow-hidden rounded-xl border bg-white/95 shadow-[0_12px_34px_rgba(11,23,42,.22)] backdrop-blur-md transition sm:w-24 ${receiving ? 'scale-[1.04] border-[#06b6d4] ring-4 ring-[#22d3ee]/30' : ''} ${sideClass}`}
+    data-open={expanded}
+    className={`bench-tray bench-tray-${side} pointer-events-auto absolute bottom-14 z-30 flex max-h-[min(58dvh,27rem)] w-[5.25rem] flex-col overflow-hidden rounded-xl border bg-white/95 shadow-[0_10px_28px_rgba(11,23,42,.2)] backdrop-blur-md transition sm:w-24 ${receiving ? 'scale-[1.04] border-[#06b6d4] ring-4 ring-[#22d3ee]/30' : ''} ${sideClass}`}
     style={{ borderColor: receiving ? '#06b6d4' : team.primaryColor }}
   >
-    <div className="shrink-0 border-b px-1.5 py-2 text-center" style={{ backgroundColor: team.primaryColor, borderColor: team.secondaryColor, color: teamTextColor }}>
-      <span className="mx-auto mb-1 block h-1.5 w-8 rounded-full" style={{ backgroundColor: team.secondaryColor }} />
+    <button type="button" aria-expanded={expanded} onClick={() => setOpen(value => !value)} title={expanded ? 'Hide bench' : 'Show bench'} className="bench-tray-head shrink-0 px-1.5 py-1.5 text-center" style={{ backgroundColor: team.primaryColor, color: teamTextColor }}>
       <p className="truncate text-[9px] font-black uppercase tracking-[0.08em] sm:text-[10px]">{team.shortName || team.name}</p>
-      <p className="text-[8px] font-black uppercase tracking-[0.14em]" style={{ color: receiving ? '#67e8f9' : teamTextColor, opacity: receiving ? 1 : 0.78 }}>{receiving ? 'Drop here' : `Bench ${players.length}`}</p>
-    </div>
-    <div className="grid min-h-0 gap-1 overflow-y-auto p-1.5">
+      <p className="flex items-center justify-center gap-0.5 text-[8px] font-black uppercase tracking-[0.12em]" style={{ color: receiving ? '#67e8f9' : teamTextColor, opacity: receiving ? 1 : 0.82 }}>{receiving ? 'Drop here' : <>Bench {players.length} {expanded ? <ChevronDown size={10} /> : <ChevronUp size={10} />}</>}</p>
+    </button>
+    {expanded && <div className="bench-tray-list grid min-h-0 gap-1 overflow-y-auto border-t p-1.5" style={{ borderColor: team.secondaryColor }}>
       {players.length === 0 && <p className="px-1 py-3 text-center text-[8px] font-bold leading-tight text-slate-400">No substitutes</p>}
       {players.map(player => {
         const showBadge = team.showBadge ?? true;
@@ -406,7 +431,7 @@ function BenchTray({ team, side, fieldPlayerDrag }: { team: Team; side: 'left' |
           <span className="block w-full truncate text-center text-[8px] font-black leading-none text-[#0b172a] sm:text-[9px]">{player.displayName || `#${player.number}`}</span>
         </button>;
       })}
-    </div>
+    </div>}
   </aside>;
 }
 
@@ -736,6 +761,7 @@ function DrawingShape({ drawing, mapper, interactive = true }: { drawing: Playba
   const selectedIds = useTacticsStore(state => state.selectedIds);
   const pitchLineColor = useTacticsStore(state => state.project.settings.lineColor);
   const pitchLineWidth = useTacticsStore(state => state.project.settings.lineThickness);
+  const showPassLinks = useTacticsStore(state => state.project.settings.passLinks !== false);
   const selected = interactive && selectedIds.includes(drawing.id);
   const transitionVisibility = drawing.transitionVisibility ?? 1;
   const stageManaged = drawing.type === 'zone' || drawing.type === 'circle-zone' || drawing.type === 'polygon-zone';
@@ -746,6 +772,27 @@ function DrawingShape({ drawing, mapper, interactive = true }: { drawing: Playba
   const curvePoints = drawing.type === 'arrow' || drawing.type === 'long-pass' || drawing.type === 'curve'
     ? movementCurvePoints(drawing, mapper)
     : undefined;
+  if (drawing.type === 'pass-link') {
+    if (!showPassLinks) return null;
+    const a = mapper.toAbs(drawing.points[0], drawing.points[1]);
+    const b = mapper.toAbs(drawing.points[2], drawing.points[3]);
+    const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+    const inset = baseMarkerRadius + 5;
+    if (length < inset * 2 + 8) return null;
+    const ux = dx / length, uy = dy / length;
+    const start = [a[0] + ux * inset, a[1] + uy * inset], end = [b[0] - ux * inset, b[1] - uy * inset];
+    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+    const readable = angle > 90 || angle < -90 ? angle + 180 : angle;
+    const count = drawing.text ?? '';
+    const pillWidth = Math.max(20, count.length * 7 + 12);
+    return <Group listening={false} opacity={transitionVisibility}>
+      <Line points={[start[0], start[1], end[0], end[1]]} stroke={drawing.color} strokeWidth={drawing.strokeWidth} opacity={drawing.opacity} lineCap="butt" perfectDrawEnabled={false} />
+      {count && <Group x={(start[0] + end[0]) / 2} y={(start[1] + end[1]) / 2} rotation={readable}>
+        <Rect x={-pillWidth / 2} y={-9} width={pillWidth} height={18} cornerRadius={5} fill="#0b172a" opacity={0.82} perfectDrawEnabled={false} />
+        <Text x={-pillWidth / 2} y={-9} width={pillWidth} height={18} align="center" verticalAlign="middle" text={count} fill="#ffffff" fontFamily={LABEL_FONT_FAMILY} fontStyle="800" fontSize={11} perfectDrawEnabled={false} />
+      </Group>}
+    </Group>;
+  }
   if (drawing.type === 'zone') {
     const [x, y, zoneWidth, zoneHeight] = drawing.points;
     const [absX, absY] = mapper.toAbs(x, y);
@@ -1123,8 +1170,9 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
   const [hoveredPlayerId, setHoveredPlayerId] = useState<string | null>(null);
   const hoverHideRef = useRef<number | null>(null);
   const canHover = useMediaQuery('(hover: hover) and (pointer: fine)');
-  const boardHasSnapshotTeam = project.teams.some(team => presetUsesSnapshot(team.preset));
-  const snapshot = useBoardSnapshot(canHover && project.settings.hoverCards !== false && boardHasSnapshotTeam);
+  const statsByTeam = useBoardStats(state => state.byTeam);
+  const keyConnected = usePitchSession(state => Boolean(state.client));
+  const importedStats = usePitchSession(state => state.imported);
   const cancelHoverHide = () => { if (hoverHideRef.current !== null) { window.clearTimeout(hoverHideRef.current); hoverHideRef.current = null; } };
   const showHover = (playerId: string | null) => {
     if (playerId) { cancelHoverHide(); setHoveredPlayerId(current => current === playerId ? current : playerId); return; }
@@ -1156,14 +1204,23 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
     const usableHeight = Math.max(100, size.height - edgePadding);
     return Math.max(0.05, Math.min(usableWidth / width, usableHeight / height));
   }, [compactCanvas, height, size.height, size.width, width]);
-  const stageScale = useMemo(() => ({ x: scale, y: scale }), [scale]);
   const magnification = viewZoom * boardZoomBaseline(format);
   const displayScale = scale * magnification;
-  const canvasPixelRatio = boardCanvasPixelRatio(width * scale, height * scale, magnification, window.devicePixelRatio || 1, touchCanvas);
+  // While zoom is moving the canvas is stretched on the compositor (cheap). Once it settles the
+  // stage is redrawn at the displayed size, so numbers and names are sharp instead of scaled pixels.
+  const [settledMagnification, setSettledMagnification] = useState(magnification);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledMagnification(magnification), 160);
+    return () => clearTimeout(timer);
+  }, [magnification]);
+  const deviceRatio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  const renderMagnification = boardRenderMagnification(width * scale, height * scale, settledMagnification, deviceRatio, touchCanvas);
+  const renderScale = scale * renderMagnification;
+  const cssZoom = magnification / renderMagnification;
+  const renderStageScale = useMemo(() => ({ x: renderScale, y: renderScale }), [renderScale]);
+  const canvasPixelRatio = boardCanvasPixelRatio(width * renderScale, height * renderScale, 1, window.devicePixelRatio || 1, touchCanvas);
 
   useEffect(() => {
-    // Zoom stays on the compositor while a slider is moving. Redraw vectors at
-    // the displayed resolution once it settles, rather than stretching pixels.
     const timer = setTimeout(() => {
       stageRef.current?.getLayers().forEach(layer => {
         if (Math.abs(layer.getCanvas().getPixelRatio() - canvasPixelRatio) < .01) return;
@@ -1184,7 +1241,7 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
 
   const pointerRel = (stage: Konva.Stage, bounded = true) => {
     const p = stage.getPointerPosition() ?? { x: 0, y: 0 };
-    const rel = { x: (p.x / scale - mapper.pitch.x) / mapper.pitch.width, y: (p.y / scale - mapper.pitch.y) / mapper.pitch.height };
+    const rel = { x: (p.x / renderScale - mapper.pitch.x) / mapper.pitch.width, y: (p.y / renderScale - mapper.pitch.y) / mapper.pitch.height };
     return bounded ? { x: clamp01(rel.x), y: clamp01(rel.y) } : rel;
   };
   const canDraw = tool !== 'select';
@@ -1204,11 +1261,16 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
     };
   }).sort((a, b) => a.zIndex - b.zIndex);
   const displayedPlayerPositions = new Map(displayPlayers.map(player => [player.id, { x: player.x, y: player.y }] as const));
+  const onPitchPositions = new Map(displayPlayers.filter(player => player.starter && !player.hidden).map(player => [player.id, { x: player.x, y: player.y }] as const));
   const displayDrawings = (playbackFrame?.drawings ?? project.drawings)
     .map(drawing => boardDragPreview?.ids.includes(drawing.id) && !(drawing.type === 'polygon-zone' && drawing.followPlayers)
       ? previewTranslatedDrawing(drawing, boardDragPreview.dx, boardDragPreview.dy)
       : drawing)
     .map(drawing => {
+      if (drawing.type === 'pass-link') {
+        const ends = (drawing.linkedPlayerIds ?? []).map(playerId => onPitchPositions.get(playerId));
+        return ends.length === 2 && ends[0] && ends[1] ? { ...drawing, points: [ends[0].x, ends[0].y, ends[1].x, ends[1].y] } : { ...drawing, hidden: true };
+      }
       if (drawing.type !== 'polygon-zone' || !drawing.followPlayers || !drawing.linkedPlayerIds?.length) return drawing;
       const points = drawing.linkedPlayerIds.flatMap(playerId => {
         const position = displayedPlayerPositions.get(playerId);
@@ -1220,6 +1282,7 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
       ? { ...drawing, points: drawingWithControlPoint({ ...drawing, points: curveDrag.basePoints }, curveDrag.current.x, curveDrag.current.y) }
       : drawing);
   const sortedDrawings = displayDrawings.slice().sort((a, b) => a.zIndex - b.zIndex);
+  const hasPassLinks = project.drawings.some(drawing => drawing.type === 'pass-link');
   const selectedCurveDrawing = sortedDrawings
     .slice()
     .reverse()
@@ -1247,7 +1310,7 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
     pendingBoardDragRef.current = null;
     const stage = stageRef.current;
     if (stage) stage.container().style.cursor = tool === 'select' ? 'default' : 'crosshair';
-  }, [tool, playing, scale]);
+  }, [tool, playing, scale, renderScale]);
 
   useEffect(() => {
     const cancelTool = (event: KeyboardEvent) => {
@@ -1287,6 +1350,12 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
   const hoveredPlayer = canHover && project.settings.hoverCards !== false && boardInteractive && hoveredPlayerId && !boardDragPreview
     ? displayPlayers.find(player => player.id === hoveredPlayerId && player.starter && !player.hidden)
     : undefined;
+  const hoveredTeam = hoveredPlayer ? project.teams.find(team => team.id === hoveredPlayer.teamId) : undefined;
+  const hoveredSource = hoveredTeam ? statsSourceFor(hoveredTeam, keyConnected, importedStats) : null;
+  useEffect(() => {
+    // Free sources (the Premier League snapshot) load on first hover; key-based loads wait for the button.
+    if (hoveredTeam && hoveredSource?.free) void useBoardStats.getState().load(hoveredTeam);
+  }, [hoveredTeam, hoveredSource?.free]);
   const hoverCard = hoveredPlayer ? (() => {
     const [px, py] = mapper.toAbs(hoveredPlayer.x, hoveredPlayer.y);
     const radius = baseMarkerRadius * clampRange(hoveredPlayer.size ?? 1, 0.65, 1.65);
@@ -1319,9 +1388,10 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
         const markerRadius = baseMarkerRadius * markerSize;
         const radius = Math.max((touchCanvas ? 20 : 12) / displayScale, markerRadius + 13);
         const team = project.teams.find(team => team.id === candidate.teamId);
+        const label = playerLabel(candidate);
         const nameHit = (team?.showNames ?? true) && candidate.displayName.trim().length > 0
-          && Math.abs(pointer[0] - center[0]) <= Math.max(88, 108 * markerSize) / 2
-          && pointer[1] >= center[1] + markerRadius + 6 && pointer[1] <= center[1] + markerRadius + 31;
+          && Math.abs(pointer[0] - center[0]) <= label.width / 2
+          && pointer[1] >= center[1] + markerRadius + label.gap && pointer[1] <= center[1] + markerRadius + label.gap + label.height;
         return { player: candidate, distance: Math.hypot(pointer[0] - center[0], pointer[1] - center[1]), radius, nameHit };
       })
       .filter(candidate => candidate.distance <= candidate.radius || candidate.nameHit)
@@ -1358,7 +1428,7 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
       return node ? [{ node, x: node.x(), y: node.y(), parent: node.getParent(), index: node.zIndex() }] : [];
     });
     // Linked polygons need geometry updates; isolate this less common preview path.
-    const reactPreview = state.project.drawings.some(drawing => drawing.followPlayers && drawing.linkedPlayerIds?.some(id => ids.includes(id)));
+    const reactPreview = state.project.drawings.some(drawing => (drawing.followPlayers || (drawing.type === 'pass-link' && state.project.settings.passLinks !== false && !drawing.hidden)) && drawing.linkedPlayerIds?.some(id => ids.includes(id)));
     const session: BoardDragSession = { ids, start: rel, current: rel, moved: false, nodes, reactPreview, lifted: false };
     boardDragRef.current = session;
     if (player) {
@@ -1458,10 +1528,6 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
       if (tool === 'text' || pointProp || distance > 0.006) {
         addDrawing(buildDrawing(tool, draft.start, end, toolStyle, draft.id));
         setTool('select');
-        if (tool === 'zone' || tool === 'circle-zone' || pointProp) {
-          setDockTab('style');
-          if (dockPosition === 'hidden') setDockPosition('bottom');
-        }
       }
       setDraft(null);
     }
@@ -1474,7 +1540,7 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
       if (!moved) setSelection([]);
       else {
         const box = { x1, y1, x2, y2 };
-        const drawingIds = project.drawings.filter(drawing => intersects(box, drawingBounds(drawing))).map(drawing => drawing.id);
+        const drawingIds = project.drawings.filter(drawing => drawing.type !== 'pass-link' && intersects(box, drawingBounds(drawing))).map(drawing => drawing.id);
         const playerPadX = Math.max(0.018, 38 / mapper.pitch.width);
         const playerPadY = Math.max(0.018, 38 / mapper.pitch.height);
         const playerIds = project.teams.flatMap(team => team.squad).filter(player =>
@@ -1700,6 +1766,10 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
         {onHome && <button type="button" aria-label="Studio home" title="Studio home" onClick={onHome} className={`grid h-9 w-9 place-items-center rounded-lg border transition ${dark ? 'border-slate-700 bg-slate-950/70 text-slate-100 hover:border-slate-500 hover:bg-slate-900' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a] hover:border-[#2563eb] hover:bg-white'}`}>
           <Home size={14} />
         </button>}
+        <button type="button" aria-label="Open Stats Analysis" title="Stats Analysis" onClick={() => { window.location.hash = 'stats'; }} className={`flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-black transition ${dark ? 'border-slate-700 bg-slate-950/70 text-slate-100 hover:border-slate-500 hover:bg-slate-900' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a] hover:border-[#2563eb] hover:bg-white'}`}>
+          <BarChart3 size={14} />
+          <span className="hidden sm:inline">Stats</span>
+        </button>
         {onOpenVideo && <button type="button" aria-label="Open video analysis" title="Video analysis" onClick={onOpenVideo} className={`flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-black transition ${dark ? 'border-slate-700 bg-slate-950/70 text-slate-100 hover:border-slate-500 hover:bg-slate-900' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a] hover:border-[#2563eb] hover:bg-white'}`}>
           <Video size={14} />
           <span className="hidden sm:inline">Video</span>
@@ -1713,7 +1783,6 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
         </button>
         <button type="button" aria-label="Contact ZaidTacticsBoard" aria-expanded={contactOpen} onClick={() => setContactOpen(open => !open)} className={`flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-black transition ${dark ? 'border-slate-700 bg-slate-950/70 text-slate-100 hover:border-slate-500 hover:bg-slate-900' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a] hover:border-[#2563eb] hover:bg-white'}`}>
           <Mail size={14} />
-          <span className="hidden md:inline">Contact</span>
         </button>
         {contactOpen && <div className={`absolute right-0 top-11 z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border p-3 shadow-[0_18px_50px_rgba(11,23,42,.22)] backdrop-blur-xl ${dark ? 'border-slate-700 bg-slate-950/95 text-slate-100' : 'border-[#bfdbfe] bg-white/95 text-[#0b172a]'}`}>
           <div className="flex items-start justify-between gap-3">
@@ -1738,11 +1807,11 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
     <div ref={containerRef} onDragOver={e => e.preventDefault()} onDrop={dropPlayer} className="board-viewport relative min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain">
       <div className="board-center relative z-10 grid min-h-full min-w-full place-items-center">
         <div role="application" aria-label="Tactics board canvas. Drag players to move them. Shift-click to select multiple items." onPointerDownCapture={event => { if (!(event.target instanceof Element && event.target.closest('button, [data-board-overlay]'))) beginPointer(event); }} onPointerMove={movePointer} onPointerLeave={() => showHover(null)} onPointerUp={finishPointer} onPointerCancel={() => { if (activePointerRef.current !== null) cancelInteraction(); }} onLostPointerCapture={() => { if (activePointerRef.current !== null && !boardDragRef.current) cancelInteraction(); }} className="board-stage-wrap relative shrink-0 touch-none" style={{ width: width * displayScale, height: height * displayScale }}>
-          <div style={{ width: width * scale, height: height * scale, transform: `scale(${magnification})`, transformOrigin: 'top left', willChange: 'transform' }}>
-          <Stage ref={stageRef} width={width * scale} height={height * scale} scale={stageScale}>
+          <div style={{ width: width * renderScale, height: height * renderScale, transform: Math.abs(cssZoom - 1) > 0.001 ? `scale(${cssZoom})` : undefined, transformOrigin: 'top left' }}>
+          <Stage ref={stageRef} width={width * renderScale} height={height * renderScale} scale={renderStageScale}>
           <Layer listening={false}><Pitch width={width} height={height} mapper={mapper} /></Layer>
           <Layer listening={boardInteractive}>{sortedDrawings.map(d => <Group key={d.id} id={`drawing-node-${d.id}`} x={0} y={0}><DrawingShape drawing={d} mapper={mapper} interactive={boardInteractive} /></Group>)}</Layer>
-          <Layer listening={boardInteractive}>
+          <Layer listening={false}>
             {displayPlayers.map(p => <PlayerMarker key={p.id} player={p} mapper={mapper} />)}
             <BallMarker ball={displayBall} mapper={mapper} />
           </Layer>
@@ -1768,8 +1837,8 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
             key={hoverCard.player.id}
             player={hoverCard.player}
             team={project.teams.find(team => team.id === hoverCard.player.teamId)}
-            dataset={snapshot}
-            snapshotLoaded={Boolean(snapshot)}
+            stats={teamStatsState(hoveredTeam, statsByTeam, keyConnected, importedStats)}
+            hasSource={Boolean(hoveredSource)}
             left={hoverCard.left}
             top={hoverCard.top}
             below={hoverCard.below}
@@ -1799,7 +1868,7 @@ export function PitchCanvas({ stageRef, onHome, onOpenVideo }: { stageRef: RefOb
     </div>
     <div className="board-statusbar">
       <div className="board-status-copy"><span className="board-live-dot" /><span>{playing ? 'Playing scenes' : selectedIds.length ? selectedIds.length + ' selected' : 'Ready to create'}</span><span className="board-status-hint">{tool === 'select' ? 'Drag to move · Shift-click to select' : 'Drag on the pitch to draw · Esc to cancel'}</span></div>
-      <div className="board-status-actions"><QuickActions embedded /><button className="board-fit-button" onClick={() => useTacticsStore.getState().setViewZoom(boardFitZoom(format))} title="Fit entire board to the available space">Fit</button><PitchScaleControl embedded /></div>
+      <div className="board-status-actions">{hasPassLinks && <button type="button" className="board-chip-toggle" aria-pressed={project.settings.passLinks !== false} onClick={() => updateSettings({ passLinks: project.settings.passLinks === false })} title="Show or hide passing links from the match">Pass links</button>}<QuickActions embedded /><button className="board-fit-button" onClick={() => useTacticsStore.getState().setViewZoom(boardFitZoom(format))} title="Fit entire board to the available space">Fit</button><PitchScaleControl embedded /></div>
     </div>
   </div>;
 }
