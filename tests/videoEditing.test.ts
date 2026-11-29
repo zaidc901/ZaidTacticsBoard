@@ -66,3 +66,32 @@ test('an already decoded frame can be exported without waiting for a seek event'
   await seekVideo(video as unknown as HTMLVideoElement, 0);
   assert.equal(video.currentTime,0);
 });
+
+import { overlayVisualState, shiftAnnotationsForTrim, untrimmedOffset, buildAnnotation, defaultStyle, nameTagSize } from '../src/utils/videoOverlays';
+
+const overlay = (startTime: number, endTime: number) => ({ id: 'o', type: 'arrow', points: [0, 0, 1, 1], color: '#fff', fill: '#fff', strokeWidth: 3, opacity: 1, outlineOpacity: 1, startTime, endTime, bend: 0, dashed: false, locked: false, hidden: false, zIndex: 1, motion: 'pop', pattern: 'none', keyframes: [{ id: 'k', time: startTime, points: [0, 0, 1, 1] }] }) as VideoAnnotation;
+
+test('a paused overlay drawn at the playhead shows at full strength, playback still fades it in', () => {
+  const a = overlay(2, 4);
+  assert.equal(overlayVisualState(a, 2, false, false).opacity, 1);
+  assert.ok(overlayVisualState(a, 2, false, true).opacity < 0.5);
+  assert.equal(overlayVisualState(a, 3, false, true).opacity, 1);
+});
+test('moving the in point keeps overlays on the moment they were drawn', () => {
+  const freezes = [{ id: 'f', time: 3, duration: 2 }];
+  // Drawn 1s into an edit that starts at 0: source moment 1s.
+  const [later] = shiftAnnotationsForTrim([overlay(1, 2)], 0, 0.5, 10, []);
+  assert.equal(later.startTime, 0.5);
+  assert.equal(later.keyframes[0].time, 0.5);
+  // Crossing a freeze removes its hold from the edit as well.
+  assert.equal(untrimmedOffset(4, 10, freezes), 6);
+  const [afterFreeze] = shiftAnnotationsForTrim([overlay(6, 7)], 0, 4, 10, freezes);
+  assert.equal(afterFreeze.startTime, 0);
+  assert.equal(shiftAnnotationsForTrim([overlay(1, 2)], 2, 2, 10, freezes)[0].startTime, 1);
+});
+test('new drawings start at the playhead and name tags size to their text', () => {
+  const arrow = buildAnnotation('arrow', [0.1, 0.1], [0.4, 0.3], defaultStyle, 2.5, 1)!;
+  assert.equal(arrow.startTime, 2.5);
+  assert.equal(arrow.keyframes.length, 1);
+  assert.ok(nameTagSize('Saka').width < nameTagSize('Martin Ødegaard').width);
+});
