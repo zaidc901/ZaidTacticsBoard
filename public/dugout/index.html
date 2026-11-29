@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#070b14">
-  <meta name="description" content="Design your manager, pick a philosophy and formation, then survive boards, dressing rooms and job offers across a whole career.">
+  <meta name="description" content="Pick a name, country and style, then survive boards, dressing rooms and job offers across a whole career.">
   <title>The Dugout — manager career simulator</title>
   <link rel="icon" type="image/png" href="../ZTBLogo.png">
   <link rel="stylesheet" href="styles.css">
@@ -31,36 +31,27 @@
           <div class="start-copy">
             <small class="eyebrow">Manager career simulator</small>
             <h2>From the training pitch<br>to <em>the dugout.</em></h2>
-            <p>Design your manager, from the touchline coat to the tactical philosophy. Then take the jobs, handle the dressing room, survive the boardroom and see what legacy you leave behind.</p>
+            <p>Pick a name, a country and a style. Then take the jobs, handle the dressing room, survive the boardroom and see what legacy you leave behind.</p>
             <div class="resume" id="resume" hidden><div><b>Career in progress</b><span id="resume-desc"></span></div><div class="actions"><button class="btn sm" id="resume-go">Resume</button><button class="btn ghost sm" id="resume-drop">Abandon</button></div></div>
-            <div class="pace-row">
-              <span class="label">Pace</span>
-              <div class="seg" id="pace" role="group" aria-label="Pace"><button data-pace="intense">Intense</button><button data-pace="normal">Normal</button><button data-pace="express">Express</button></div>
-            </div>
-            <p class="note" id="pace-note"></p>
-            <div class="actions"><button class="btn" id="start">Create your manager</button><a class="btn ghost" href="../">Back to ZaidTacticsBoard</a></div>
+            <form class="quick" id="q-form" autocomplete="off">
+              <div class="two">
+                <label class="field"><span>Name</span><input id="q-name" maxlength="28" placeholder="Random if blank"></label>
+                <label class="field"><span>Nationality</span><select id="q-nation"></select></label>
+              </div>
+              <div class="group"><h4>Style</h4><div class="chips" id="q-phil" role="group" aria-label="Style"></div><p class="note" id="q-phil-note"></p></div>
+              <div class="group"><h4>Pace</h4><div class="seg" id="pace" role="group" aria-label="Pace"><button type="button" data-pace="intense">Intense</button><button type="button" data-pace="normal">Normal</button><button type="button" data-pace="express">Express</button></div><p class="note" id="pace-note"></p></div>
+              <div class="actions"><button class="btn" id="start" type="button">Start career</button><a class="btn ghost" href="../">Back to ZaidTacticsBoard</a></div>
+              <p class="note">Your look and two traits are dealt at random. Pick or change your formation any time during the career.</p>
+            </form>
           </div>
           <div class="start-side">
             <div class="hero-card" aria-hidden="true">
               <div class="hero-portrait" id="hero-portrait"></div>
-              <div class="hero-lines"><span>4 steps to build your manager</span><span>9 traits · 5 philosophies · 9 shapes</span><span>23 leagues · 160+ clubs</span><span>18 achievements to chase</span></div>
+              <div class="hero-lines"><span>Three picks and you are in the dugout</span><span>5 styles · 9 formations · 9 traits</span><span>23 leagues · 160+ clubs</span><span>18 achievements to chase</span></div>
             </div>
             <div class="hof" id="hof"></div>
             <div class="ach-box" id="ach"></div>
           </div>
-        </div>
-      </section>
-
-      <!-- Builder -->
-      <section class="screen" id="s-builder">
-        <div class="builder">
-          <div class="panel builder-main">
-            <div class="builder-head"><h2 class="panel-title">Create your manager</h2><button class="text-button" id="b-random">🎲 Randomise</button></div>
-            <nav class="steps" id="steps" aria-label="Builder steps"></nav>
-            <div class="step-body" id="step-body"></div>
-            <div class="panel-foot"><button class="btn ghost" id="b-back">Back</button><span class="note" id="b-note"></span><button class="btn" id="b-next">Next</button></div>
-          </div>
-          <aside class="panel preview" id="preview" aria-label="Manager preview"></aside>
         </div>
       </section>
 
@@ -91,7 +82,8 @@
   <dialog id="help">
     <h3>How to play</h3>
     <ol>
-      <li><b>Create your manager.</b> Pick a look, name, nationality, background, philosophy, formation, tactical instructions and two traits.</li>
+      <li><b>Set up in seconds.</b> Pick a name, nationality and style. Your look and two traits are dealt at random.</li>
+      <li><b>Choose your formation.</b> Change it any time from the formation card. Shapes that suit your style help results.</li>
       <li><b>Take a job.</b> Each offer shows squad quality, how well the squad fits your system, and the board's target. Or start as an assistant at a giant to learn fast.</li>
       <li><b>Run the desk.</b> Board memos and dressing-room crises arrive with their odds printed. Your traits can tilt those odds.</li>
       <li><b>Keep the board happy.</b> Beat targets to grow REP and board trust. Fall short and you may face an ultimatum, or the sack.</li>
