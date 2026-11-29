@@ -211,7 +211,7 @@ nav { display: flex; gap: 4px; }
 .ctable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; table-layout: fixed; }
 .ctable th { font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); text-align: left; padding: 8px 6px; }
 .ctable th:nth-child(n+3), .ctable td:nth-child(n+3) { text-align: center; }
-.ctable th:nth-child(1) { width: 44px; } .ctable th:nth-child(3) { width: 58px; } .ctable th:nth-child(4), .ctable th:nth-child(5) { width: 44px; } .ctable th:nth-child(6) { width: 64px; }
+.ctable th:nth-child(1) { width: 40px; } .ctable th:nth-child(3) { width: 42px; } .ctable th:nth-child(4) { width: 40px; } .ctable th:nth-child(5) { width: 38px; } .ctable th:nth-child(6) { width: 48px; } .ctable th:nth-child(7) { width: 70px; }
 .ctable td { padding: 0 6px; height: 40px; font-size: 13px; font-weight: 700; border-top: 1px solid var(--line); }
 .ctable td.age { color: var(--dim); font-weight: 900; font-size: 12px; }
 .ctable tr:not(.future):not(.now) td:first-child { box-shadow: inset 3px 0 0 var(--club, #475569); }
@@ -254,6 +254,19 @@ nav { display: flex; gap: 4px; }
 .tile-stats { display: flex; gap: 12px; margin-top: 4px; font-weight: 900; font-size: 14px; }
 .tile-stats span { display: grid; } .tile-stats small { font-size: 8px; color: var(--dim); letter-spacing: .14em; text-transform: uppercase; }
 .tile-cups { font-size: 18px; min-height: 22px; }
+
+/* Season records, medals, national team */
+.ctable td.stack { line-height: 1.15; font-size: 11px; padding-top: 4px; padding-bottom: 4px; }
+.ctable td.stack span { display: block; white-space: nowrap; }
+.ctable td.stack .up { color: var(--good); } .ctable td.stack .down { color: var(--bad); }
+.gold-text { color: var(--gold); }
+.nt-tag { font-size: 11px; padding: 1px 4px; }
+.mc-nt { font-size: 12px; color: var(--muted); }
+.mc-nt span:nth-child(2) { color: var(--ink); }
+.nt-list { display: grid; gap: 6px; }
+.nt-item { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; background: #ffffff08; }
+.nt-item .grow { display: grid; } .nt-item .grow b { font-size: 13px; } .nt-item .grow small { font-size: 10px; color: var(--muted); }
+.nt-item > span:not(.flag) { display: grid; text-align: center; min-width: 30px; } .nt-item > span small { font-size: 8px; color: var(--dim); font-weight: 800; } .nt-item > span b { font-size: 13px; }
 
 /* Competition art */
 .cup { display: inline-flex; line-height: 0; }
@@ -357,7 +370,8 @@ dialog b { color: var(--ink); }
   .tiles-offer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .option { gap: 10px; padding: 10px; }
   .table-col { padding: 6px; }
-  .ctable th:nth-child(1) { width: 34px; } .ctable th:nth-child(3) { width: 44px; } .ctable th:nth-child(4), .ctable th:nth-child(5) { width: 34px; } .ctable th:nth-child(6) { width: 44px; }
+  .ctable th:nth-child(1) { width: 28px; } .ctable th:nth-child(3) { width: 34px; } .ctable th:nth-child(4) { width: 30px; } .ctable th:nth-child(5) { width: 28px; } .ctable th:nth-child(6) { width: 36px; } .ctable th:nth-child(7) { width: 44px; }
+  .ctable td.stack { font-size: 10px; }
   .ctable td { padding: 0 3px; font-size: 12px; }
   .ctable .tag { display: none; }
   .sum-hero { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 18px; }

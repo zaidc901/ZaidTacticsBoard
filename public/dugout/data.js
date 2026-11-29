@@ -256,10 +256,10 @@
   const ACHIEVEMENTS = [
     ['silverware', 'Silverware', 'Win your first trophy'], ['champions', 'Champions', 'Win a league title'], ['continent', 'Kings of the Continent', 'Win the Champions Cup'],
     ['double', 'The Double', 'League and cup in the same season'], ['treble', 'The Treble', 'League, cup and Champions Cup in one season'], ['promoted', 'Going Up', 'Win promotion'],
-    ['escape', 'Great Escape', 'Survive at a club tipped for relegation'], ['underdog', 'Fairytale', 'Win a title with a club expected to finish 5th or lower'], ['world', 'World Champion', 'Win a tournament with your country'],
+    ['escape', 'Great Escape', 'Survive at a club tipped for relegation'], ['underdog', 'Fairytale', 'Win a title with a club expected to finish 5th or lower'], ['world', 'International Glory', 'Win a tournament with a national team'],
     ['globetrotter', 'Globetrotter', 'Manage in four different countries'], ['icon', 'One-Club Icon', 'Spend 10 seasons at one club'], ['survivor', 'Survivor', 'Get sacked three times and keep going'],
-    ['centurion', 'Four Hundred', 'Win 400 games'], ['elite', 'Elite', 'Reach 80 REP'], ['legend', 'Living Legend', 'Reach 95 REP'],
-    ['shapeshifter', 'Shape-shifter', 'Use four different formations'], ['home', 'Prophet at Home', 'Win a title in your own country'], ['marathon', 'Untouchable', 'Reach 60 without ever being sacked'],
+    ['centurion', 'Five Hundred', 'Win 500 games'], ['elite', 'Elite', 'Reach 80 REP'], ['legend', 'Living Legend', 'Reach 95 REP'],
+    ['shapeshifter', 'Shape-shifter', 'Use four different formations'], ['home', 'Prophet at Home', 'Win a title in your own country'], ['marathon', 'Untouchable', 'Reach 70 without ever being sacked'],
   ].map(([id, name, desc]) => ({ id, name, desc }));
 
   window.DUGOUT_DATA = { FORMATIONS, PHILOSOPHIES, BACKGROUNDS, LEAGUES, CLUBS, NATIONS, EVENTS, NT_EVENT, ULTIMATUM, TRAITS, TRAIT_EVENTS, INSTRUCTIONS, IDEAL, LOOK, NICKNAMES, ACHIEVEMENTS };

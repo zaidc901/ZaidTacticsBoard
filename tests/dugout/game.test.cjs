@@ -118,3 +118,25 @@ test('a normal-pace career from 40 to 70 takes about fifteen decisions', () => {
   const avg = decisions / N;
   assert.ok(avg >= 12 && avg <= 18, `average decisions ${avg.toFixed(1)}`);
 });
+
+test('every season records a league position and points; awards and national teams stay valid', () => {
+  const { G, D } = load();
+  let foreignNt = 0, awards = 0;
+  for (let n = 0; n < 400; n++) {
+    const s = playCareer(G, { pace: ['intense', 'normal', 'express'][n % 3], bg: 'journeyman', phil: 'press', nation: 'ENG' }, n % 2 === 0);
+    s.rows.filter(r => !r.sabbatical).forEach(r => {
+      assert.equal(r.table.length, r.seasons, 'one league record per season');
+      r.table.forEach(x => {
+        assert.ok(x.pos >= 1 && x.pos <= x.size, 'position inside the league');
+        assert.equal(x.pts, x.W * 3 + x.D, 'points add up');
+        assert.equal(x.W + x.D + x.L, D.LEAGUES[x.key].games, 'league games add up');
+      });
+    });
+    (s.ntOrder || []).forEach(code => assert.ok(D.NATIONS.some(x => x.code === code), 'national team exists'));
+    if ((s.ntOrder || []).some(code => code !== 'ENG')) foreignNt += 1;
+    s.awards.forEach(a => assert.ok(a.name && ['league', 'world', 'intl'].includes(a.kind), 'award has a name and kind'));
+    awards += s.awards.length;
+  }
+  assert.ok(foreignNt > 10, 'other countries offer their national team');
+  assert.ok(awards > 100, 'awards are handed out');
+});
