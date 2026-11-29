@@ -68,6 +68,18 @@ npm run build
 
 The home screen links to the standalone game in `public/stretfordgauntlet/`. Vite copies that folder into `dist/stretfordgauntlet/`, so GitHub Pages serves it at `https://zaidtacticsboard.com/stretfordgauntlet/`. Both the slash and no-slash URLs resolve to the game. Its own styles and scripts are isolated from the tactics board, and its header links back to the home screen.
 
+## The Dugout
+
+A manager career simulator in `public/dugout/` (served at `https://zaidtacticsboard.com/dugout/`). It is inspired by the Career Simulator on Copero and credited in the page footer. See `docs/dugout-review.md` for what was kept and what was changed.
+
+- **Manager builder:** four steps. Look (a drawn portrait), identity (name, nickname, starting age, nationality, background), tactics (philosophy, formation, tempo, defensive line, width) and personality (two of nine traits). If a tactics board session is open, its first team's formation is pre-selected.
+- **Loop:** decisions arrive as desk memos: job offers rated for squad quality, system fit and board target, or events with printed odds that your traits can tilt. Then 1, 2 or 3 seasons are simulated and a headline entry is added to the career path.
+- **Systems:** REP, board trust, ultimatums, sackings, resigning, sabbaticals, assistant roles, promotion and relegation, cups and continental trophies, the national team, and squads that drift back to their natural level.
+- **Meta progression:** a legacy score and archetype at the end, 18 achievements, and a hall of fame (all in localStorage).
+- **Board hand-off:** "Open on Tactics Board" writes `ztb:dugout-handoff` to localStorage and opens `/#board`. `App.tsx` applies that formation, name and kit to the first team, then deletes the key.
+- **Difficulty:** tuned against sampled careers from the reference. Most careers are modest, about a quarter win nothing, and world class happens in roughly 1–8% depending on how well you play. The knobs live in the `BAL` block in `game.js`; see `docs/dugout-review.md`.
+- **Tests:** `node --test tests/dugout/game.test.cjs` simulates thousands of careers headlessly and checks data integrity and difficulty targets.
+
 ## Usage Guide
 
 1. Use the right inspector to edit the pitch, squads, preset teams, selected players, scenes, and exports. You can also switch to a bottom menu or hide it.

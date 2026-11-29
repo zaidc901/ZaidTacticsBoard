@@ -1,0 +1,102 @@
+// Headless checks for The Dugout: run with `node --test tests/dugout/game.test.cjs`.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '../../public/dugout');
+
+function load() {
+  const store = {};
+  const window = { matchMedia: () => ({ matches: true }) };
+  const ctx = vm.createContext({ window, document: { addEventListener() {} }, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } }, sessionStorage: { getItem: () => null }, Math, Date, JSON, setTimeout });
+  for (const f of ['data.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
+  return { G: window.__dugout, D: window.DUGOUT_DATA, store };
+}
+
+function playCareer(G, opts, pickBest) {
+  G.newCareer({ name: 'Test', formation: '4-3-3', ...opts });
+  for (let steps = 0; !G.state.done; steps++) {
+    assert.ok(steps < 80, 'career should end');
+    const p = G.state.pending;
+    let i = 0;
+    if (p.kind === 'event') i = Math.random() < 0.5 ? 0 : 1;
+    else {
+      assert.ok(p.cards.length >= 2, `${p.kind} needs at least two choices`);
+      const ids = p.cards.filter(c => c.clubId).map(c => c.clubId);
+      assert.equal(new Set(ids).size, ids.length, 'offers must not repeat a club');
+      p.cards.forEach(c => assert.ok(['retire', 'sabbatical'].includes(c.type) || G.club(c.clubId).name, 'every job card needs a club'));
+      const jobs = p.cards.map((c, j) => (c.clubId ? j : -1)).filter(j => j >= 0);
+      const any = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0);
+      i = pickBest ? jobs.reduce((b, j) => (G.club(p.cards[j].clubId).q > G.club(p.cards[b].clubId).q ? j : b), jobs[0]) : any[Math.floor(Math.random() * any.length)];
+    }
+    const r = G.applyChoice(i);
+    if (r.retired) break;
+    if (!r.skip) G.advance();
+  }
+  return G.state;
+}
+
+test('formations match the tactics board formation keys', () => {
+  const { D } = load();
+  const board = fs.readFileSync(path.resolve(__dirname, '../../src/data/formations.ts'), 'utf8');
+  for (const key of Object.keys(D.FORMATIONS)) assert.ok(board.includes(`'${key}'`), key);
+  for (const [k, p] of Object.entries(D.PHILOSOPHIES)) p.likes.forEach(f => assert.ok(D.FORMATIONS[f], `${k} likes unknown ${f}`));
+});
+
+test('every club points at a real league with a valid profile', () => {
+  const { D } = load();
+  D.CLUBS.forEach(c => { assert.ok(D.LEAGUES[c.league], c.name); assert.ok(D.PHILOSOPHIES[c.profile], c.name); assert.match(c.p, /^#[0-9a-f]{6}$/i); });
+});
+
+test('builder options produce valid careers with traits, tactics and looks', () => {
+  const { G, D } = load();
+  const traits = Object.keys(D.TRAITS);
+  for (let n = 0; n < 300; n++) {
+    const look = Object.fromEntries(Object.entries(D.LOOK).map(([k, a]) => [k, n % a.length]));
+    const tactics = { tempo: n % 3, line: (n + 1) % 3, width: (n + 2) % 3 };
+    const s = playCareer(G, { first: 'Ada', last: 'Test', nick: D.NICKNAMES[n % D.NICKNAMES.length], age: 30 + (n % 16), pace: 'normal', bg: 'analyst', phil: 'press', nation: 'IRQ', look, tactics, traits: [traits[n % 9], traits[(n + 4) % 9]] }, n % 2 === 0);
+    assert.equal(s.mgr.traits.length, 2);
+    assert.ok(s.legacy && s.legacy.title && Number.isFinite(s.legacy.score), 'legacy at the end');
+    s.rows.forEach(r => assert.ok(typeof r.headline === 'string' && r.headline.length > 10, 'every row has a headline'));
+    assert.ok(G.portraitSvg(look).startsWith('<svg'));
+  }
+});
+
+test('1,500 careers across paces, backgrounds and nations finish without errors', () => {
+  const { G, D } = load();
+  const paces = ['intense', 'normal', 'express'], bgs = Object.keys(D.BACKGROUNDS), phils = Object.keys(D.PHILOSOPHIES);
+  const nations = ['ENG', 'ESP', 'IRQ', 'BRA', 'GER', 'USA', 'JPN'];
+  for (let n = 0; n < 1500; n++) {
+    const s = playCareer(G, { pace: paces[n % 3], bg: bgs[n % 4], phil: phils[n % 5], nation: nations[n % 7] }, n % 2 === 0);
+    assert.ok(s.done);
+    assert.ok(s.mgr.rep >= 20 && s.mgr.rep <= 99);
+    assert.ok(s.mgr.age <= 70);
+    assert.equal(s.totals.P, s.totals.W + s.totals.D + s.totals.L);
+  }
+});
+
+test('difficulty: a good career is earned, a world-class one is rare', () => {
+  const { G, D } = load();
+  const phils = Object.keys(D.PHILOSOPHIES), traits = Object.keys(D.TRAITS);
+  const topLeagues = new Set(Object.entries(D.LEAGUES).filter(([, L]) => L.top).map(([k]) => k));
+  const stats = { random: [], best: [] };
+  for (let n = 0; n < 700; n++) {
+    for (const mode of ['random', 'best']) {
+      const phil = phils[n % 5];
+      const s = playCareer(G, { pace: ['intense', 'normal', 'express'][n % 3], bg: 'journeyman', phil, formation: D.PHILOSOPHIES[phil].likes[0], nation: 'ENG', traits: [traits[n % 9], traits[(n + 4) % 9]] }, mode === 'best');
+      const bigTrophy = s.trophies.some(t => t.type === 'continental' || (t.type === 'league' && topLeagues.has(D.CLUBS.find(c => c.id === t.clubId).league)));
+      stats[mode].push({ peak: s.mgr.peak, trophies: s.trophies.length, worldClass: s.mgr.peak >= 88 && bigTrophy });
+    }
+  }
+  const share = (list, f) => list.filter(f).length / list.length;
+  const median = list => list.map(x => x.peak).sort((a, b) => a - b)[Math.floor(list.length / 2)];
+  // Targets mirror the reference game: most careers are modest, many win nothing, world class is rare.
+  assert.ok(share(stats.random, x => x.worldClass) < 0.05, 'random world-class share');
+  assert.ok(share(stats.best, x => x.worldClass) < 0.12, 'best-club world-class share');
+  assert.ok(share(stats.random, x => x.trophies === 0) > 0.15, 'plenty of trophyless careers');
+  assert.ok(share([...stats.random, ...stats.best], x => x.peak >= 98) < 0.01, 'REP 99 is near impossible');
+  assert.ok(median(stats.random) >= 55 && median(stats.random) <= 72, `median random peak ${median(stats.random)}`);
+  // Overreaching for the biggest job is punished by sackings, but a good career must stay within reach.
+  assert.ok(share(stats.random, x => x.peak >= 75) > 0.06 && share(stats.best, x => x.peak >= 75) > 0.03, 'good careers stay reachable: ' + JSON.stringify({ best75: share(stats.best, x => x.peak >= 75), random75: share(stats.random, x => x.peak >= 75) }));
+});

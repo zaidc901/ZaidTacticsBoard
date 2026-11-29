@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, BarChart3, Gamepad2, Layers3, Moon, MoveUpRight, Palette, PenTool, Play, Sun, Video } from 'lucide-react';
+import { ArrowDown, ArrowRight, BarChart3, ClipboardList, Gamepad2, Layers3, Moon, MoveUpRight, Palette, PenTool, Play, Sun, Video } from 'lucide-react';
 import { useStudioTheme } from '../hooks/useStudioTheme';
 
 type StudioHomeProps = {
@@ -128,11 +128,17 @@ export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonaliz
             <p>Your all-time United XI. Ten historic opponents. One shot at going all the way.</p>
             <a className="home-project-link" href="/stretfordgauntlet/">Play the gauntlet <ArrowRight size={16} /></a>
           </article>
+          <article className="home-project-card">
+            <div className="home-project-top"><span className="home-project-icon home-icon-manager"><ClipboardList size={21} /></span><span className="home-tag">Game · New</span></div>
+            <h3>The Dugout</h3>
+            <p>Build your manager, take the jobs, survive the board. A world-class career is rare.</p>
+            <a className="home-project-link" href="/dugout/">Start a career <ArrowRight size={16} /></a>
+          </article>
         </div>
       </section>
       <footer className="home-footer">
         <span>ZaidTacticsBoard · Made for the way you see football.</span>
-        <nav aria-label="Footer"><button type="button" onClick={onOpenBoard}>Board</button><button type="button" onClick={onOpenStats}>Stats</button><button type="button" onClick={onOpenVideo}>Video</button><a href="/stretfordgauntlet/">Gauntlet</a></nav>
+        <nav aria-label="Footer"><button type="button" onClick={onOpenBoard}>Board</button><button type="button" onClick={onOpenStats}>Stats</button><button type="button" onClick={onOpenVideo}>Video</button><a href="/stretfordgauntlet/">Gauntlet</a><a href="/dugout/">Dugout</a></nav>
       </footer>
     </main>
   </div>;

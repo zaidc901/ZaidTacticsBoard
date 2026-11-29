@@ -10,8 +10,8 @@ export default defineConfig({
       // Match the directory-index routing used by GitHub Pages. Otherwise
       // Vite's SPA fallback opens the studio home instead of the static game.
       server.middlewares.use((request, _response, next) => {
-        if (request.url?.split('?')[0] === '/stretfordgauntlet/') {
-          request.url = request.url.replace('/stretfordgauntlet/', '/stretfordgauntlet/index.html');
+        for (const page of ['/stretfordgauntlet/', '/dugout/']) {
+          if (request.url?.split('?')[0] === page) request.url = request.url.replace(page, page + 'index.html');
         }
         next();
       });

@@ -5,6 +5,7 @@ import { StudioHome } from './components/StudioHome';
 import { StudioPreferencesDialog } from './components/StudioPreferencesDialog';
 import { useStudioPreferences } from './hooks/useStudioPreferences';
 import { ACCENTS } from './utils/studioPreferences';
+import { formations, FormationKey } from './data/formations';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useTacticsStore } from './store/tacticsStore';
 import { Drawing, ExportRegion, PlaybackDrawing, PlaybackFrame, Scene } from './types/domain';
@@ -16,6 +17,7 @@ const StatsHub = lazy(() => import('./components/stats/StatsHub').then(module =>
 
 const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 type AppMode = 'home' | 'board' | 'video' | 'stats';
+const DUGOUT_HANDOFF_KEY = 'ztb:dugout-handoff';
 
 function modeFromHash(): AppMode {
   const hash = window.location.hash.replace('#', '');
@@ -155,6 +157,26 @@ export default function App() {
     window.addEventListener('hashchange', syncMode);
     return () => window.removeEventListener('hashchange', syncMode);
   }, []);
+
+  // The Dugout (public/dugout/) leaves the manager's final system here before linking to #board.
+  useEffect(() => {
+    if (mode !== 'board') return;
+    let handoff: { formation?: string; teamName?: string; shortName?: string; primary?: string; secondary?: string } | null = null;
+    try {
+      handoff = JSON.parse(localStorage.getItem(DUGOUT_HANDOFF_KEY) ?? 'null');
+      localStorage.removeItem(DUGOUT_HANDOFF_KEY);
+    } catch {
+      return;
+    }
+    if (!handoff) return;
+    const store = useTacticsStore.getState();
+    const team = store.project.teams[0];
+    if (!team) return;
+    store.checkpointHistory();
+    if (handoff.formation && handoff.formation in formations) store.applyFormation(team.id, handoff.formation as FormationKey);
+    if (handoff.primary && handoff.secondary) store.updateTeamKit(team.id, { primaryColor: handoff.primary, secondaryColor: handoff.secondary });
+    if (handoff.teamName) store.updateTeam(team.id, { name: handoff.teamName, shortName: handoff.shortName ?? team.shortName });
+  }, [mode]);
 
   const openMode = useCallback((nextMode: AppMode) => {
     window.location.hash = nextMode === 'home' ? '' : nextMode;

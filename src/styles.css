@@ -540,13 +540,14 @@ input[type='color'] { min-height: 2.25rem; border-radius: .75rem; border: 1px so
 .home-section-eyebrow { margin: 0 0 7px; color: var(--home-muted); font-size: 9px; font-weight: 600; letter-spacing: 1.7px; }
 .home-section-heading h2 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -.6px; }
 .home-section-heading > p { display: flex; align-items: center; gap: 12px; margin: 0 0 3px; color: var(--home-muted); font-size: 11px; }
-.home-project-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.home-project-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .home-project-card { display: flex; flex-direction: column; align-items: start; min-width: 0; padding: 22px; border: 1px solid var(--home-border); border-radius: 12px; background: var(--home-panel); }
 .home-project-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 18px; }
 .home-project-icon { display: grid; place-items: center; width: 39px; height: 39px; border: 1px solid #dfe8e5; border-radius: 10px; }
 .home-icon-video { color: #4b7b6c; background: #f0f5f3; }
 .home-icon-game { color: #ac6767; background: #fcf3f2; border-color: #f1e2e0; }
 .home-icon-stats { color: #6b7caa; background: #f1f3fa; border-color: #e4e8f2; }
+.home-icon-manager { color: #8a6d2f; background: #fbf6ea; border-color: #efe5cc; }
 .home-wip { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 4px 7px; background: var(--home-bg); border: 1px solid var(--home-border); color: var(--home-muted); font-size: 9px; font-weight: 500; white-space: nowrap; }
 .home-wip::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: #b68c47; }
 .home-project-card h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.35px; }
@@ -562,6 +563,7 @@ input[type='color'] { min-height: 2.25rem; border-radius: .75rem; border: 1px so
 .studio-home-dark .home-icon-video { color: #9ec6b8; }
 .studio-home-dark .home-icon-game { color: #d59c9c; }
 .studio-home-dark .home-icon-stats { color: #a9b5d5; }
+.studio-home-dark .home-icon-manager { color: #d8bd7e; }
 .home-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 28px 0; color: var(--home-muted); font-size: 10px; }
 .home-footer > span:first-child { font-weight: 600; }
 .studio-home button:focus-visible, .studio-home a:focus-visible { outline: 2px solid var(--home-accent); outline-offset: 5px; }
@@ -572,7 +574,7 @@ input[type='color'] { min-height: 2.25rem; border-radius: .75rem; border: 1px so
   .home-hero { gap: 32px; padding: 48px 0; grid-template-columns: 1fr 1fr; }
   .home-hero h1 { font-size: 40px; letter-spacing: -1.7px; }
   .home-project-card { padding: 18px; }
-  .home-project-grid { gap: 12px; }
+  .home-project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .home-wip { font-size: 8px; padding: 4px 5px; }
 }
 @media (max-width: 760px) {
