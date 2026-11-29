@@ -47,6 +47,12 @@ export class PitchApiClient {
     const all=[...new Map(data.matches.filter(m=>m.status==='finished').map(m=>[m.id,m])).values()].sort((a,b)=>a.date.localeCompare(b.date));
     const matches=limit>0?all.slice(-limit):all;
     if(!matches.length)throw new Error('There are no completed matches for this season yet.');
+    const players=aggregatePlayers(await this.#matchRows(matches,onProgress,signal));
+    if(!players.length)throw new Error('No players with recorded minutes were returned. Your previous data has been kept.');
+    return {version:1,source:'PitchAPI',season,updatedAt:new Date().toISOString(),matches:matches.length,players,matchList:matches};
+  }
+  /** Per-player rows for each match, three matches at a time. */
+  async #matchRows(matches:PitchMatch[],onProgress:(done:number,total:number)=>void,signal:AbortSignal):Promise<MatchPlayer[][]> {
     const rows:MatchPlayer[][]=new Array(matches.length);let next=0,done=0;
     onProgress(0,matches.length);
     const optional=async(path:string)=>{try{return await this.request(path,signal);}catch(e){if((e as Error & {code?:string}).code==='ANALYTICS_UNAVAILABLE')return null;throw e;}};
@@ -61,9 +67,21 @@ export class PitchApiClient {
         rows[index]=matchPlayers(match,basic,advanced,lineups,shots);onProgress(++done,matches.length);
       }
     }));
-    const players=aggregatePlayers(rows);
-    if(!players.length)throw new Error('No players with recorded minutes were returned. Your previous data has been kept.');
-    return {version:1,source:'PitchAPI',season,updatedAt:new Date().toISOString(),matches:matches.length,players,matchList:matches};
+    return rows;
+  }
+  /** Finished matches in one league season, oldest first. */
+  async seasonMatches(leagueId:string,season:string,signal?:AbortSignal):Promise<PitchMatch[]> {
+    const data=await this.request<{matches:PitchMatch[]}>(`/v1/leagues/${leagueId}/matches?season=${encodeURIComponent(season)}`,signal);
+    if(!Array.isArray(data?.matches))throw new Error('Unexpected match-list format.');
+    return [...new Map(data.matches.filter(m=>m.status==='finished').map(m=>[m.id,m])).values()].sort((a,b)=>a.date.localeCompare(b.date));
+  }
+  /** One club's season: only that club's matches are fetched (about 4 requests per match), and only its players are kept. */
+  async importTeamSeason(leagueId:string,season:string,teamId:string,label:string,onProgress:(done:number,total:number)=>void,signal:AbortSignal):Promise<StatsDataset> {
+    const matches=(await this.seasonMatches(leagueId,season,signal)).filter(m=>m.home_team.id===teamId||m.away_team.id===teamId);
+    if(!matches.length)throw new Error('This club has no completed matches in that season yet.');
+    const players=aggregatePlayers(await this.#matchRows(matches,onProgress,signal)).filter(p=>p.teamId===teamId||p.club.split(' / ').some(c=>matches.some(m=>(m.home_team.id===teamId?m.home_team.name:m.away_team.name)===c)));
+    if(!players.length)throw new Error('No players with recorded minutes were returned for this club.');
+    return {version:1,source:'PitchAPI',season,updatedAt:new Date().toISOString(),matches:matches.length,players,label};
   }
   /** Raw Match Centre bundle for one match. Sections the provider has no analytics for come back as null. */
   async matchBundle(match:PitchMatch,signal?:AbortSignal) {

@@ -142,18 +142,21 @@ export function parseMomentum(raw: unknown): MomentumPoint[] {
 }
 
 // ---------------------------------------------------------------- lineups
+const SUB_ROLES: Record<number, string> = { 0: 'GK', 1: 'DF', 2: 'MF', 3: 'FW' };
 function lineupSide(raw: Json | undefined, side: Side, teamId: string): TeamLineup | null {
   if (!isObj(raw)) return null;
   const toPlayer = (p: Json, starter: boolean): LineupPlayer | null => {
     const playerId = str(p.player_id ?? p.player?.id ?? p.id);
     if (!playerId) return null;
-    const x = pickNum(p, ['pitch_x', 'x', 'position_x']), y = pickNum(p, ['pitch_y', 'y', 'position_y']);
+    // Substitutes have no slot (pitch_x/y are 0); their position_id is a role code instead.
+    const x = starter ? pickNum(p, ['pitch_x', 'x', 'position_x']) : null, y = starter ? pickNum(p, ['pitch_y', 'y', 'position_y']) : null;
+    const subRole = starter ? undefined : SUB_ROLES[pickNum(p, ['position_id']) ?? -1];
     return { playerId, starter, name: pickStr(p, ['player_name', 'name', 'player.name', 'short_name', 'player.short_name']) ?? 'Player',
       number: pickNum(p, ['shirt_number', 'jersey_number', 'number', 'shirt', 'player.shirt_number']),
       // Lineup pitch_y runs the opposite way to shots and networks (live data: right-backs sit at
       // pitch_y 0.88 but network avg_y ≈ 0.2), so flip it to "0 = attacker's right" like the rest.
       x: x === null ? null : x > 1.0001 ? clamp01(x / 100) : clamp01(x), y: y === null ? null : 1 - (y > 1.0001 ? clamp01(y / 100) : clamp01(y)),
-      position: pickStr(p, ['position', 'position_name', 'role', 'usual_position']) };
+      position: pickStr(p, ['position', 'position_name', 'role', 'usual_position']) ?? subRole ?? null };
   };
   const starters = (Array.isArray(raw.starters) ? raw.starters : Array.isArray(raw.starting) ? raw.starting : Array.isArray(raw.players) ? raw.players.filter((p: Json) => p?.starter !== false && p?.is_starter !== false) : []) as Json[];
   const subs = (Array.isArray(raw.subs) ? raw.subs : Array.isArray(raw.substitutes) ? raw.substitutes : []) as Json[];

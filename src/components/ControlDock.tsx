@@ -6,6 +6,7 @@ import { formations, FormationKey } from '../data/formations';
 import { flagImageUrlByPresetId, presetCollections, PresetCollectionId, teamPresetById, teamPresets, TeamPreset } from '../data/teamPresets';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useTacticsStore } from '../store/tacticsStore';
+import { MatchLineupPicker, TeamStatsCard } from './BoardTeamTools';
 import { hasAnyStats, matchStatsToSquad, parseStatsTable } from '../utils/boardStatsImport';
 import { BallDesign, BoardFormat, BoardPlayerStats, BoardSettings, DockTab, ExportRegion, FillPattern, Scene, Team, Tool, ToolStyle } from '../types/domain';
 
@@ -78,14 +79,15 @@ const toolSections: { id: string; label: string; tools: { id: Tool; label: strin
 ];
 
 const tabs: { id: DockTab; label: string; icon: any }[] = [
-  { id: 'page', label: 'Pitch', icon: SlidersHorizontal },
-  { id: 'style', label: 'Style', icon: Settings2 },
-  { id: 'squad', label: 'Squad', icon: UsersRound },
-  { id: 'presets', label: 'Preset teams', icon: Shield },
+  { id: 'squad', label: 'Teams', icon: UsersRound },
   { id: 'edit', label: 'Player', icon: Pencil },
+  { id: 'page', label: 'Pitch', icon: SlidersHorizontal },
+  { id: 'style', label: 'Draw', icon: Palette },
   { id: 'scenes', label: 'Scenes', icon: Film },
   { id: 'export', label: 'Export', icon: Download },
 ];
+/** Squad and preset teams were merged into Teams; older saved sessions may still say 'presets'. */
+const visibleTab = (tab: DockTab): DockTab => tab === 'presets' ? 'squad' : tab;
 
 const viewLabels: { id: BoardFormat; label: string }[] = [
   { id: 'portrait', label: 'Portrait' },
@@ -403,7 +405,7 @@ function WorkspaceTabs({ side = false }: { side?: boolean }) {
   const { dockTab: tab, setDockTab: setTab, project } = useTacticsStore(useShallow(state => ({ dockTab: state.dockTab, setDockTab: state.setDockTab, project: state.project })));
   const dark = project.settings.theme === 'dark';
   return <nav aria-label="Workspace" className={side ? 'inspector-tabs' : 'flex min-w-max items-center gap-1'}>
-    {tabs.map(({ id, label, icon: Icon }) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)} className={`flex h-8 items-center justify-center gap-1.5 px-2.5 ${side ? '' : 'whitespace-nowrap'} ${tab === id ? 'bg-[#2563eb] text-white shadow-[0_8px_18px_rgba(37,99,235,.2)]' : dark ? 'border border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500' : 'border border-[#d7e5f6] bg-white/80 text-[#0b172a] hover:border-[#93c5fd] hover:bg-[#eff6ff]'}`}>
+    {tabs.map(({ id, label, icon: Icon }) => <button key={id} aria-pressed={visibleTab(tab) === id} onClick={() => setTab(id)} className={`flex h-8 items-center justify-center gap-1.5 px-2.5 ${side ? '' : 'whitespace-nowrap'} ${visibleTab(tab) === id ? 'bg-[#2563eb] text-white shadow-[0_8px_18px_rgba(37,99,235,.2)]' : dark ? 'border border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500' : 'border border-[#d7e5f6] bg-white/80 text-[#0b172a] hover:border-[#93c5fd] hover:bg-[#eff6ff]'}`}>
       <Icon size={14} />
       <span>{label}</span>
     </button>)}
@@ -476,6 +478,7 @@ function PagePanel() {
       </select>
       <ColorField label="Player selection ring" value={project.settings.selectionColor ?? '#facc15'} onChange={selectionColor => updateSettings({ selectionColor })} />
       <button title="Show a player card with stats when hovering a marker" aria-pressed={project.settings.hoverCards !== false} onClick={() => updateSettings({ hoverCards: project.settings.hoverCards === false })} className={`flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border px-2 text-[10px] font-black uppercase ${project.settings.hoverCards !== false ? 'border-[#2563eb] bg-[#eff6ff] text-[#1d4ed8]' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a]'}`}><BarChart3 size={13} /> Hover player cards {project.settings.hoverCards !== false ? 'on' : 'off'}</button>
+      {project.drawings.some(drawing => drawing.type === 'pass-link') && <button title="Show or hide the passing links loaded from a match" aria-pressed={project.settings.passLinks !== false} onClick={() => updateSettings({ passLinks: project.settings.passLinks === false })} className={`flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border px-2 text-[10px] font-black uppercase ${project.settings.passLinks !== false ? 'border-[#2563eb] bg-[#eff6ff] text-[#1d4ed8]' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a]'}`}><Link2 size={13} /> Passing links {project.settings.passLinks !== false ? 'on' : 'off'}</button>}
     </section>
   </div>;
 }
@@ -518,126 +521,126 @@ function StatsImporter({ team, dark, onClose }: { team: Team; dark: boolean; onC
   </div>;
 }
 
-function SquadPanel() {
-  const { project, selectedId, select, updateTeam, setTeamKitVariant, updateTeamKit, addPlayer, applyFormation, setTeamPlayerCount } = useTacticsStore(useShallow(state => ({ project: state.project, selectedId: state.selectedId, select: state.select, updateTeam: state.updateTeam, setTeamKitVariant: state.setTeamKitVariant, updateTeamKit: state.updateTeamKit, addPlayer: state.addPlayer, applyFormation: state.applyFormation, setTeamPlayerCount: state.setTeamPlayerCount })));
+function TeamKitButton({ team }: { team: Team }) {
+  return <span className="ztb-team-swatch" style={{ background: `linear-gradient(135deg, ${team.primaryColor} 0 55%, ${team.secondaryColor} 55% 100%)` }} />;
+}
+
+type LoadMode = 'presets' | 'match';
+
+/** One place for everything about a team: who it is, loading a squad or real lineup, stats, and the squad list. */
+function TeamsPanel() {
+  const { project, playing, selectedId, select, updateTeam, setTeamKitVariant, updateTeamKit, addPlayer, applyFormation, setTeamPlayerCount } = useTacticsStore(useShallow(state => ({ project: state.project, playing: state.playing, selectedId: state.selectedId, select: state.select, updateTeam: state.updateTeam, setTeamKitVariant: state.setTeamKitVariant, updateTeamKit: state.updateTeamKit, addPlayer: state.addPlayer, applyFormation: state.applyFormation, setTeamPlayerCount: state.setTeamPlayerCount })));
   const dark = project.settings.theme === 'dark';
-  const [statsTeamId, setStatsTeamId] = useState<string | null>(null);
-  return <div className="space-y-3">
-    <div className="dock-team-grid grid gap-3 lg:grid-cols-2">
-      {project.teams.map(team => {
-        const kitVariant = team.kitVariant ?? 'home';
-        const onFieldCount = team.squad.filter(player => player.starter && !player.hidden).length;
-        const starters = team.squad.filter(player => player.starter && !player.hidden);
-        const bench = team.squad.filter(player => !player.starter || player.hidden);
-        const playerChip = (player: (typeof team.squad)[number]) => {
-          const label = player.displayName.trim();
-          return <button key={player.id} onClick={() => select(player.id)} className={`flex min-w-24 items-center gap-2 rounded-lg border px-2 py-1.5 text-left ${player.starter && !player.hidden ? 'border-[#bfdbfe] bg-[#eff6ff]' : 'border-[#d7e5f6] bg-white/80'} ${selectedId === player.id ? 'ring-2 ring-[#2563eb]' : ''}`}>
-            <FlagNumberChip flagId={player.flag} badgeImage={team.badge} showFlag={team.showBadge ?? true} color={player.color} number={player.number} showNumber={(team.showNumbers ?? true) && (player.showNumber ?? true)} size="sm" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-black text-[#0b172a]">{label || `#${player.number}`}</span>
-              <span className="block text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">{player.starter && !player.hidden ? 'Pitch' : 'Bench'}</span>
-            </span>
-          </button>;
-        };
-        return <section key={team.id} className={panelClass('space-y-2', dark)}>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="h-8 w-8 rounded-lg border border-[#d7e5f6]" style={{ background: `linear-gradient(135deg, ${team.primaryColor} 0 52%, ${team.goalkeeperColor} 52% 100%)` }} />
-          <input className="min-w-28 flex-1 bg-transparent text-sm font-black text-[#0b172a] outline-none" value={team.name} onChange={e => updateTeam(team.id, { name: e.target.value })} />
-          <label className="flex h-9 items-center gap-1.5 rounded-lg border border-[#d7e5f6] bg-white/80 px-2 text-[10px] font-black uppercase text-slate-500">
-            On pitch
-            <input type="number" min="1" max="30" value={onFieldCount} onChange={event => setTeamPlayerCount(team.id, Number(event.target.value))} className="h-7 w-11 rounded-md border border-[#bfdbfe] bg-white px-1 text-center text-xs font-black text-[#0b172a]" />
-          </label>
-          {onFieldCount === 11
-            ? <select className="h-9 w-28 rounded-lg border border-[#d7e5f6] bg-white/80 px-2 text-sm font-semibold text-[#0b172a] sm:w-32" value={team.formation} onChange={e => applyFormation(team.id, e.target.value as FormationKey)}>
-              {Object.keys(formations).map(f => <option key={f}>{f}</option>)}
-            </select>
-            : <span className="flex h-9 items-center rounded-lg border border-[#bfdbfe] bg-[#eff6ff] px-3 text-[10px] font-black uppercase tracking-[0.1em] text-[#1d4ed8]">Custom {onFieldCount}-a-side</span>}
-          <button onClick={() => addPlayer(team.id)} className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#2563eb] px-3 text-xs font-black text-white"><Plus size={15} /> Add player</button>
-          <input className="w-12 bg-transparent text-right text-xs font-black uppercase text-slate-500 outline-none" value={team.shortName} onChange={e => updateTeam(team.id, { shortName: e.target.value })} />
-          <div className="flex h-9 overflow-hidden rounded-lg border border-[#d7e5f6] bg-white/80 text-[10px] font-black uppercase">
-            <button title="Use the home kit" onClick={() => setTeamKitVariant(team.id, 'home')} className={`px-2.5 transition ${kitVariant === 'home' ? 'bg-[#0b172a] text-white' : 'text-slate-500 hover:bg-[#eff6ff]'}`}>Home</button>
-            <button title="Use the away kit to avoid a clash" onClick={() => setTeamKitVariant(team.id, 'away')} className={`px-2.5 transition ${kitVariant === 'away' ? 'bg-[#2563eb] text-white' : 'text-slate-500 hover:bg-[#eff6ff]'}`}>Away</button>
-          </div>
-          <label className="flex h-9 items-center gap-1.5 rounded-lg border border-[#d7e5f6] bg-white/80 px-2 text-[10px] font-black uppercase text-slate-500">Kit <input title={`${kitVariant} outfield colour`} className="h-7 w-8 border-0 p-0" type="color" value={team.primaryColor} onChange={e => updateTeamKit(team.id, { primaryColor: e.target.value })} /></label>
-          <label className="flex h-9 items-center gap-1.5 rounded-lg border border-[#d7e5f6] bg-white/80 px-2 text-[10px] font-black uppercase text-slate-500">Trim <input title={`${kitVariant} trim colour`} className="h-7 w-8 border-0 p-0" type="color" value={team.secondaryColor} onChange={e => updateTeamKit(team.id, { secondaryColor: e.target.value })} /></label>
-          <label className="flex h-9 items-center gap-1.5 rounded-lg border border-[#d7e5f6] bg-white/80 px-2 text-[10px] font-black uppercase text-slate-500">GK <input title={`${kitVariant} goalkeeper colour`} className="h-7 w-8 border-0 p-0" type="color" value={team.goalkeeperColor} onChange={e => updateTeamKit(team.id, { goalkeeperColor: e.target.value })} /></label>
-          <button onClick={() => updateTeam(team.id, { showNumbers: !(team.showNumbers ?? true) })} className={`h-9 rounded-lg border px-2 text-[10px] font-black uppercase ${team.showNumbers ?? true ? 'border-[#2563eb] bg-[#eff6ff] text-[#1d4ed8]' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a]'}`}>Numbers {team.showNumbers ?? true ? 'on' : 'off'}</button>
-          <button onClick={() => updateTeam(team.id, { showNames: !(team.showNames ?? true) })} className={`h-9 rounded-lg border px-2 text-[10px] font-black uppercase ${team.showNames ?? true ? 'border-[#2563eb] bg-[#eff6ff] text-[#1d4ed8]' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a]'}`}>Names {team.showNames ?? true ? 'on' : 'off'}</button>
-          <label title="Upload one badge for every player in this team" className="grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-[#d7e5f6] bg-white/80 text-[#2563eb] hover:border-[#2563eb]">
-            <ImagePlus size={15} />
+  const [teamId, setTeamId] = useState(project.teams[0]?.id ?? '');
+  const teamIndex = Math.max(0, project.teams.findIndex(team => team.id === teamId));
+  const team = project.teams[teamIndex];
+  const [loadMode, setLoadMode] = useState<LoadMode>('presets');
+  const [collectionId, setCollectionId] = useState<PresetCollectionId>('premier-league');
+  const [pasteOpen, setPasteOpen] = useState(false);
+  if (!team) return null;
+  const kitVariant = team.kitVariant ?? 'home';
+  const starters = team.squad.filter(player => player.starter && !player.hidden);
+  const bench = team.squad.filter(player => !player.starter || player.hidden);
+  const visiblePresets = teamPresets.filter(preset => (preset.collection ?? 'world-cup-2026') === collectionId);
+  const playerChip = (player: (typeof team.squad)[number]) => <button key={player.id} onClick={() => select(player.id)} className={`ztb-player-chip ${selectedId === player.id ? 'is-selected' : ''}`} title={player.fullName || player.displayName}>
+    <FlagNumberChip flagId={player.flag} badgeImage={team.badge} showFlag={team.showBadge ?? true} color={player.color} number={player.number} showNumber={(team.showNumbers ?? true) && (player.showNumber ?? true)} size="sm" />
+    <span>{player.displayName.trim() || `#${player.number}`}</span>
+  </button>;
+
+  return <div className="dock-teams-grid">
+    <div className="ztb-team-switch" role="tablist" aria-label="Team">
+      {project.teams.map((candidate, index) => <button key={candidate.id} role="tab" aria-selected={candidate.id === team.id} onClick={() => setTeamId(candidate.id)} className={candidate.id === team.id ? 'is-active' : ''}>
+        <TeamKitButton team={candidate} />
+        <span><small>Team {index + 1}</small>{candidate.name}</span>
+      </button>)}
+    </div>
+
+    <section className="ztb-card">
+      <header className="ztb-card-head">
+        <div className="min-w-0 flex-1"><p className="ztb-eyebrow">{team.matchSource ? team.matchSource.matchLabel : 'Team'}</p>
+          <input className="ztb-title-input" value={team.name} onChange={e => updateTeam(team.id, { name: e.target.value })} aria-label="Team name" />
+        </div>
+        <div className="ztb-segmented is-small" role="radiogroup" aria-label="Kit">
+          <button type="button" role="radio" aria-checked={kitVariant === 'home'} className={kitVariant === 'home' ? 'is-active' : ''} onClick={() => setTeamKitVariant(team.id, 'home')}>Home</button>
+          <button type="button" role="radio" aria-checked={kitVariant === 'away'} className={kitVariant === 'away' ? 'is-active' : ''} onClick={() => setTeamKitVariant(team.id, 'away')}>Away</button>
+        </div>
+      </header>
+      <div className="ztb-field-grid">
+        <label className="ztb-field"><span>Formation</span>
+          {starters.length === 11
+            ? <select value={team.formation} onChange={e => applyFormation(team.id, e.target.value as FormationKey)}>{!Object.keys(formations).includes(team.formation) && <option value={team.formation}>{team.formation}</option>}{Object.keys(formations).map(f => <option key={f}>{f}</option>)}</select>
+            : <span className="ztb-static">{starters.length}-a-side</span>}
+        </label>
+        <label className="ztb-field"><span>On pitch</span><input type="number" min="1" max="30" value={starters.length} onChange={event => setTeamPlayerCount(team.id, Number(event.target.value))} /></label>
+      </div>
+      <div className="ztb-row">
+        <button type="button" className={`ztb-chip ${team.showNames ?? true ? 'is-on' : ''}`} onClick={() => updateTeam(team.id, { showNames: !(team.showNames ?? true) })} aria-pressed={team.showNames ?? true}>Names</button>
+        <button type="button" className={`ztb-chip ${team.showNumbers ?? true ? 'is-on' : ''}`} onClick={() => updateTeam(team.id, { showNumbers: !(team.showNumbers ?? true) })} aria-pressed={team.showNumbers ?? true}>Numbers</button>
+        <button type="button" className={`ztb-chip ${team.showBadge ?? true ? 'is-on' : ''}`} onClick={() => updateTeam(team.id, { showBadge: !(team.showBadge ?? true) })} aria-pressed={team.showBadge ?? true}>Badges</button>
+      </div>
+      <details className="ztb-more">
+        <summary>Kit colours and badge</summary>
+        <div className="ztb-row">
+          <label className="ztb-colour">Kit <input type="color" value={team.primaryColor} onChange={e => updateTeamKit(team.id, { primaryColor: e.target.value })} /></label>
+          <label className="ztb-colour">Trim <input type="color" value={team.secondaryColor} onChange={e => updateTeamKit(team.id, { secondaryColor: e.target.value })} /></label>
+          <label className="ztb-colour">GK <input type="color" value={team.goalkeeperColor} onChange={e => updateTeamKit(team.id, { goalkeeperColor: e.target.value })} /></label>
+          <label className="ztb-button" title="Upload one badge for every player in this team"><ImagePlus size={14} /> Badge
             <input type="file" accept="image/*" className="hidden" onChange={event => {
               const file = event.target.files?.[0];
               event.currentTarget.value = '';
               if (file) void readBadgeImage(file).then(badge => updateTeam(team.id, { badge, showBadge: true }));
             }} />
           </label>
-          {team.badge && <button title="Remove team badge" onClick={() => updateTeam(team.id, { badge: undefined })} className="grid h-9 w-9 place-items-center rounded-lg bg-red-50 text-red-600 ring-1 ring-red-100"><Trash2 size={14} /></button>}
-          <button title="Add player stats for the hover cards" aria-expanded={statsTeamId === team.id} onClick={() => setStatsTeamId(current => current === team.id ? null : team.id)} className={`flex h-9 items-center gap-1.5 rounded-lg border px-2 text-[10px] font-black uppercase ${statsTeamId === team.id ? 'border-[#2563eb] bg-[#eff6ff] text-[#1d4ed8]' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a]'}`}><BarChart3 size={14} /> Stats</button>
+          {team.badge && <button type="button" className="ztb-icon-button is-danger" aria-label="Remove team badge" onClick={() => updateTeam(team.id, { badge: undefined })}><Trash2 size={14} /></button>}
+          <input className="ztb-short-input" value={team.shortName} onChange={e => updateTeam(team.id, { shortName: e.target.value })} aria-label="Short name" maxLength={4} />
         </div>
-        {statsTeamId === team.id && <StatsImporter team={team} dark={dark} onClose={() => setStatsTeamId(null)} />}
-        <div className="grid gap-2">
-          <div>
-            <p className="mb-1 text-[9px] font-black uppercase tracking-[0.16em] text-[#2563eb]">On pitch · {starters.length}</p>
-            <div className="flex gap-2 overflow-x-auto pb-1">{starters.map(playerChip)}</div>
-          </div>
-          <div className="rounded-lg border border-[#d7e5f6] bg-white/50 p-1.5">
-            <p className="mb-1 text-[9px] font-black uppercase tracking-[0.16em] text-slate-500">Bench · {bench.length}</p>
-            {bench.length > 0
-              ? <div className="flex gap-2 overflow-x-auto pb-1">{bench.map(playerChip)}</div>
-              : <p className="px-1 py-1 text-[10px] font-semibold text-slate-500">No substitutes yet. Add a player to create the bench.</p>}
-          </div>
+      </details>
+    </section>
+
+    <section className="ztb-card">
+      <header className="ztb-card-head"><div><p className="ztb-eyebrow">Load a team</p><h3>{loadMode === 'presets' ? 'Clubs and nations' : 'From a real match'}</h3></div></header>
+      <div className="ztb-segmented" role="tablist" aria-label="Load from">
+        <button type="button" role="tab" aria-selected={loadMode === 'presets'} className={loadMode === 'presets' ? 'is-active' : ''} onClick={() => setLoadMode('presets')}>Squads</button>
+        <button type="button" role="tab" aria-selected={loadMode === 'match'} className={loadMode === 'match' ? 'is-active' : ''} onClick={() => setLoadMode('match')}>Match lineups</button>
+      </div>
+      {loadMode === 'presets' ? <>
+        <div className="ztb-row">
+          {presetCollections.map(collection => <button type="button" key={collection.id} className={`ztb-chip ${collectionId === collection.id ? 'is-on' : ''}`} onClick={() => setCollectionId(collection.id)}>{collection.label}</button>)}
+          <button type="button" className="ztb-chip" disabled={playing} onClick={() => void animateBaseplate(team.id)} title="Plain numbered markers">Blank XI</button>
         </div>
-      </section>})}
-    </div>
-  </div>;
-}
+        <div className="dock-preset-grid ztb-preset-grid">
+          {visiblePresets.map(preset => {
+            const isClub = preset.collection === 'premier-league';
+            return <button type="button" key={preset.id} disabled={playing} onClick={() => void animateTeamPreset(team.id, preset.id)} title={`Load ${preset.name}`} className={`ztb-preset ${team.preset === preset.id && !team.matchSource ? 'is-active' : ''}`}>
+              <span className="ztb-preset-flag" style={{ background: isClub ? `linear-gradient(135deg, ${preset.primaryColor} 0 60%, ${preset.secondaryColor} 60% 100%)` : flagBackground(preset) }}>
+                {!isClub && <img src={flagImageUrlByPresetId[preset.id]} alt="" loading="lazy" draggable={false} onError={event => { event.currentTarget.style.display = 'none'; }} />}
+              </span>
+              <span className="ztb-preset-name">{preset.name}</span>
+            </button>;
+          })}
+        </div>
+        <p className="ztb-help">{collectionId === 'premier-league' ? '2026/27 squads with their usual XI. Reserves go to the bench. For a specific game, use Match lineups.' : 'Starting XIs from the first World Cup games.'}</p>
+      </> : <MatchLineupPicker key={team.id} team={team} teamIndex={teamIndex} />}
+    </section>
 
-function PresetTeamsPanel() {
-  const { project, playing, updateTeam } = useTacticsStore(useShallow(state => ({ project: state.project, playing: state.playing, updateTeam: state.updateTeam })));
-  const dark = project.settings.theme === 'dark';
-  const [teamId, setTeamId] = useState(project.teams[0]?.id ?? '');
-  const [collectionId, setCollectionId] = useState<PresetCollectionId>('premier-league');
-  const selectedTeamId = project.teams.some(team => team.id === teamId) ? teamId : project.teams[0]?.id;
-  const selectedTeam = project.teams.find(team => team.id === selectedTeamId);
-  const visiblePresets = teamPresets.filter(preset => (preset.collection ?? 'world-cup-2026') === collectionId);
+    <TeamStatsCard team={team} onPaste={() => setPasteOpen(true)} />
+    {pasteOpen && <StatsImporter team={team} dark={dark} onClose={() => setPasteOpen(false)} />}
 
-  const applyOfflinePreset = async (preset: TeamPreset) => {
-    if (!selectedTeamId || playing) return;
-    await animateTeamPreset(selectedTeamId, preset.id);
-  };
-
-  return <div className="space-y-3">
-    <div className="flex flex-wrap items-center gap-2">
-      {presetCollections.map(collection => <button key={collection.id} onClick={() => setCollectionId(collection.id)} className={`rounded-lg border px-3 py-1.5 text-xs font-black ${collectionId === collection.id ? 'border-[#0b172a] bg-[#0b172a] text-white' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a]'}`}>
-        {collection.label}
-      </button>)}
-      <span className="hidden h-6 w-px bg-[#d7e5f6] sm:block" />
-      {project.teams.map((team, index) => <button key={team.id} onClick={() => setTeamId(team.id)} className={`rounded-lg border px-3 py-2 text-xs font-black ${selectedTeamId === team.id ? 'border-[#2563eb] bg-[#2563eb] text-white' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a]'}`}>
-        Team {index + 1}
-      </button>)}
-      <button disabled={playing || !selectedTeamId} onClick={() => selectedTeamId && void animateBaseplate(selectedTeamId)} className="rounded-lg border border-[#d7e5f6] bg-white/80 px-3 py-2 text-xs font-black text-[#0b172a] transition hover:border-[#2563eb] disabled:opacity-45">
-        Baseplate
-      </button>
-      <button disabled={!selectedTeamId} onClick={() => selectedTeamId && updateTeam(selectedTeamId, { showBadge: !(selectedTeam?.showBadge ?? true) })} className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-black ${selectedTeam?.showBadge ?? true ? 'border-[#2563eb] bg-[#eff6ff] text-[#1d4ed8]' : 'border-[#d7e5f6] bg-white/80 text-[#0b172a]'}`}>
-        <Shield size={14} /> Team badges {selectedTeam?.showBadge ?? true ? 'on' : 'off'}
-      </button>
-    </div>
-    {visiblePresets.length === 0 && <div className="rounded-lg border border-dashed border-[#d7e5f6] bg-white/60 px-3 py-4 text-sm font-semibold text-slate-500">No teams are available in this preset pack yet.</div>}
-    {collectionId === 'world-cup-2026' && <p className="rounded-lg border border-[#d7e5f6] bg-white/70 px-3 py-2 text-xs font-bold text-slate-600">Preset starting 11s are based on the first World Cup games.</p>}
-    {collectionId === 'premier-league' && <p className="rounded-lg border border-[#d7e5f6] bg-white/70 px-3 py-2 text-xs font-bold text-slate-600">2026/27 squads and starting XIs use the supplied squad sheet. Reserves load straight into the bench.</p>}
-    <div className="dock-preset-grid grid max-h-44 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-4 lg:grid-cols-7 xl:grid-cols-10">
-      {visiblePresets.map(preset => {
-        const isClub = preset.collection === 'premier-league';
-        const cardBackground = isClub
-          ? `linear-gradient(135deg, ${preset.primaryColor} 0 62%, ${preset.secondaryColor} 62% 100%)`
-          : flagBackground(preset);
-        return <button key={preset.id} disabled={playing || !selectedTeamId} onClick={() => void applyOfflinePreset(preset)} title={`Load ${preset.name}`} className="group relative min-h-20 overflow-hidden rounded-lg border border-[#d7e5f6] bg-white/80 text-left shadow-[0_10px_24px_rgba(37,99,235,.08)] transition hover:-translate-y-0.5 hover:border-[#2563eb] disabled:opacity-45">
-          <span className="absolute inset-0" style={{ background: cardBackground }} />
-          {!isClub && <img src={flagImageUrlByPresetId[preset.id]} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" draggable={false} onError={event => { event.currentTarget.style.display = 'none'; }} />}
-          <span className={`absolute left-2 top-2 max-w-[calc(100%-1rem)] rounded-md border px-2 py-1 text-left text-[10px] font-black uppercase tracking-[0.06em] shadow-[0_4px_12px_rgba(11,23,42,.12)] backdrop-blur-[2px] transition ${dark ? 'border-slate-600 bg-slate-900/90 text-slate-100 group-hover:bg-slate-900' : 'border-white/60 bg-white/92 text-[#0b172a] group-hover:bg-white'}`}>{preset.name}</span>
-        </button>;
-      })}
-    </div>
+    <section className="ztb-card">
+      <header className="ztb-card-head">
+        <div><p className="ztb-eyebrow">Squad</p><h3>{starters.length} on pitch · {bench.length} on bench</h3></div>
+        <button type="button" className="ztb-button" onClick={() => addPlayer(team.id)}><Plus size={14} /> Player</button>
+      </header>
+      <div className="ztb-chip-wrap">{starters.map(playerChip)}</div>
+      {bench.length > 0 && <>
+        <p className="ztb-eyebrow mt-2">Bench</p>
+        <div className="ztb-chip-wrap is-bench">{bench.map(playerChip)}</div>
+      </>}
+      <div className="ztb-row is-between mt-1">
+        {!pasteOpen && <button type="button" className="ztb-link-button" onClick={() => setPasteOpen(true)}>Paste your own stats</button>}
+        <span className="ztb-help">Drag a bench player onto the pitch from the bench tab beside it.</span>
+      </div>
+    </section>
   </div>;
 }
 
@@ -932,13 +935,14 @@ function ProjectFilePanel() {
 }
 
 export function ControlDock({ forceBottomDock = false, onExportImage, onPreviewAnimation, onExportVideo }: ControlDockProps) {
-  const { dockTab: tab, dockPosition } = useTacticsStore(useShallow(state => ({ dockTab: state.dockTab, dockPosition: state.dockPosition })));
+  const { dockTab: rawTab, dockPosition } = useTacticsStore(useShallow(state => ({ dockTab: state.dockTab, dockPosition: state.dockPosition })));
+  const tab = visibleTab(rawTab);
   const dark = useTacticsStore(s => s.project.settings.theme === 'dark');
   const side = dockPosition === 'right' && !forceBottomDock;
   return <footer className={`dock-shell ${side ? 'dock-side h-full w-[340px] shrink-0 border-l' : 'dock-bottom h-[clamp(220px,27dvh,260px)] shrink-0 border-t'} min-h-0 overflow-hidden shadow-[0_-18px_60px_rgba(11,23,42,.08)] backdrop-blur ${dark ? 'border-slate-700 bg-slate-950/95' : 'border-[#d7e5f6] bg-white/95'}`}>
     <div className="mx-auto flex h-full max-w-[1680px] flex-col">
       {side ? <>
-        <div className="inspector-heading"><div><span className="inspector-eyebrow">WORKSPACE</span><h2>{tabs.find(item => item.id === tab)?.label}</h2></div><DockModeSwitcher embedded /></div>
+        <div className="inspector-heading"><h2>{tabs.find(item => item.id === tab)?.label}</h2><DockModeSwitcher embedded /></div>
         <div className="inspector-nav"><WorkspaceTabs side /></div>
       </> : <>
         <div className={`dock-command-row flex h-11 shrink-0 items-center gap-2 overflow-x-auto border-b px-2 ${dark ? 'border-slate-700' : 'border-[#d7e5f6]'}`}>
@@ -953,8 +957,7 @@ export function ControlDock({ forceBottomDock = false, onExportImage, onPreviewA
       <div className="dock-content min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pb-2.5">
         {tab === 'page' && <PagePanel />}
         {tab === 'style' && <StylePanel />}
-        {tab === 'squad' && <SquadPanel />}
-        {tab === 'presets' && <PresetTeamsPanel />}
+        {tab === 'squad' && <TeamsPanel />}
         {tab === 'edit' && <PlayerEditPanel />}
         {tab === 'scenes' && <ScenesPanel onPreviewAnimation={onPreviewAnimation} onExportVideo={onExportVideo} />}
         {tab === 'export' && <ExportPanel onExportImage={onExportImage} onExportVideo={onExportVideo} />}

@@ -10,6 +10,7 @@ import type { MetricKey, PitchLeague, PlayerStats, StatsDataset } from '../../ty
 import { statsDemo } from '../../data/statsDemo';
 import { METRICS, METRIC_BY_KEY, PRESETS, ROLE_COLORS, formatStat, metricLabel, metricValue, sortPlayers } from '../../utils/statsMetrics';
 import { PitchApiClient } from '../../utils/pitchApi';
+import { usePitchSession } from '../../store/pitchSession';
 import { exportCsv } from '../../utils/statsData';
 import { downloadFile, exportChart } from '../../utils/statsExport';
 import { ScatterPlot, type CustomSplit } from './ScatterPlot';
@@ -88,11 +89,12 @@ export function StatsHub({onHome,onOpenBoard,onPersonalize}:{onHome:()=>void;onO
   },[xKey,yKey,per90]);
   const onCustomSplit=(next:CustomSplit)=>{setCustomSplit(next);if(chartOptions.split!=='custom')updateChartOptions({split:'custom'});};
   const [sort,setSort]=useState<{key:MetricKey|'name'|'minutes';ascending:boolean}>({key:'xa',ascending:false}),[page,setPage]=useState(0),[extraColumns,setExtraColumns]=useState<MetricKey[]>(['goals','xg','passAccuracy']);
-  const [sourcesOpen,setSourcesOpen]=useState(false),[client,setClient]=useState<PitchApiClient|null>(null),[league,setLeague]=useState<PitchLeague|null>(null);
+  const [sourcesOpen,setSourcesOpen]=useState(false),client=usePitchSession(s=>s.client),[league,setLeague]=useState<PitchLeague|null>(null);
   const [progress,setProgress]=useState<{done:number;total:number}|null>(null),[error,setError]=useState(''),[toast,setToast]=useState(''),[heatmapPlayer,setHeatmapPlayer]=useState<PlayerStats|null>(null);
   const importController=useRef<AbortController|null>(null),clientRef=useRef<PitchApiClient|null>(null);
   useEffect(()=>{clientRef.current=client;},[client]);
-  useEffect(()=>()=>{importController.current?.abort();clientRef.current?.disconnect();},[]);
+  // The key is shared with the tactics board for this tab, so leaving Stats Analysis keeps it connected.
+  useEffect(()=>()=>{importController.current?.abort();},[]);
   useEffect(()=>{
     const controller=new AbortController();
     void loadSnapshot('data/pl/players.json',controller.signal).then(snapshot=>{
@@ -133,12 +135,12 @@ export function StatsHub({onHome,onOpenBoard,onPersonalize}:{onHome:()=>void;onO
     if(next){chooseData(next);setToast(`Showing ${snapshotLabel(next)}.`);}else setError('That season could not be loaded. Please try again.');
   };
   const setData=(next:StatsDataset)=>{const axes=availableAxes(next.players,xKey,yKey);setXKey(axes[0]);setYKey(axes[1]);setDataset(next);setClub('all');setRole('all');setSearch('');setMinimum(Math.min(270,Math.max(...next.players.map(p=>p.minutes),0)));setSelectedId(null);setPinned([]);setError('');};
-  const disconnect=()=>{importController.current?.abort();client?.disconnect();setClient(null);setLeague(null);setPersonalPlayers([]);setData(defaultDataset);setProgress(null);setHeatmapPlayer(null);setToast('Disconnected. Your key and imported session data have been cleared.');};
+  const disconnect=()=>{importController.current?.abort();usePitchSession.getState().disconnect();setLeague(null);setPersonalPlayers([]);setData(defaultDataset);setProgress(null);setHeatmapPlayer(null);setToast('Disconnected. Your key and imported session data have been cleared.');};
   const importSeason=async(target:PitchLeague,season:string,limit:number)=>{
     if(!client)return;
     const league=target;setLeague(target);
     importController.current?.abort();const controller=new AbortController();importController.current=controller;setError('');setProgress({done:0,total:0});
-    try {const next=await client.importSeason(league,season,limit,(done,total)=>{if(!controller.signal.aborted)setProgress({done,total});},controller.signal);if(!controller.signal.aborted){chooseData({...next,label:league.name});setSourcesOpen(false);setToast(`Imported ${next.players.length} players from ${next.matches} matches.`);}}
+    try {const next=await client.importSeason(league,season,limit,(done,total)=>{if(!controller.signal.aborted)setProgress({done,total});},controller.signal);if(!controller.signal.aborted){chooseData({...next,label:league.name});usePitchSession.getState().setImported({...next,label:league.name});setSourcesOpen(false);setToast(`Imported ${next.players.length} players from ${next.matches} matches.`);}}
     catch(e){const cancelled=controller.signal.aborted;controller.abort();if(!cancelled)setError((e as Error).message);else setToast('Import cancelled. Your previous dataset has been kept.');}
     finally{if(importController.current===controller)setProgress(null);}
   };
@@ -220,7 +222,7 @@ export function StatsHub({onHome,onOpenBoard,onPersonalize}:{onHome:()=>void;onO
       <footer className="stats-footer"><span><BarChart3 size={13}/> ZaidTacticsBoard · Data studio</span><span>{dataset.source==='Demo'?'Demo only · fictional players and figures':dataset.snapshot?<>Data: <a href="https://pitchapi.dev" target="_blank" rel="noreferrer">PitchAPI</a> · snapshot updated {new Date(dataset.updatedAt).toLocaleString('en-GB')}</>:`${dataset.source==='PitchAPI'?'Data: PitchAPI':dataset.source} · Imported ${new Date(dataset.updatedAt).toLocaleString()}`}</span></footer>
     </main>
     {toast&&<div className="stats-toast" role="status"><Check size={15}/>{toast}</div>}
-    <DataSourceDialog open={sourcesOpen} onClose={()=>setSourcesOpen(false)} client={client} league={league} onConnect={(next,l)=>{client?.disconnect();setClient(next);setLeague(l);setError('');}} onDisconnect={disconnect} onImport={importSeason} progress={progress} onCancel={()=>importController.current?.abort()} onOwnData={openOwn} onDemo={()=>chooseData(statsDemo)} onLive={()=>{chooseData(defaultDataset);setSourcesOpen(false);}} liveAvailable={!!defaultDataset.snapshot} liveLabel={defaultDataset.snapshot?snapshotLabel(defaultDataset):''} error={error}/>
+    <DataSourceDialog open={sourcesOpen} onClose={()=>setSourcesOpen(false)} client={client} league={league} onConnect={(next,l)=>{usePitchSession.getState().connect(next,[l]);void next.leagues().then(all=>{if(usePitchSession.getState().client===next)usePitchSession.setState({leagues:all});}).catch(()=>{});setLeague(l);setError('');}} onDisconnect={disconnect} onImport={importSeason} progress={progress} onCancel={()=>importController.current?.abort()} onOwnData={openOwn} onDemo={()=>chooseData(statsDemo)} onLive={()=>{chooseData(defaultDataset);setSourcesOpen(false);}} liveAvailable={!!defaultDataset.snapshot} liveLabel={defaultDataset.snapshot?snapshotLabel(defaultDataset):''} error={error}/>
     <CommandPalette open={paletteOpen} onClose={()=>setPaletteOpen(false)} players={dataset.players} matches={matches} onPlayer={p=>{if(route.view!=='explorer')navigate({view:'explorer'});setSelectedId(p.id);setProfilePlayer(p);}} onClub={c=>{navigate({view:'explorer'});setClub(c);}} onMatch={id=>navigate({view:'match',id})} onView={v=>navigate({view:v})}/>
     <OwnDataDialog open={ownDataOpen} player={personalPlayers.find(p=>p.id===editingId)} onClose={()=>setOwnDataOpen(false)} onCompare={addOwn} onDataset={next=>{chooseData(next);setToast(`Opened ${next.players.length} players from your dataset.`);}} benchmarkName={benchmarkName}/>
     <PlayerProfileDialog player={profilePlayer} players={dataset.players} context={dataset.snapshot?snapshotLabel(dataset):dataset.source==='Demo'?'Demo · fictional':dataset.source==='PitchAPI'?`Premier League ${dataset.season}`:dataset.label??'Imported data'} attribution={dataset.snapshot?.fixture?'FIXTURE · not real data':dataset.source==='PitchAPI'?'Data: PitchAPI':dataset.source==='Demo'?'Fictional demo data':'Data: user import'} onClose={()=>setProfilePlayer(null)} onError={setError} onOpenPlayer={setProfilePlayer}/>
