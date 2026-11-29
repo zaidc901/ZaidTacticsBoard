@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useElementSize } from '../../hooks/useElementSize';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { StudioPreferences } from '../../utils/studioPreferences';
 import type { MetricKey, PlayerStats } from '../../types/stats';
 import { clubColors } from '../../utils/clubColors';
@@ -17,6 +18,8 @@ export function ScatterPlot({players,xKey,yKey,per90,selectedId,pinned,onSelect,
   const {ref,size}=useElementSize<HTMLDivElement>();
   const svgRef=useRef<SVGSVGElement|null>(null);
   const [hover,setHover]=useState<string|null>(null);
+  // Touch has no hover: the tapped (selected) player gets the detail card instead.
+  const touch=useMediaQuery('(hover: none)');
   const [focus,setFocus]=useState<Quadrant|null>(null);
   const [dragging,setDragging]=useState(false);
   useEffect(()=>setFocus(null),[xKey,yKey,per90,split]);
@@ -42,7 +45,7 @@ export function ScatterPlot({players,xKey,yKey,per90,selectedId,pinned,onSelect,
   const fit=trend?linearFit(benchmarkPoints):null;
   const maxMinutes=Math.max(1,...points.map(p=>p.player.minutes));
   const priority=new Set([...points].sort((a,b)=>(b.x/(xMax||1)+b.y/(yMax||1))-(a.x/(xMax||1)+a.y/(yMax||1))).slice(0,width<480?3:6).map(p=>p.player.id));
-  const active=points.find(p=>p.player.id===hover);
+  const active=points.find(p=>p.player.id===(hover??(touch?selectedId:null)));
   const r=correlation(benchmarkPoints);
   const leaderX=benchmarkPoints.reduce<typeof benchmarkPoints[number]|null>((best,p)=>!best||p.x>best.x?p:best,null);
   const leaderY=benchmarkPoints.reduce<typeof benchmarkPoints[number]|null>((best,p)=>!best||p.y>best.y?p:best,null);
@@ -146,18 +149,19 @@ export function ScatterPlot({players,xKey,yKey,per90,selectedId,pinned,onSelect,
           <rect x={margin.left-58*k} y={sy(active.y)-10.5*k} width={52*k} height={21*k} rx={6} fill="var(--stats-ink)"/>
           <text x={margin.left-32*k} y={sy(active.y)+4*k} textAnchor="middle" fontSize={11.5*k} fontWeight="800" fill="var(--stats-panel)">{formatStat(active.y,yKey)}</text>
         </g>}
-        {[...points].sort((a,b)=>Number(a.player.id===selectedId||a.player.id===hover)-Number(b.player.id===selectedId||b.player.id===hover)).map(({player,x,y})=>{
+        {[...points].sort((a,b)=>Number(a.player.id===selectedId)-Number(b.player.id===selectedId)).map(({player,x,y})=>{
           const isActive=player.id===selectedId||player.id===hover, isPinned=pinned.includes(player.id);
           const color=dotColor(player,x,y),radius=radiusFor(player)+(isActive?1.5:0);
           const faded=dimmed(x,y,player.id)&&!isActive&&!isPinned;
           const ring=colorBy==='club'&&!player.personal?clubColors(player.club.split(' / ').at(-1)??player.club).secondary:'var(--stats-panel)';
-          return <g key={player.id} role="button" tabIndex={0} aria-label={`${player.personal?'Your player: ':''}${player.name}, ${player.club}, ${metricLabel(xKey,per90)} ${formatStat(x)}, ${metricLabel(yKey,per90)} ${formatStat(y)}`} aria-pressed={player.id===selectedId} className="stats-plot-point" style={{transform:`translate(${sx(x)}px, ${sy(y)}px)`,opacity:faded?.18:1}} onClick={()=>onSelect(player.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(player.id);}}} onMouseEnter={()=>{if(!dragging)setHover(player.id);}} onMouseLeave={()=>setHover(null)} onFocus={()=>setHover(player.id)} onBlur={()=>setHover(null)}>
+          return <g key={player.id} role="button" tabIndex={0} aria-label={`${player.personal?'Your player: ':''}${player.name}, ${player.club}, ${metricLabel(xKey,per90)} ${formatStat(x)}, ${metricLabel(yKey,per90)} ${formatStat(y)}`} aria-pressed={player.id===selectedId} className="stats-plot-point" style={{transform:`translate(${sx(x)}px, ${sy(y)}px)`,opacity:faded?.18:1}} onClick={()=>onSelect(player.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(player.id);}}} onPointerEnter={e=>{if(e.pointerType==='mouse'&&!dragging)setHover(player.id);}} onPointerLeave={e=>{if(e.pointerType==='mouse')setHover(null);}} onFocus={()=>setHover(player.id)} onBlur={()=>setHover(null)}>
             <circle r={Math.max(11,radius+5)} fill="transparent" />
             {(isActive||isPinned)&&<circle r={radius+4} fill="none" stroke={color} strokeWidth="1.3" opacity=".6"/>}
             <circle r={radius} fill={player.personal?'var(--stats-panel)':color} fillOpacity={selectedId && !isActive && !isPinned && !player.personal ? .72 : .92} stroke={ring} strokeWidth={colorBy==='club'?1.2:1.5}/>
             {player.personal&&<path d={`M0 ${-radius-2} L${radius+2} 0 L0 ${radius+2} L${-radius-2} 0Z`} fill={color} stroke="var(--stats-panel)" strokeWidth="1.5"/>}
           </g>;
         })}
+        {hover&&hover!==selectedId&&(()=>{const p=points.find(point=>point.player.id===hover);if(!p)return null;const radius=radiusFor(p.player)+1.5,color=dotColor(p.player,p.x,p.y);return <g pointerEvents="none" style={{transform:`translate(${sx(p.x)}px, ${sy(p.y)}px)`}}><circle r={radius+4} fill="none" stroke={color} strokeWidth="1.3" opacity=".6"/><circle r={radius} fill={p.player.personal?'var(--stats-panel)':color} fillOpacity=".92" stroke="var(--stats-panel)" strokeWidth="1.5"/></g>;})()}
         <g pointerEvents="none">{placedLabels.map(p=><text key={p.id} className="stats-plot-label" x={0} y={12*k} style={{transform:`translate(${p.x}px, ${p.y}px)`,opacity:p.dim?.25:1}} fontSize={12*k} fontWeight="750" fill="var(--stats-ink)" stroke="var(--stats-panel)" strokeWidth="3" paintOrder="stroke">{p.name}</text>)}</g>
         {badgeBoxes.map(b=>{
           const share=benchmarkPoints.length?Math.round(counts![b.q]/benchmarkPoints.length*100):0,isFocus=focus===b.q;
