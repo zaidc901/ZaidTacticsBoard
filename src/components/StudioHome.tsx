@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, BarChart3, CalendarDays, Layers3, Medal, Moon, MoveUpRight, Palette, PenTool, Play, Shirt, Sun, Timer, Trophy, Video } from 'lucide-react';
+import { ArrowDown, ArrowRight, BarChart3, CalendarDays, Gamepad2, Layers3, Medal, Moon, MoveUpRight, Palette, PenTool, Play, Shirt, Sun, Timer, Trophy, Video } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useStudioTheme } from '../hooks/useStudioTheme';
 
@@ -154,6 +154,7 @@ function GameCard({ href, theme, label, title, description, facts, cta, art }: G
 
 export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonalize }: StudioHomeProps) {
   const { dark, toggleTheme } = useStudioTheme();
+  const openGames = () => document.getElementById('home-games')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return <div className={`studio-home ${dark ? 'studio-home-dark' : ''}`}>
     <header className="home-header">
@@ -166,7 +167,7 @@ export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonaliz
           <button type="button" onClick={onOpenBoard}>Tactics board</button>
           <button type="button" onClick={onOpenStats}>Stats</button>
           <button type="button" onClick={onOpenVideo}>Video</button>
-          <button type="button" onClick={() => document.getElementById('home-games')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Games</button>
+          <button type="button" onClick={openGames}>Games</button>
         </nav>
         <div className="home-header-actions">
           <button className="home-theme-toggle" type="button" onClick={onPersonalize} aria-label="Personalize workspace" title="Personalize"><Palette size={16}/></button>
@@ -175,6 +176,12 @@ export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonaliz
           </button>
         </div>
       </div>
+      <nav className="home-mobile-nav" aria-label="Tools and games">
+        <button type="button" className="is-games" onClick={openGames}><Gamepad2 size={15} aria-hidden="true" /> Games</button>
+        <button type="button" onClick={onOpenBoard}><PenTool size={15} aria-hidden="true" /> Board</button>
+        <button type="button" onClick={onOpenStats}><BarChart3 size={15} aria-hidden="true" /> Stats</button>
+        <button type="button" onClick={onOpenVideo}><Video size={15} aria-hidden="true" /> Video</button>
+      </nav>
     </header>
 
     <main className="home-main">

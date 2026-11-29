@@ -291,7 +291,7 @@ dialog li{font-size:14px;line-height:1.65;margin:12px 0;color:#d8cbc2}dialog li 
   #s-draft .draft>div:first-child{order:1;width:100%}
   #s-draft .stat{order:0;width:100%}#s-draft .stat>div{padding:8px 12px}#s-draft .stat b{font-size:28px}
   #s-draft .rating-breakdown{order:0;width:100%;padding:0 6px}#s-draft .link-guide{display:none}
-  #s-draft .tray{order:2;position:sticky;bottom:8px;z-index:6;width:100%;padding:12px;background:#1b1316f2;backdrop-filter:blur(12px);box-shadow:0 -10px 40px #000a}
+  #s-draft .tray{order:2;position:sticky;bottom:max(8px,env(safe-area-inset-bottom));z-index:6;width:100%;padding:12px;background:#1b1316f2;backdrop-filter:blur(12px);box-shadow:0 -10px 40px #000a}
   #s-draft .trayhead{margin-bottom:10px}#s-draft .tray .note{font-size:11px;line-height:1.4;margin-top:8px}
   #s-draft .offers{max-width:420px;gap:10px}
   #s-draft .offers .art{aspect-ratio:1.6}#s-draft .offers .rt{font-size:26px}#s-draft .offers .ps{top:32px}
