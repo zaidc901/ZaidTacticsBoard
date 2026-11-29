@@ -73,11 +73,15 @@ export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonaliz
           <img src="/ZTBLogo.png" alt="" width="38" height="38" />
           <span>Zaid<span className="home-brand-light">TacticsBoard</span><small>THE FOOTBALL WORKSPACE</small></span>
         </a>
+        <nav className="home-nav" aria-label="Tools">
+          <button type="button" onClick={onOpenBoard}>Tactics board</button>
+          <button type="button" onClick={onOpenStats}>Stats</button>
+          <button type="button" onClick={onOpenVideo}>Video</button>
+        </nav>
         <div className="home-header-actions">
-          <span className="home-header-note">A different view of the game.</span>
-          <button className="home-theme-toggle" type="button" onClick={onPersonalize} aria-label="Personalize workspace"><Palette size={16}/><span>Personalize</span></button>
+          <button className="home-theme-toggle" type="button" onClick={onPersonalize} aria-label="Personalize workspace" title="Personalize"><Palette size={16}/></button>
           <button className="home-theme-toggle" type="button" onClick={toggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
-            {dark ? <Sun size={16} /> : <Moon size={16} />}<span>{dark ? 'Light mode' : 'Dark mode'}</span>
+            {dark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         </div>
       </div>
@@ -89,7 +93,10 @@ export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonaliz
           <p className="home-eyebrow"><span /> TACTICS BOARD</p>
           <h1 id="home-title">See the game.<br /><span>Shape the play.</span></h1>
           <p className="home-hero-description">A clear canvas for your football ideas. Build your line-up, draw the movement, and bring every phase of play to life.</p>
-          <button className="home-primary-action" type="button" onClick={onOpenBoard}>Open tactics board <ArrowRight size={18} /></button>
+          <div className="home-actions">
+            <button className="home-primary-action" type="button" onClick={onOpenBoard}>Open tactics board <ArrowRight size={18} /></button>
+            <button className="home-secondary-action" type="button" onClick={onOpenStats}><BarChart3 size={16} /> Premier League stats</button>
+          </div>
           <ul className="home-features" aria-label="Tactics board features">
             <li><PenTool size={14} /> Draw</li><li><Play size={14} /> Animate</li><li><MoveUpRight size={14} /> Export</li>
           </ul>
@@ -99,31 +106,34 @@ export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonaliz
 
       <section className="home-projects" aria-labelledby="home-projects-title">
         <div className="home-section-heading">
-          <div><p className="home-section-eyebrow">BEYOND THE BOARD</p><h2 id="home-projects-title">More in the making</h2></div>
-          <p>Experiments from the studio <ArrowDown size={15} /></p>
+          <div><p className="home-section-eyebrow">THE STUDIO</p><h2 id="home-projects-title">More ways to see the game</h2></div>
+          <p>Free, in your browser <ArrowDown size={15} /></p>
         </div>
         <div className="home-project-grid">
           <article className="home-project-card">
-            <div className="home-project-top"><span className="home-project-icon home-icon-video"><Video size={21} /></span><span className="home-wip">Work in progress</span></div>
-            <h3>Video Analysis</h3>
-            <p>Break down match footage with annotations, freeze frames, and tactical overlays.</p>
-            <button type="button" className="home-project-link" onClick={onOpenVideo}>Explore video analysis <ArrowRight size={16} /></button>
+            <div className="home-project-top"><span className="home-project-icon home-icon-stats"><BarChart3 size={21} /></span><span className="home-tag is-live">Live · updated daily</span></div>
+            <h3>Stats Analysis</h3>
+            <p>Compare every Premier League player, open any match, and play the daily guess-the-player.</p>
+            <button type="button" className="home-project-link" onClick={onOpenStats}>Explore the stats <ArrowRight size={16} /></button>
           </article>
           <article className="home-project-card">
-            <div className="home-project-top"><span className="home-project-icon home-icon-game"><Gamepad2 size={21} /></span><span className="home-wip">Work in progress</span></div>
+            <div className="home-project-top"><span className="home-project-icon home-icon-video"><Video size={21} /></span><span className="home-tag">New</span></div>
+            <h3>Video Analysis</h3>
+            <p>Draw passes, runs and player spotlights on your clips, freeze key moments, and export.</p>
+            <button type="button" className="home-project-link" onClick={onOpenVideo}>Open the video editor <ArrowRight size={16} /></button>
+          </article>
+          <article className="home-project-card">
+            <div className="home-project-top"><span className="home-project-icon home-icon-game"><Gamepad2 size={21} /></span><span className="home-tag">Game</span></div>
             <h3>The Stretford Gauntlet</h3>
             <p>Your all-time United XI. Ten historic opponents. One shot at going all the way.</p>
             <a className="home-project-link" href="/stretfordgauntlet/">Play the gauntlet <ArrowRight size={16} /></a>
           </article>
-          <article className="home-project-card">
-            <div className="home-project-top"><span className="home-project-icon home-icon-stats"><BarChart3 size={21} /></span><span className="home-wip">Work in progress</span></div>
-            <h3>Stats Analysis</h3>
-            <p>Compare players, explore the patterns, and build your own view of Premier League data.</p>
-            <button type="button" className="home-project-link" onClick={onOpenStats}>Explore the data hub <ArrowRight size={16} /></button>
-          </article>
         </div>
       </section>
-      <footer className="home-footer"><span>ZaidTacticsBoard</span><span>Made for the way you see football.</span></footer>
+      <footer className="home-footer">
+        <span>ZaidTacticsBoard · Made for the way you see football.</span>
+        <nav aria-label="Footer"><button type="button" onClick={onOpenBoard}>Board</button><button type="button" onClick={onOpenStats}>Stats</button><button type="button" onClick={onOpenVideo}>Video</button><a href="/stretfordgauntlet/">Gauntlet</a></nav>
+      </footer>
     </main>
   </div>;
 }

@@ -3,6 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // iPhone Safari zooms into any field with text under 16px and stays zoomed. Pinning the
+      // initial scale stops that; iOS still allows pinch zoom, so this is not applied elsewhere.
+      if (/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+        document.querySelector('meta[name=viewport]').setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1');
+      }
+    </script>
+    <meta name="description" content="A free football workspace: a tactics board, live Premier League stats, match centre and a video analysis editor, all in your browser." />
+    <meta property="og:title" content="ZaidTacticsBoard" />
+    <meta property="og:description" content="Tactics board, Premier League stats and video analysis, free in your browser." />
+    <meta property="og:image" content="https://zaidtacticsboard.com/ZTBLogo.png" />
+    <meta property="og:url" content="https://zaidtacticsboard.com/" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="apple-mobile-web-app-title" content="ZTB" />
     <link rel="icon" type="image/png" href="/ZTBLogo.png" />
     <link rel="apple-touch-icon" href="/ZTBLogo.png" />
     <meta name="theme-color" content="#07111f" />
