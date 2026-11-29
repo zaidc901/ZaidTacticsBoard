@@ -73,11 +73,11 @@ The home screen links to the standalone game in `public/stretfordgauntlet/`. Vit
 A manager career simulator in `public/dugout/` (served at `https://zaidtacticsboard.com/dugout/`). It is inspired by the Career Simulator on Copero and credited in the page footer. See `docs/dugout-review.md` for what was kept and what was changed.
 
 - **Quick setup:** one screen. Name (random if blank), nationality, style and pace, remembered for the next run, so "Play again" starts a new career in one click. Look and two traits are dealt at random. The first formation comes from an open tactics board session or a shape that suits the style, and it can be changed at any time from the formation card during the career.
-- **Loop:** decisions arrive as desk memos: job offers rated for squad quality, system fit and board target, or events with printed odds that your traits can tilt. Then 1, 2 or 3 seasons are simulated and a headline entry is added to the career path.
+- **Loop:** about ten decisions a career at normal pace (age 38 to 60). Job offers come from different countries and are rated for squad quality, style fit and board target; events print their odds, which traits can tilt. After each decision the seasons are simulated: the manager card counts up REP, age, wage, games and wins, trophies drop into the case, and a row fills in on the age-by-age career table.
 - **Systems:** REP, board trust, ultimatums, sackings, resigning, sabbaticals, assistant roles, promotion and relegation, cups and continental trophies, the national team, and squads that drift back to their natural level.
-- **Meta progression:** a legacy score and archetype at the end, 18 achievements, and a hall of fame (all in localStorage).
+- **End screen and meta progression:** a tile for every club managed (games, wins, trophies), honours, national-team record, a legacy score and archetype, 18 achievements, and a hall of fame (all in localStorage).
 - **Board hand-off:** "Open on Tactics Board" writes `ztb:dugout-handoff` to localStorage and opens `/#board`. `App.tsx` applies that formation, name and kit to the first team, then deletes the key.
-- **Difficulty:** tuned against sampled careers from the reference. Most careers are modest, about a quarter win nothing, and world class happens in roughly 1–8% depending on how well you play. The knobs live in the `BAL` block in `game.js`; see `docs/dugout-review.md`.
+- **Difficulty:** tuned against sampled careers from the reference. The typical career peaks around REP 74, about one in five random careers wins nothing, and world class happens in roughly 2–9% depending on how well you play. The knobs live in the `BAL` block in `game.js`; see `docs/dugout-review.md`.
 - **Tests:** `node --test tests/dugout/game.test.cjs` simulates thousands of careers headlessly and checks data integrity and difficulty targets.
 
 ## Usage Guide
