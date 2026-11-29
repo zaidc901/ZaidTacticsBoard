@@ -9,7 +9,8 @@ You create a player (name, number, nationality, position, foot) and choose a pac
 ## What The Dugout keeps
 
 - Card decisions with visible odds, followed by a simulated stretch of 1, 2 or 3 seasons (Intense, Normal or Express pace).
-- A short career: about ten decisions at normal pace (the reference runs about ten, from age 16 to the mid-30s; The Dugout runs from 38 to 60).
+- A short career: about fifteen decisions at normal pace, from age 40 to 70 (the reference runs about ten, from age 16 to the mid-30s).
+- Real competition names on trophies and offers. The reference shows official trophy images and crests; The Dugout draws its own league crests and trophies instead (`public/dugout/art.js`).
 - The reward loop: after each decision the headline numbers count up (REP stands in for the player rating), trophies drop into a case, and the next row of an age-by-age career table fills in, with the empty future rows visible from the start.
 - Offers from several countries at once, so careers travel.
 - An end screen with one tile per club.
@@ -50,9 +51,9 @@ Measured over 800 simulated careers per strategy at normal pace. "World class" m
 
 | Strategy | Decisions | Countries | Median peak REP | Avg trophies | No trophies | Peak 85+ | World class | REP 98+ |
 |---|---|---|---|---|---|---|---|---|
-| Random choices | 11 | 4.2 | 74 | 2.6 | 23% | 6% | 1.6% | 0% |
-| Always the biggest club | 11 | 4.2 | 74 | 3.7 | 16% | 11% | 5.9% | 0% |
-| Smart (quality, fit, stability) | 11 | 3.7 | 77 | 4.0 | 13% | 15% | 8.6% | 0% |
+| Random choices | 15 | 4.9 | 73 | 3.3 | 15% | 9% | 4.3% | 0% |
+| Always the biggest club | 15 | 4.5 | 73 | 4.9 | 13% | 17% | 11.6% | 0% |
+| Smart (quality, fit, stability) | 15 | 4.0 | 77 | 5.7 | 11% | 24% | 15.3% | 0% |
 
 A good career is now within reach of most players, while trophies and world class still have to be earned, which matches the reference: ratings climb quickly, silverware does not.
 

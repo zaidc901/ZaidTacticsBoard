@@ -248,14 +248,31 @@ nav { display: flex; gap: 4px; }
 .sum-card { padding: 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); display: grid; gap: 10px; align-content: start; }
 .sc-head { display: flex; align-items: center; gap: 8px; } .sc-head b { font: 900 15px var(--display); }
 .honours { display: flex; flex-wrap: wrap; gap: 8px; }
-.honours > span { display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: center; padding: 6px 10px; border-radius: 10px; background: #fcd34d14; font-size: 20px; }
-.honours b { font-size: 15px; color: var(--gold); } .honours small { grid-column: 1 / -1; font-size: 9px; color: var(--muted); }
 .club-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .club-tile { --club: #334155; display: grid; justify-items: center; gap: 4px; padding: 16px 10px 12px; border-radius: 16px; text-align: center; border: 1px solid var(--line); background: linear-gradient(180deg, color-mix(in srgb, var(--club) 45%, #0d1422), #0d1422 85%); animation: rise .4s ease both; }
 .club-tile b { font-size: 14px; margin-top: 4px; } .club-tile > small { font-size: 10px; color: var(--muted); }
 .tile-stats { display: flex; gap: 12px; margin-top: 4px; font-weight: 900; font-size: 14px; }
 .tile-stats span { display: grid; } .tile-stats small { font-size: 8px; color: var(--dim); letter-spacing: .14em; text-transform: uppercase; }
 .tile-cups { font-size: 18px; min-height: 22px; }
+
+/* Competition art */
+.cup { display: inline-flex; line-height: 0; }
+.cup svg { display: block; filter: drop-shadow(0 2px 3px #0007); }
+.case { gap: 6px; padding: 8px 10px; }
+.cups { letter-spacing: 0; }
+.cups .cup { margin-right: -3px; vertical-align: middle; }
+.lg { display: inline-flex; line-height: 0; flex: none; }
+.lg svg { display: block; filter: drop-shadow(0 1px 2px #0005); }
+.lg-line { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--paper-muted); font-weight: 700; max-width: 100%; }
+.lg-line > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.flag { font-size: 13px; line-height: 1; }
+.flag.big { font-size: 24px; }
+.pill.nat { gap: 4px; }
+.honours { gap: 10px; }
+.honour { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 12px; background: #fcd34d12; border: 1px solid #fcd34d22; }
+.honour > div { display: grid; }
+.honour b { font-size: 16px; color: var(--gold); } .honour small { font-size: 10px; color: var(--muted); }
+.tile-cups { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
 
 /* Desk memo (paper) */
 .memo { position: relative; padding: 18px 18px 16px; border-radius: 6px 6px 14px 14px; background: linear-gradient(180deg, var(--paper), var(--paper2)); color: var(--paper-ink); box-shadow: 0 18px 40px #0009, inset 0 0 0 1px #0000000f; }
@@ -295,7 +312,8 @@ nav { display: flex; gap: 4px; }
 .memo-end .actions { justify-content: center; }
 .memo-end .btn.ghost { color: var(--paper-ink); border-color: #0000002a; }
 
-.celebrate { position: fixed; left: 50%; top: 45%; font-size: 120px; transform: translate(-50%, -50%); pointer-events: none; z-index: 50; animation: celebrate 1.6s ease forwards; filter: drop-shadow(0 10px 40px #fde68a88); }
+.celebrate { position: fixed; left: 50%; top: 45%; display: grid; justify-items: center; gap: 8px; transform: translate(-50%, -50%); pointer-events: none; z-index: 50; animation: celebrate 1.8s ease forwards; filter: drop-shadow(0 14px 40px #fde68a77); }
+.celebrate b { font: 900 22px var(--display); color: #fff; text-shadow: 0 2px 12px #000; white-space: nowrap; }
 @keyframes celebrate { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.3); } 25% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 75% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -70%) scale(.9); } }
 .toasts { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
 .toast { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-radius: 14px; background: #0f172a; border: 1px solid #fcd34d66; box-shadow: 0 20px 40px #000a; animation: rise .3s ease both; }

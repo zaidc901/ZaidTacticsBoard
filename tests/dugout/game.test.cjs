@@ -10,7 +10,7 @@ function load() {
   const store = {};
   const window = { matchMedia: () => ({ matches: true }) };
   const ctx = vm.createContext({ window, document: { addEventListener() {} }, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } }, sessionStorage: { getItem: () => null }, Math, Date, JSON, setTimeout });
-  for (const f of ['data.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['data.js', 'art.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
   return { G: window.__dugout, D: window.DUGOUT_DATA, store };
 }
 
@@ -74,7 +74,7 @@ test('1,500 careers across paces, backgrounds and nations finish without errors'
     const s = playCareer(G, { pace: paces[n % 3], bg: bgs[n % 4], phil: phils[n % 5], nation: nations[n % 7] }, n % 2 === 0);
     assert.ok(s.done);
     assert.ok(s.mgr.rep >= 20 && s.mgr.rep <= 99);
-    assert.ok(s.mgr.age <= 60);
+    assert.ok(s.mgr.age <= 70);
     assert.equal(s.totals.P, s.totals.W + s.totals.D + s.totals.L);
   }
 });
@@ -95,18 +95,18 @@ test('difficulty: a good career is earned, a world-class one is rare', () => {
   const share = (list, f) => list.filter(f).length / list.length;
   const median = list => list.map(x => x.peak).sort((a, b) => a - b)[Math.floor(list.length / 2)];
   // Targets mirror the reference game: most careers are modest, many win nothing, world class is rare.
-  assert.ok(share(stats.random, x => x.worldClass) < 0.05, 'random world-class share');
-  assert.ok(share(stats.best, x => x.worldClass) < 0.12, 'best-club world-class share');
-  assert.ok(share(stats.random, x => x.trophies === 0) > 0.15, 'plenty of trophyless careers');
+  assert.ok(share(stats.random, x => x.worldClass) < 0.08, 'random world-class share');
+  assert.ok(share(stats.best, x => x.worldClass) < 0.18, 'best-club world-class share');
+  assert.ok(share(stats.random, x => x.trophies === 0) > 0.08, 'trophyless careers still happen');
   assert.ok(share([...stats.random, ...stats.best], x => x.peak >= 98) < 0.01, 'REP 99 is near impossible');
   assert.ok(median(stats.random) >= 66 && median(stats.random) <= 80, `median random peak ${median(stats.random)}`);
-  // Careers are short, like the reference: about ten decisions at normal pace, across several countries.
+  // Careers travel: offers come from several countries at once.
   assert.ok(share(stats.random, x => x.countries >= 3) > 0.5, 'careers travel abroad');
   // Overreaching for the biggest job is punished by sackings, but a good career must stay within reach.
   assert.ok(share(stats.random, x => x.peak >= 75) > 0.06 && share(stats.best, x => x.peak >= 75) > 0.03, 'good careers stay reachable: ' + JSON.stringify({ best75: share(stats.best, x => x.peak >= 75), random75: share(stats.random, x => x.peak >= 75) }));
 });
 
-test('a normal-pace career takes about ten decisions', () => {
+test('a normal-pace career from 40 to 70 takes about fifteen decisions', () => {
   const { G, D } = load();
   const phils = Object.keys(D.PHILOSOPHIES);
   let decisions = 0; const N = 300;
@@ -116,5 +116,5 @@ test('a normal-pace career takes about ten decisions', () => {
     decisions += steps;
   }
   const avg = decisions / N;
-  assert.ok(avg >= 8 && avg <= 14, `average decisions ${avg.toFixed(1)}`);
+  assert.ok(avg >= 12 && avg <= 18, `average decisions ${avg.toFixed(1)}`);
 });
