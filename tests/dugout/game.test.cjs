@@ -22,6 +22,7 @@ function playCareer(G, opts, pickBest, onStep) {
     const p = G.state.pending;
     let i = 0;
     if (p.kind === 'event') i = Math.random() < 0.5 ? 0 : 1;
+    else if (p.kind === 'final') { assert.ok(p.final.name && p.final.opp && p.final.opp.name, 'final has a name and opponent'); i = Math.random() < 0.47 ? 0 : 1; }
     else {
       assert.ok(p.cards.length >= 2, `${p.kind} needs at least two choices`);
       const ids = p.cards.filter(c => c.clubId).map(c => c.clubId);
@@ -139,4 +140,24 @@ test('every season records a league position and points; awards and national tea
   }
   assert.ok(foreignNt > 10, 'other countries offer their national team');
   assert.ok(awards > 100, 'awards are handed out');
+});
+
+test('careers get three goals, one per tier, and finals keep the table consistent', () => {
+  const { G } = load();
+  let finals = 0;
+  for (let n = 0; n < 300; n++) {
+    G.newCareer({ pace: 'normal', bg: 'journeyman', phil: 'possession', nation: 'BRA' });
+    assert.equal(JSON.stringify(G.state.goals.map(g => g.tier)), '[1,2,3]');
+    G.state.goals.forEach(g => assert.ok(g.text.length > 5));
+    for (let steps = 0; !G.state.done && steps < 90; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.kind === 'final') { finals += 1; i = n % 2; }
+      else if (p.kind !== 'event') i = p.cards.findIndex(c => c.clubId) >= 0 ? p.cards.findIndex(c => c.clubId) : 0;
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+    const s = G.state;
+    s.rows.forEach(r => assert.equal(r.won.length, r.cups.length, 'row trophies line up'));
+    assert.ok(Number.isFinite(s.legacy.score));
+  }
+  assert.ok(finals > 60, 'finals come up regularly: ' + finals);
 });

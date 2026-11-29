@@ -26,6 +26,9 @@
     titleRace: 0.74,      // chance a side that tops the table on paper actually holds on for the title
     hireAbove: 6, reach: [6, 14], reachChance: 0.45,
     ntChance: 0.35, ntSwitch: 0.15, ntRep: 68,
+    finalBoost: 2,       // finals reached vs trophies previously won outright; penalties decide the rest
+    cupShootout: 0.4,    // share of domestic cup finals you take the penalties in (big finals always)
+    autoFinal: 0.5,      // chance to win a second final in the same stretch, which is settled without a shootout
   };
 
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -56,7 +59,8 @@
   const money = m => m >= 1 ? '€' + (m >= 10 ? Math.round(m) : m.toFixed(1)) + 'M' : '€' + Math.round(m * 1000) + 'K';
   const tier = rep => rep >= 80 ? 'gold' : rep >= 65 ? 'silver' : 'bronze';
   const tierName = rep => ({ gold: 'Elite', silver: 'Established', bronze: 'Up-and-coming' })[tier(rep)];
-  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let hurry = false; // set by a tap during the season animation to fast-forward it
+  const wait = ms => new Promise(r => setTimeout(r, hurry ? Math.min(ms, 40) : ms));
   const trophyName = type => ({ league: 'League titles', cup: 'Domestic cups', continental: 'Champions Cups', shield: 'Continental Shields', world: 'International' }[type]);
 
   // ---------- Portrait ----------
@@ -160,6 +164,7 @@
       trophies: [], awards: [], stints: {}, stintOrder: [], usedEvents: [], lastWasEvent: false, pending: null, done: false,
       flags: {}, sackCount: 0, promotions: 0, countries: [], newAch: [], careerAch: [], startedAt: Date.now(),
     };
+    S.goals = pickGoals();
     S.pending = firstOffers();
     save();
   }
@@ -271,21 +276,28 @@
     const winPct = clamp(0.74 - (rank - 1) / (L.size - 1) * 0.56 + gauss() * 0.03, 0.12, 0.86);
     const mid = (L.lo + L.hi) / 2; const big = has('biggame') && !assistant ? 1.35 : 1;
     const won = [];
+    // A final is played out as a penalty shootout by the player (one per stretch of seasons).
+    const final = (t, oppOf) => {
+      if (assistant || S.cycleFinal || (t.type === 'cup' && rnd() > BAL.cupShootout)) { if (rnd() < BAL.autoFinal) won.push(t); return; }
+      S.cycleFinal = { ...t, clubId: c.id, opp: oppOf(), leagueWon: rank === 1 };
+    };
+    const domesticOpp = () => { const o = pick(D.CLUBS.filter(x => D.LEAGUES[x.league].c === L.c && x.id !== c.id)) || pick(D.CLUBS); return { name: o.name, short: o.short, p: o.p, s: o.s }; };
+    const continentalOpp = () => { const south = ['BRA', 'ARG'].includes(L.c); const ok = x => { const XL = D.LEAGUES[x.league]; return x.id !== c.id && x.q >= 76 && (XL.top || XL.cont) && ['BRA', 'ARG'].includes(XL.c) === south && XL.c !== L.c; }; const o = pick(D.CLUBS.filter(ok)) || pick(D.CLUBS.filter(x => x.q >= 80)); return { name: o.name, short: o.short, p: o.p, s: o.s }; };
     if (rank === 1) won.push({ type: 'league', name: L.name, league: c.league });
     let games = L.games + 2 + Math.floor(rnd() * 4);
-    if (rnd() < clamp(0.004 + (eff - mid) / (L.hi - L.lo) * BAL.cupSlope, 0.004, BAL.cupMax) * big) { won.push({ type: 'cup', name: A.CUPS[L.c] || 'Domestic cup', league: c.league }); games += 2; }
+    if (rnd() < clamp(0.004 + (eff - mid) / (L.hi - L.lo) * BAL.cupSlope, 0.004, BAL.cupMax) * big * BAL.finalBoost) { final({ type: 'cup', name: A.CUPS[L.c] || 'Domestic cup', league: c.league }, domesticOpp); games += 2; }
     const lastRank = c.lastRank || Math.round(expectedRank(c));
     if ((L.top && lastRank <= 4) || (L.cont && lastRank <= 2)) {
       games += 6 + Math.floor(rnd() * 7);
       const ch = L.top ? BAL.cont.find(([t]) => eff >= t)[1] : (eff >= 80 ? BAL.contSmall[0] : BAL.contSmall[1]);
-      if (rnd() < ch * big) { won.push({ type: 'continental', name: A.continental(L.c), country: L.c }); games += 2; }
+      if (rnd() < ch * big * BAL.finalBoost) { const t = { type: 'continental', name: A.continental(L.c), country: L.c }; if (S.cycleFinal && S.cycleFinal.type === 'cup' && !assistant) { const old = S.cycleFinal; S.cycleFinal = null; if (rnd() < BAL.autoFinal) won.push({ type: old.type, name: old.name, league: old.league }); } final(t, continentalOpp); games += 2; }
     } else if (L.top && lastRank <= 7) {
       games += 6 + Math.floor(rnd() * 6);
       if (rnd() < (eff >= 82 ? BAL.shield[0] : BAL.shield[1]) * big) won.push({ type: 'shield', name: A.secondTier(L.c), country: L.c });
     }
     // League record follows the finishing position; cup and continental games add to the totals.
     const LG = L.games;
-    const ppg = clamp(2.45 - (rank - 1) / (L.size - 1) * 1.7 + gauss() * 0.06, 0.45, 2.75);
+    const ppg = clamp(2.25 - (rank - 1) / (L.size - 1) * 1.6 + gauss() * 0.05, 0.45, 2.3);
     const lD = clamp(Math.round(LG * (0.2 + rnd() * 0.1)), 0, LG);
     const lW = clamp(Math.round((ppg * LG - lD) / 3), 0, LG - lD); const lL = LG - lW - lD;
     const extra = games - LG; const eW = Math.round(extra * winPct); const eD = Math.round((extra - eW) * 0.35);
@@ -358,15 +370,21 @@
     S.nt.seasons += 1;
     if (S.nt.seasons % 2 === 0) {
       const score = nat.q + (S.mgr.rep - 70) * 0.12 + (has('biggame') ? 1.5 : 0) + gauss() * 5;
-      const stages = [[95, 'Winners'], [91, 'Final'], [87, 'Semi-final'], [82, 'Quarter-final'], [75, 'Round of 16'], [-99, 'Group stage']];
+      const stages = [[91, 'Final'], [87, 'Semi-final'], [82, 'Quarter-final'], [75, 'Round of 16'], [-99, 'Group stage']];
       rec.stage = stages.find(([t]) => score >= t)[1];
       rec.tournament = S.nt.tournaments % 2 === 0 ? 'World Cup' : A.regionalCup(nat.code);
       S.nt.tournaments += 1;
-      const order = stages.map(s => s[1]);
+      const order = ['Winners', ...stages.map(s => s[1])];
       const better = (x, y) => !y || order.indexOf(x) < order.indexOf(y);
       if (better(rec.stage, S.ntTotals.best)) S.ntTotals.best = rec.stage;
       rec.bestHere = true;
       rec.P += 5; rec.W += rec.stage === 'Winners' ? 5 : rec.stage === 'Group stage' ? 1 : 3; rec.D += 1; rec.L = rec.P - rec.W - rec.D;
+      if (rec.stage === 'Final') {
+        // Reaching the final: the player takes the penalties unless a club final is already waiting.
+        const opp = pick(D.NATIONS.filter(x => x.code !== nat.code && x.q >= 80)) || pick(D.NATIONS);
+        if (!S.cycleFinal) { S.cycleFinal = { type: 'world', name: rec.tournament, nation: nat.code, opp: { name: opp.name, short: opp.code, p: '#e7edf7', s: '#5b6b85', flag: opp.code } }; }
+        else if (rnd() < BAL.autoFinal) rec.stage = 'Winners';
+      }
       if (rec.stage === 'Winners') { rec.won = true; S.mgr.rep = clamp(S.mgr.rep + 6 * clamp((99 - S.mgr.rep) / 32, 0.15, 1), 20, 99); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: S.mgr.age, nation: nat.code }); rec.award = true; }
       if ((rec.stage === 'Group stage' && nat.q >= 74) || (rec.stage === 'Round of 16' && nat.q >= 86 && rnd() < 0.5)) rec.fired = true;
     }
@@ -394,6 +412,7 @@
       if (S.mgr.age >= MAX_AGE) break;
     }
     S.form = 0;
+    if (S.cycleFinal) { S.finalQ = [{ ...S.cycleFinal, age: S.mgr.age - 1, rowIndex: S.rows.length }]; S.cycleFinal = null; }
     row.repEnd = Math.round(S.mgr.rep);
     row.league = club(job.clubId).league;
     row.headline = headline(row);
@@ -437,6 +456,33 @@
     return pick([`Steady work: ${c.name} finish ${ordinal(r.best)}`, `${N} keeps ${c.name} ticking over`, `Solid if unspectacular for ${N}'s ${c.name}`]);
   }
 
+  // ---------- Career goals ----------
+  // Three goals per career, one per tier. They give each run a target and add to the legacy score.
+  const GOALS = {
+    promo: { tier: 1, text: () => 'Win promotion', done: () => S.promotions > 0 },
+    cup: { tier: 1, text: () => 'Lift a domestic cup', done: () => S.trophies.some(t => t.type === 'cup') },
+    abroad: { tier: 1, text: () => 'Manage in 3 countries', done: () => S.countries.length >= 3 },
+    title: { tier: 1, text: () => 'Win a league title', done: () => S.trophies.some(t => t.type === 'league') },
+    nt: { tier: 2, text: () => 'Manage a national team', done: () => (S.ntOrder || []).length > 0 },
+    moty: { tier: 2, text: () => 'Win Manager of the Year', done: () => S.awards.some(a => a.kind === 'league' || a.kind === 'world') },
+    rep80: { tier: 2, text: () => 'Reach 80 REP', done: () => S.mgr.peak >= 80 },
+    top: { tier: 2, text: g => 'Win the ' + D.LEAGUES[g.arg].name, done: g => S.trophies.some(t => t.type === 'league' && t.league === g.arg), arg: () => pick(Object.keys(D.LEAGUES).filter(k => D.LEAGUES[k].top)) },
+    ucl: { tier: 3, text: () => 'Win the Champions League or Libertadores', done: () => S.trophies.some(t => t.type === 'continental') },
+    intl: { tier: 3, text: () => 'Win an international tournament', done: () => S.trophies.some(t => t.type === 'world') },
+    titles4: { tier: 3, text: () => 'Win 4 league titles', done: () => S.trophies.filter(t => t.type === 'league').length >= 4 },
+    rep90: { tier: 3, text: () => 'Reach 90 REP', done: () => S.mgr.peak >= 90 },
+  };
+  const GOAL_REWARD = { 1: 10, 2: 20, 3: 40 };
+  function pickGoals() {
+    return [1, 2, 3].map(tierN => { const id = pick(Object.keys(GOALS).filter(k => GOALS[k].tier === tierN)); const g = { id, tier: tierN, done: false }; if (GOALS[id].arg) g.arg = GOALS[id].arg(); g.text = GOALS[id].text(g); return g; });
+  }
+  function checkGoals() {
+    if (!S.goals) return [];
+    const fresh = [];
+    S.goals.forEach(g => { if (!g.done && GOALS[g.id] && GOALS[g.id].done(g)) { g.done = true; g.at = S.mgr.age; fresh.push(g); } });
+    return fresh;
+  }
+
   // ---------- Achievements & legacy ----------
   function earnedAchievements() {
     const t = S.trophies.map(x => x.type); const longest = Math.max(0, ...Object.values(S.stints).map(s => s.seasons || 0));
@@ -461,7 +507,8 @@
   function legacy() {
     const weights = { league: 12, cup: 5, continental: 25, shield: 8, world: 30 };
     const trophyScore = S.trophies.reduce((a, t) => a + (weights[t.type] || 0) * (t.type === 'league' && t.clubId && D.LEAGUES[clubBase(t.clubId).league].top ? 1.3 : 1), 0);
-    const score = Math.round(trophyScore + S.mgr.peak * 2 + S.totals.W / 10 + S.promotions * 4);
+    const goalScore = (S.goals || []).filter(g => g.done).reduce((a, g) => a + GOAL_REWARD[g.tier], 0);
+    const score = Math.round(trophyScore + S.mgr.peak * 2 + S.totals.W / 10 + S.promotions * 4 + goalScore);
     const count = type => S.trophies.filter(t => t.type === type).length;
     const longest = Math.max(0, ...Object.values(S.stints).map(s => s.seasons || 0));
     const types = [
@@ -501,8 +548,35 @@
     S.job = { clubId, role, trust: 62 + bg.trust - (c.q > S.mgr.rep + 4 ? 8 : 0) + (has('motivator') ? 6 : 0) - (has('disciplinarian') ? 5 : 0), sacked: false, seasons: 0 };
   }
   // Pure state change for a decision. Returns { flash, skip, retired }.
+  // Final result from the shootout: 0 = won, 1 = lost.
+  function winFinal(f) {
+    const t = { type: f.type, name: f.name, league: f.league, country: f.country, nation: f.nation, clubId: f.type === 'world' ? null : f.clubId, age: f.age };
+    const row = S.rows[f.rowIndex];
+    if (row) { row.won.push(f.type); row.cups.push(t); }
+    const room = clamp((99 - S.mgr.rep) / 32, 0.15, 1);
+    if (f.type === 'world') {
+      S.trophies.push(t); S.mgr.rep = clamp(S.mgr.rep + 6 * room, 20, 99);
+      const aw = { kind: 'intl', name: 'International Manager of the Year', age: f.age, nation: f.nation }; S.awards.push(aw); if (row) { row.awards.push(aw); row.ntStage = f.name + ': Winners'; }
+      S.ntTotals.best = 'Winners'; const st = S.ntStints[f.nation]; if (st) { st.best = 'Winners'; st.titles += 1; }
+    } else {
+      S.trophies.push(t);
+      S.mgr.rep = clamp(S.mgr.rep + (f.type === 'continental' ? BAL.trophyRep.continental : BAL.trophyRep.cup) * room, 20, 99);
+      if (S.job && S.job.clubId === f.clubId && S.job.role === 'head') S.job.trust = clamp(S.job.trust + (f.type === 'continental' ? 32 : 10), 0, 100);
+      if (f.leagueWon && f.type === 'cup') S.flags.double = true;
+    }
+    S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep);
+    if (row) { row.repEnd = Math.round(S.mgr.rep); row.headline = headline(row); }
+  }
   function applyChoice(i) {
     const p = S.pending;
+    if (p.kind === 'final') {
+      const won = i === 0;
+      if (won) winFinal(p.final); else { const row = S.rows[p.final.rowIndex]; if (row) row.runnerUp = (row.runnerUp || []).concat(p.final.name); }
+      S.pending = S.after || nextDecision(); S.after = null;
+      S.newGoals = checkGoals(); S.newAch = checkAchievements();
+      if (S.pending.kind === 'end') { S.done = true; finishCareer(); return { retired: true, won }; }
+      return { skip: true, won };
+    }
     if (p.kind === 'event') {
       const o = p.event[i === 0 ? 'a' : 'b']; const outs = tilted(p.event.id, o);
       let roll = rnd(), out = outs[outs.length - 1];
@@ -531,6 +605,8 @@
     let row;
     if (!S.job) { row = sabbaticalYear(); S.pending = windowOffers('return'); }
     else { row = runCycle(); S.pending = nextDecision(); }
+    if (S.finalQ && S.finalQ.length) { S.after = S.pending; S.pending = { kind: 'final', final: S.finalQ.shift() }; S.finalQ = []; }
+    S.newGoals = checkGoals();
     S.newAch = checkAchievements();
     if (S.pending.kind === 'end') { S.done = true; finishCareer(); }
     return row;
@@ -633,7 +709,12 @@
           ? h('div', { class: 'stat trust' }, h('small', {}, 'Board'), h('div', { class: 'meter', title: `Board trust ${Math.round(S.job.trust)}%` }, h('i', { style: `width:${Math.round(S.job.trust)}%`, class: S.job.trust < 30 ? 'low' : S.job.trust > 70 ? 'high' : '' })), h('span', { class: 'goal' }, expectationLabel(c)))
           : h('div', { class: 'stat' }, h('small', {}, 'Clubs'), h('b', {}, String(S.stintOrder.length)))),
       caseEl(caseUpTo, awardsUpTo),
+      goalsEl(),
     );
+  }
+  function goalsEl() {
+    if (!S.goals) return null;
+    return h('div', { class: 'goals' }, h('small', {}, 'Career goals'), S.goals.map(g => h('span', { class: 'goal-chip t' + g.tier + (g.done ? ' done' : ''), title: `+${GOAL_REWARD[g.tier]} legacy` + (g.done ? ` · done at ${g.at}` : '') }, h('i', {}, g.done ? '✓' : '★'.repeat(g.tier)), g.text)));
   }
   function setVals(v) {
     document.querySelectorAll('#mcard [data-k]').forEach(el => { const k = el.dataset.k; el.textContent = k === 'winp' ? winPct(v) : FMT[k](v[k]); });
@@ -641,11 +722,12 @@
   }
   function tween(from, to, ms) {
     return new Promise(done => {
-      if (reduceMotion || ms <= 0) { setVals(to); done(); return; }
+      if (reduceMotion || hurry || ms <= 0) { setVals(to); done(); return; }
       const t0 = performance.now();
       const frame = now => {
         const k = Math.min(1, (now - t0) / ms); const e = 1 - Math.pow(1 - k, 3); const v = {};
         Object.keys(to).forEach(key => { v[key] = from[key] + (to[key] - from[key]) * e; });
+        if (hurry) { setVals(to); done(); return; }
         setVals(v); if (k < 1) requestAnimationFrame(frame); else done();
       };
       requestAnimationFrame(frame);
@@ -663,7 +745,7 @@
     const repCell = h('td', { class: 'rep-cell' }, h('b', {}, String(r.repEnd ?? r.rep)), delta ? h('small', { class: delta > 0 ? 'up' : 'down' }, (delta > 0 ? '+' : '') + delta) : null);
     if (r.sabbatical) return h('tr', { class: 'sab' + (fresh ? ' fresh' : ''), title: r.headline }, h('td', { class: 'age' }, String(r.age)), h('td', {}, h('span', { class: 'cl' }, h('span', { class: 'cl-ico' }, '🌴'), h('span', { class: 'cl-name' }, 'Sabbatical'))), h('td', {}, '–'), h('td', {}, '–'), h('td', {}, '–'), repCell, h('td'));
     const seasons = r.table || [];
-    const posCell = h('td', { class: 'stack' }, seasons.length ? seasons.map(x => h('span', { class: x.pos === 1 ? 'gold-text' : x.down ? 'down' : x.up ? 'up' : '', title: `${ordinal(x.pos)} of ${x.size} · ${x.W}W ${x.D}D ${x.L}L` }, ordinal(x.pos))) : '–');
+    const posCell = h('td', { class: 'stack' }, seasons.length ? seasons.map(x => h('span', { class: 'roll ' + (x.pos === 1 ? 'gold-text' : x.down ? 'down' : x.up ? 'up' : ''), 'data-pos': x.pos, 'data-size': x.size, title: `${ordinal(x.pos)} of ${x.size} · ${x.W}W ${x.D}D ${x.L}L` }, ordinal(x.pos))) : '–');
     const ptsCell = h('td', { class: 'stack' }, seasons.length ? seasons.map(x => h('span', {}, String(x.pts))) : '–');
     const c = club(r.clubId);
     const tags = [...new Set(r.tags)].filter(t => TAGS[t]).map(t => h('span', { class: 'tag ' + TAGS[t][1] }, TAGS[t][0]));
@@ -704,9 +786,10 @@
   function renderDesk() {
     const p = S.pending; const box = $('#desk'); box.innerHTML = '';
     if (S.done || p.kind === 'end') {
-      box.append(h('article', { class: 'memo memo-end' }, h('header', {}, h('span', { class: 'stamp' }, 'Full time'), h('small', {}, 'Age ' + S.mgr.age)), h('h3', {}, 'Your career has come to an end'), h('p', { class: 'dtext' }, 'Time to see what you leave behind.'), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: showSummary }, 'View summary'), h('button', { class: 'btn ghost', onclick: replay }, 'Play again'))));
+      box.append(h('article', { class: 'memo memo-end' }, h('header', {}, h('span', { class: 'stamp' }, 'Full time'), h('small', {}, 'Age ' + S.mgr.age)), h('h3', {}, 'Your career has come to an end'), h('p', { class: 'dtext' }, 'Time to see what you leave behind.'), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: showSummary }, 'View summary'), h('button', { class: 'btn ghost', onclick: replay }, 'Play again'), h('button', { class: 'btn ghost', onclick: shareCareer }, 'Share'))));
       return;
     }
+    if (p.kind === 'final') { box.append(shootoutEl(p.final)); return; }
     const memo = h('article', { class: 'memo memo-' + (p.kind === 'event' ? 'event' : 'offer') });
     if (p.kind === 'event') {
       const ev = p.event;
@@ -732,7 +815,9 @@
     const c = club(card.clubId); const L = league(c);
     const verb = { head: 'Take charge of', assistant: 'Assistant at', stay: 'Stay at' }[card.type];
     const [fl, fc] = fitLabel(fitOf(c));
-    return h('button', { class: 'option tile-opt' + (card.type === 'stay' ? ' stay' : ''), style: `--club:${c.p};--club2:${c.s}`, onclick: () => choose(i) },
+    const dream = card.type === 'head' && c.q >= 85;
+    return h('button', { class: 'option tile-opt' + (card.type === 'stay' ? ' stay' : '') + (dream ? ' dream' : ''), style: `--club:${c.p};--club2:${c.s}`, onclick: () => choose(i) },
+      dream ? h('span', { class: 'dream-tag' }, '★ Dream job') : null,
       shield(c, 50), h('small', {}, verb), h('b', {}, c.name), h('span', { class: 'lg-line' }, leagueEl(c.league, 18), h('span', {}, L.name), h('span', { class: 'flag' }, A.flag(L.c))),
       card.type === 'assistant'
         ? h('div', { class: 'outs' }, h('i', { class: 'good' }, 'Learn fast'), h('i', {}, 'No trophies'))
@@ -742,7 +827,7 @@
   function renderAll() { renderCard(); renderReport(); renderDesk(); renderShapes(); renderTable(); }
 
   async function choose(i) {
-    if (busy) return; busy = true;
+    if (busy) return; busy = true; hurry = false;
     const buttons = [...document.querySelectorAll('#desk .option')];
     buttons.forEach((b, j) => { b.disabled = true; b.classList.toggle('chosen', j === i); b.classList.toggle('faded', j !== i); });
     const { flash, retired, skip } = applyChoice(i);
@@ -752,25 +837,118 @@
     await wait(reduceMotion ? 150 : flash ? 1100 : 380);
     if (skip) { save(); busy = false; renderAll(); return; }
     const lbl = $('#now-label');
-    if (lbl) { lbl.textContent = S.job ? `Simulating ${S.k > 1 ? S.k + ' seasons' : 'the season'}…` : 'A year away from the game…'; lbl.closest('tr').classList.add('sim'); }
+    if (lbl) { lbl.textContent = (S.job ? `Simulating ${S.k > 1 ? S.k + ' seasons' : 'the season'}…` : 'A year away from the game…'); lbl.closest('tr').classList.add('sim'); }
+    showSkipHint();
     $('#desk').classList.add('dim'); $('#shapes').classList.add('dim');
     await wait(reduceMotion ? 50 : 450);
     const before = snapshot(); const had = S.trophies.length; const hadAwards = S.awards.length; const tierBefore = tier(before.rep);
     const row = advance(); save();
     const after = snapshot();
-    renderCard(before, had, hadAwards); renderTable(true); renderReport();
+    renderCard(before, had, hadAwards); renderTable(true); renderReport(); rollPositions();
     await tween(before, after, 1500);
     floatDelta(after.rep - before.rep);
-    if (S.trophies.length > had || S.awards.length > hadAwards) { $('#case').replaceWith(caseEl()); const all = [...document.querySelectorAll('#case .cup')]; [...all.slice(had, S.trophies.length), ...all.slice(S.trophies.length + hadAwards)].forEach((el, k) => { el.classList.add('pop'); el.style.animationDelay = k * 160 + 'ms'; }); }
-    S.awards.slice(hadAwards).forEach((a, k) => setTimeout(() => showToast('🎖', 'Award', a.name), 500 + k * 400));
+    revealNew(had, hadAwards);
     if (row.cups.length) celebrate(row.cups);
     const tierAfter = tier(after.rep);
     if (tierAfter !== tierBefore && after.rep > before.rep) setTimeout(() => showToast('▲', 'Reputation up', tierName(after.rep) + ' manager'), 300);
     await wait(reduceMotion ? 0 : row.won.length ? 1100 : 450);
     $('#desk').classList.remove('dim'); $('#shapes').classList.remove('dim');
+    renderDesk(); renderShapes(); renderCard(); floatDelta(0); hideSkipHint();
+    busy = false; hurry = false;
+    announce();
+  }
+  function announce() {
+    (S.newGoals || []).forEach((g, k) => setTimeout(() => showToast('🎯', `Goal complete · +${GOAL_REWARD[g.tier]} legacy`, g.text), 200 + k * 350));
+    (S.newAch || []).forEach((id, k) => setTimeout(() => toast(id), 500 + k * 300));
+    S.newGoals = []; S.newAch = [];
+  }
+  function revealNew(had, hadAwards) {
+    if (S.trophies.length > had || S.awards.length > hadAwards) {
+      $('#case').replaceWith(caseEl());
+      const all = [...document.querySelectorAll('#case .cup')];
+      [...all.slice(had, S.trophies.length), ...all.slice(S.trophies.length + hadAwards)].forEach((el, k) => { el.classList.add('pop'); el.style.animationDelay = k * 160 + 'ms'; });
+    }
+    S.awards.slice(hadAwards).forEach((a, k) => setTimeout(() => showToast('🎖', 'Award', a.name), 500 + k * 400));
+  }
+  function showSkipHint() { if (reduceMotion || $('#skip-hint')) return; document.body.append(h('div', { class: 'skip-hint', id: 'skip-hint' }, 'Tap anywhere to skip')); }
+  function hideSkipHint() { const el = $('#skip-hint'); if (el) el.remove(); }
+  // League positions spin down to the final standing, slot-machine style.
+  function rollPositions() {
+    if (reduceMotion) return;
+    document.querySelectorAll('#ctable tr.fresh .roll').forEach((el, k) => {
+      const pos = +el.dataset.pos, size = +el.dataset.size; const t0 = performance.now() + k * 200; const ms = 1100;
+      el.textContent = ordinal(size);
+      const frame = now => { const x = clamp((now - t0) / ms, 0, 1); if (hurry || x >= 1) { el.textContent = ordinal(pos); el.classList.add('landed'); return; } const e = 1 - Math.pow(1 - x, 3); el.textContent = ordinal(Math.max(pos, Math.round(size - (size - pos) * e))); requestAnimationFrame(frame); };
+      requestAnimationFrame(frame);
+    });
+  }
+
+  // ---------- Penalty shootout ----------
+  // Three kicks each, then sudden death. Pick a corner; the keeper guesses.
+  function shootoutEl(f) {
+    const c = f.type === 'world' ? null : club(f.clubId);
+    const us = c ? shield(c, 44) : h('span', { class: 'flag huge' }, A.flag(f.nation));
+    const them = f.opp.flag ? h('span', { class: 'flag huge' }, A.flag(f.opp.flag)) : shield(f.opp, 44);
+    const usName = c ? c.name : nationBy(f.nation).name;
+    const st = { us: [], them: [], round: 0, over: false };
+    const score = h('b', { class: 'so-score' }, '0 – 0');
+    const dots = side => h('div', { class: 'so-dots' }, [0, 1, 2].map(() => h('i')));
+    const usDots = dots(), themDots = dots();
+    const msg = h('p', { class: 'so-msg' }, 'Level after extra time. It goes to penalties. Pick your corner.');
+    const ball = h('span', { class: 'so-ball' }, '⚽'); const keeper = h('span', { class: 'so-keeper' }, '🧤');
+    const zones = ['Left', 'Middle', 'Right'].map((label, d) => h('button', { type: 'button', class: 'so-zone', onclick: () => kick(d) }, h('span', {}, label)));
+    const goal = h('div', { class: 'so-goal' }, ...zones, keeper, ball);
+    const memo = h('article', { class: 'memo memo-final shootout' },
+      h('header', {}, h('span', { class: 'stamp' }, 'Final'), h('small', {}, 'Age ' + f.age)),
+      h('h3', {}, f.name + ' final'),
+      h('div', { class: 'so-teams' }, h('div', { class: 'so-team' }, us, h('small', {}, usName), usDots), score, h('div', { class: 'so-team' }, them, h('small', {}, f.opp.name), themDots)),
+      goal, msg);
+    const paint = () => {
+      score.textContent = `${st.us.filter(Boolean).length} – ${st.them.filter(Boolean).length}`;
+      const fill = (box, list) => { while (box.children.length < Math.max(3, list.length)) box.append(h('i')); [...box.children].forEach((d, k) => { d.className = k < list.length ? (list[k] ? 'in' : 'miss') : ''; }); };
+      fill(usDots, st.us); fill(themDots, st.them);
+    };
+    const tally = l => l.filter(Boolean).length;
+    function decided() {
+      const u = tally(st.us), t = tally(st.them), nu = st.us.length, nt = st.them.length;
+      if (nu <= 3 && nt <= 3) { if (u > t + (3 - nt)) return 'win'; if (t > u + (3 - nu)) return 'lose'; if (nu === 3 && nt === 3 && u !== t) return u > t ? 'win' : 'lose'; return null; }
+      if (nu === nt && u !== t) return u > t ? 'win' : 'lose';
+      return null;
+    }
+    async function kick(dir) {
+      if (st.over || busy) return; busy = true;
+      zones.forEach(z => { z.disabled = true; });
+      const dive = Math.floor(rnd() * 3); const scored = dive !== dir && rnd() > 0.05;
+      goal.dataset.ball = dir; goal.dataset.keeper = dive; goal.classList.add('kicked');
+      await wait(reduceMotion ? 50 : 550);
+      st.us.push(scored); msg.textContent = scored ? 'GOAL!' : dive === dir ? 'Saved!' : 'Off the post!'; msg.className = 'so-msg ' + (scored ? 'good' : 'bad'); paint();
+      let res = decided();
+      if (!res) {
+        await wait(reduceMotion ? 50 : 650);
+        const theirs = rnd() < (has('biggame') ? 0.64 : 0.72);
+        st.them.push(theirs); msg.textContent = theirs ? `${f.opp.name} score.` : `${f.opp.name} miss!`; msg.className = 'so-msg ' + (theirs ? 'bad' : 'good'); paint();
+        res = decided();
+      }
+      goal.classList.remove('kicked'); delete goal.dataset.ball; delete goal.dataset.keeper;
+      if (res) { st.over = true; await wait(reduceMotion ? 50 : 500); finishFinal(res === 'win', memo, f); return; }
+      await wait(reduceMotion ? 30 : 350);
+      busy = false; zones.forEach(z => { z.disabled = false; });
+      if (st.us.length >= 3 && st.us.length === st.them.length) msg.textContent = 'Sudden death. Pick your corner.';
+    }
+    return memo;
+  }
+  async function finishFinal(won, memo, f) {
+    memo.append(h('div', { class: 'verdict so-result ' + (won ? 'good' : 'bad') }, h('small', {}, won ? 'Champions' : 'Runners-up'), h('b', {}, won ? `You win the ${f.name}!` : 'Heartbreak on penalties.')));
+    const before = snapshot(); const had = S.trophies.length; const hadAwards = S.awards.length;
+    applyChoice(won ? 0 : 1); save();
+    if (won) celebrate([{ type: f.type, name: f.name, league: f.league, country: f.country }]);
+    await wait(reduceMotion ? 100 : 900);
+    renderCard(before, had, hadAwards); renderTable(); renderReport();
+    await tween(before, snapshot(), 800);
+    floatDelta(snapshot().rep - before.rep); revealNew(had, hadAwards);
+    await wait(reduceMotion ? 0 : won ? 1000 : 300);
     renderDesk(); renderShapes(); renderCard(); floatDelta(0);
-    busy = false;
-    (S.newAch || []).forEach((id, k) => setTimeout(() => toast(id), 300 + k * 300));
+    busy = false; announce();
   }
   function celebrate(won) {
     if (reduceMotion) return;
@@ -818,11 +996,12 @@
           h('div', { class: 'tile-stats' }, h('span', {}, h('small', {}, 'P'), String(st.P)), h('span', {}, h('small', {}, 'W'), String(st.W)), h('span', {}, h('small', {}, 'Win'), (st.P ? Math.round(st.W / st.P * 100) : 0) + '%')),
           h('div', { class: 'tile-cups' }, tr.map(x => trophyEl(x, 22))));
       })),
+      S.goals ? h('section', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('b', {}, `Career goals · ${S.goals.filter(g => g.done).length}/3`)), h('div', { class: 'goals big' }, S.goals.map(g => h('span', { class: 'goal-chip t' + g.tier + (g.done ? ' done' : '') }, h('i', {}, g.done ? '✓' : '✗'), g.text, h('em', {}, `+${GOAL_REWARD[g.tier]}`))))) : null,
       (S.careerAch || []).length ? h('section', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('b', {}, 'Achievements this career')), h('div', { class: 'ach-grid' }, S.careerAch.map(id => { const a = D.ACHIEVEMENTS.find(x => x.id === id); return h('span', { class: 'ach got', title: a.desc }, '★ ' + a.name); }))) : null,
       h('div', { class: 'board-handoff' }, miniPitch(m.formation, best ? best.p : '#e2e8f0', best ? best.s : '#0b1220'),
         h('div', {}, h('small', { class: 'eyebrow' }, 'ZaidTacticsBoard'), h('h3', {}, 'Take your system to the board'),
           h('p', { class: 'muted' }, `Opens the tactics board with ${best ? best.name : 'your side'} lined up in your ${m.formation}.`),
-          h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: replay }, 'Play again'), h('button', { class: 'btn ghost', onclick: () => openBoard(best) }, 'Open on Tactics Board ↗'), h('button', { class: 'btn ghost', id: 'copy-career', onclick: copyCareer }, 'Copy summary'), h('button', { class: 'btn ghost', onclick: restart }, 'Change setup')))),
+          h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: replay }, 'Play again'), h('button', { class: 'btn ghost', onclick: () => openBoard(best) }, 'Open on Tactics Board ↗'), h('button', { class: 'btn ghost', id: 'copy-career', onclick: shareCareer }, 'Share career'), h('button', { class: 'btn ghost', onclick: restart }, 'Change setup')))),
     );
   }
   function bestClub() {
@@ -830,11 +1009,22 @@
     S.stintOrder.forEach(id => { const st = S.stints[id]; const sc = S.trophies.filter(x => x.clubId === id).length * 100 + st.W; if (st.role === 'head' && sc > score) { score = sc; best = club(id); } });
     return best;
   }
-  function copyCareer() {
-    const lg = S.legacy || legacy(); const t = S.totals;
-    const text = [`${fullName()}${S.mgr.nick ? ' “' + S.mgr.nick + '”' : ''} — ${lg.title}`, `Legacy ${lg.score} · Peak REP ${Math.round(S.mgr.peak)} · ${t.W}W ${t.D}D ${t.L}L · ${S.trophies.length} trophies`,
-      S.stintOrder.map(id => club(id).name).join(' → '), 'The Dugout · zaidtacticsboard.com/dugout/'].join('\n');
-    const done = () => { const b = $('#copy-career'); if (b) b.textContent = 'Copied ✓'; };
+  // A Wordle-style line: one square per season.
+  function careerEmoji() {
+    const out = [];
+    S.rows.forEach(r => {
+      if (r.sabbatical) { out.push('🌴'); return; }
+      (r.table || []).forEach(x => out.push(r.role === 'assistant' ? '🎓' : x.pos === 1 ? '🏆' : x.up ? '⬆️' : x.down ? '⬇️' : x.pos <= 4 ? '🟩' : x.pos <= x.size / 2 ? '🟨' : '🟥'));
+    });
+    return out.join('');
+  }
+  function shareCareer() {
+    const lg = S.legacy || legacy(); const goals = (S.goals || []).filter(g => g.done).length;
+    const text = [`The Dugout · ${fullName()} ${A.flag(S.mgr.nation)} — ${lg.title}`, careerEmoji(),
+      `🏆 ${S.trophies.length} · 🎖 ${S.awards.length} · REP ${Math.round(S.mgr.peak)} · Legacy ${lg.score}${S.goals ? ` · 🎯 ${goals}/3` : ''}`,
+      'zaidtacticsboard.com/dugout/'].join('\n');
+    const done = () => { const b = $('#copy-career'); if (b) b.textContent = 'Copied ✓'; showToast('📋', 'Copied', 'Career copied to clipboard'); };
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { navigator.share({ text }).catch(() => {}); return; }
     if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => window.prompt('Copy your career:', text)); else window.prompt('Copy your career:', text);
   }
   function openBoard(c) {
@@ -855,6 +1045,7 @@
     $('#resume-drop').addEventListener('click', () => { store.del(SAVE_KEY); renderStart(); });
     $('#help-open').addEventListener('click', () => $('#help').showModal());
     $('#help-close').addEventListener('click', () => $('#help').close());
+    document.addEventListener('pointerdown', e => { if (busy && !e.target.closest('.shootout')) hurry = true; });
     renderQuick(); renderStart();
   });
 

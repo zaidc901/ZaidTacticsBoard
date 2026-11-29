@@ -268,6 +268,48 @@ nav { display: flex; gap: 4px; }
 .nt-item .grow { display: grid; } .nt-item .grow b { font-size: 13px; } .nt-item .grow small { font-size: 10px; color: var(--muted); }
 .nt-item > span:not(.flag) { display: grid; text-align: center; min-width: 30px; } .nt-item > span small { font-size: 8px; color: var(--dim); font-weight: 800; } .nt-item > span b { font-size: 13px; }
 
+/* Career goals */
+.goals { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.goals > small { font-size: 9px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); margin-right: 2px; }
+.goal-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; color: var(--muted); background: #ffffff08; border: 1px solid #ffffff14; }
+.goal-chip i { font-style: normal; font-size: 9px; color: #d9822b; letter-spacing: -1px; }
+.goal-chip.t2 i { color: #cbd5e1; } .goal-chip.t3 i { color: var(--gold); }
+.goal-chip.done { color: #052e1b; background: var(--good); border-color: var(--good); animation: pop .5s ease; }
+.goal-chip.done i { color: #052e1b; font-size: 12px; }
+.goals.big .goal-chip { font-size: 12px; padding: 7px 12px; }
+.goal-chip em { font-style: normal; font-weight: 900; opacity: .7; }
+
+/* Dream job, skip hint, position roll */
+.option.tile-opt.dream { background: linear-gradient(180deg, #fff8dc, #fff); box-shadow: 0 0 0 2px #f5c542, 0 8px 24px #f5c54255, inset 0 4px 0 var(--club); position: relative; }
+.dream-tag { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); font-size: 9px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; background: linear-gradient(90deg, #f7cf4a, #d49a1c); color: #3b2502; white-space: nowrap; box-shadow: 0 3px 8px #0003; }
+.tiles-offer { padding-top: 6px; }
+.skip-hint { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 55; padding: 8px 14px; border-radius: 99px; background: #0f172ae6; border: 1px solid var(--line2); font-size: 12px; font-weight: 800; color: var(--muted); pointer-events: none; animation: rise .3s ease both; }
+.roll.landed { animation: bump .4s ease; }
+
+/* Penalty shootout */
+.memo-final .stamp { color: #a16207; border-color: #a16207; }
+.so-teams { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin: 8px 0 12px; }
+.so-team { display: grid; justify-items: center; gap: 4px; text-align: center; min-width: 0; }
+.so-team small { font-size: 12px; font-weight: 800; color: var(--paper-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.so-score { font: 900 32px var(--display); color: var(--paper-ink); font-variant-numeric: tabular-nums; }
+.so-dots { display: flex; gap: 4px; }
+.so-dots i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid #0002; background: #fff; }
+.so-dots i.in { background: var(--good); border-color: #059669; } .so-dots i.miss { background: var(--bad); border-color: #b91c1c; }
+.flag.huge { font-size: 40px; line-height: 1.1; }
+.so-goal { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); height: 130px; border: 5px solid #f8fafc; border-bottom: 0; border-radius: 6px 6px 0 0; background: repeating-linear-gradient(90deg, #0000 0 13px, #0000000f 13px 14px), repeating-linear-gradient(0deg, #0000 0 13px, #0000000f 13px 14px), linear-gradient(180deg, #e2e8f0, #cbd5e1); box-shadow: 0 6px 0 #15803d, 0 10px 18px #0003; margin: 0 6px 18px; }
+.so-zone { border: 0; background: transparent; display: grid; place-items: end center; padding-bottom: 10px; font-size: 11px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: #334155; transition: background .15s; }
+.so-zone:hover:not(:disabled) { background: #2563eb22; }
+.so-zone span { padding: 4px 8px; border-radius: 99px; background: #fffc; }
+.so-zone:disabled span { opacity: .4; }
+.so-keeper { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font-size: 40px; transition: left .35s cubic-bezier(.3, 1.4, .5, 1), transform .35s; pointer-events: none; }
+.so-ball { position: absolute; left: 50%; bottom: -16px; transform: translateX(-50%); font-size: 22px; transition: left .4s ease-out, bottom .4s ease-out; pointer-events: none; }
+.so-goal.kicked[data-keeper="0"] .so-keeper { left: 17%; transform: translateX(-50%) rotate(-35deg); }
+.so-goal.kicked[data-keeper="2"] .so-keeper { left: 83%; transform: translateX(-50%) rotate(35deg); }
+.so-goal.kicked[data-ball="0"] .so-ball { left: 17%; bottom: 60px; } .so-goal.kicked[data-ball="1"] .so-ball { left: 50%; bottom: 70px; } .so-goal.kicked[data-ball="2"] .so-ball { left: 83%; bottom: 60px; }
+.so-msg { text-align: center; font: 900 18px var(--display); color: var(--paper-ink); min-height: 24px; }
+.so-msg.good { color: #047857; } .so-msg.bad { color: #b91c1c; }
+.so-result.good { background: linear-gradient(90deg, #a16207, #ca8a04); } .so-result.bad { background: #334155; }
+
 /* Competition art */
 .cup { display: inline-flex; line-height: 0; }
 .cup svg { display: block; filter: drop-shadow(0 2px 3px #0007); }
