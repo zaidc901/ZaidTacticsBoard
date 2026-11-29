@@ -14,3 +14,13 @@ export function boardCanvasPixelRatio(width: number, height: number, magnificati
   const budget = touch ? 4_000_000 : 8_000_000;
   return Math.min(target, Math.max(1, Math.sqrt(budget / Math.max(1, width * height))));
 }
+
+/**
+ * How much of the zoom the canvas draws at full resolution. The rest is a CSS stretch, used only
+ * when a full-resolution canvas would exceed the memory budget (very high zoom on a big board).
+ */
+export function boardRenderMagnification(width: number, height: number, magnification: number, deviceRatio: number, touch: boolean) {
+  const budget = touch ? 6_000_000 : 16_000_000;
+  const area = Math.max(1, width * height) * deviceRatio * deviceRatio;
+  return Math.max(0.25, Math.min(magnification, Math.sqrt(budget / area)));
+}

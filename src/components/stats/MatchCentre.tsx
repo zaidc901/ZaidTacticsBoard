@@ -93,7 +93,9 @@ export function MatchDetail({ match, dataset, client, onBack, onPlayer, onOpenBo
     const lineup = bundle.lineups.find(l => l.side === netSide);
     const name = netSide === 'home' ? match.home_team.name : match.away_team.name;
     const kit = clubColors(name);
-    loadMatchTeam(networkToBoard(network, lineup, format, { teamName: name, minLinkPasses: minPasses }), { primaryColor: kit.primary.startsWith('#') ? kit.primary : teams[netSide].color, secondaryColor: kit.secondary }, withArrows);
+    const teamId = netSide === 'home' ? match.home_team.id : match.away_team.id;
+    const source = dataset.snapshot && !dataset.snapshot.fixture ? { provider: 'pl-snapshot' as const, teamId, teamName: name, season: dataset.season, matchId: match.id, matchLabel: `${match.home_team.name} ${match.score_home ?? ''}–${match.score_away ?? ''} ${match.away_team.name}`, mode: 'average' as const } : undefined;
+    loadMatchTeam(networkToBoard(network, lineup, format, { teamName: name, minLinkPasses: minPasses, topLinks: 10 }), { primaryColor: kit.primary.startsWith('#') ? kit.primary : teams[netSide].color, secondaryColor: kit.secondary }, withArrows, source);
     onToast(`${name}’s XI is on the board at their average positions. Undo restores your previous board.`);
     onOpenBoard();
   };
@@ -123,7 +125,7 @@ export function MatchDetail({ match, dataset, client, onBack, onPlayer, onOpenBo
             <div className="mc-net-side">
               <label className="stats-field"><span>Hide links under {minPasses} passes</span><input type="range" min={1} max={12} value={minPasses} onChange={e => setMinPasses(Number(e.target.value))} aria-label="Minimum passes per link" /></label>
               <ol className="mc-top-links" aria-label="Most frequent passing pairs">{network.edges.slice(0, 5).map(e => { const n = (id: string) => network.nodes.find(x => x.playerId === id)?.name.split(' ').at(-1); return <li key={`${e.from}${e.to}`} onMouseEnter={() => setHovered(e.from)} onMouseLeave={() => setHovered(null)}><span>{n(e.from)} → {n(e.to)}</span><b>{e.count}</b></li>; })}</ol>
-              <label className="mc-check"><input type="checkbox" checked={withArrows} onChange={e => setWithArrows(e.target.checked)} /> Draw top passing links as arrows</label>
+              <label className="mc-check"><input type="checkbox" checked={withArrows} onChange={e => setWithArrows(e.target.checked)} /> Show passing links on the board</label>
               <button className="stats-button stats-button-primary" onClick={openOnBoard}><Shield size={15} /> Open on board</button>
               <p className="stats-helper">Loads {teams[netSide].name}’s XI with names and shirt numbers at their average positions. Your current board can be restored with Undo.</p>
             </div>

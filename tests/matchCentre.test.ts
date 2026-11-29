@@ -91,7 +91,7 @@ test('network → board maps team space to both board formats with the keeper at
   assert.equal(load.shortName, 'ARS'); assert.equal(load.formation, '4-3-3');
 });
 
-test('loadMatchTeam puts the XI on the board, benches the other team, draws arrows and is undoable', () => {
+test('loadMatchTeam puts the XI on the board, benches the other team, draws passing links and is undoable', () => {
   const lineups = parseLineups(lineupsRaw, match);
   const [net] = parseNetwork(networkRaw, match, lineups);
   const store = useTacticsStore.getState();
@@ -105,8 +105,12 @@ test('loadMatchTeam puts the XI on the board, benches the other team, draws arro
   assert.equal(team.squad.filter(p => p.starter).length, 11);
   assert.ok(other.squad.every(p => !p.starter));
   const gk = team.squad.find(p => p.position === 'GK')!; assert.equal(gk.color, '#f59e0b'); assert.equal(gk.displayName, 'HOME');
-  assert.equal(project.drawings.length, load.arrows.length);
-  assert.ok(project.drawings.every(d => d.type === 'arrow' && d.points.every(v => v >= 0 && v <= 1)));
+  // Passing links: one translucent band per pair of starters (both directions merged), tied to the players.
+  const pairs = new Set(load.arrows.map(a => [a.from, a.to].sort((x, y) => x - y).join('|')));
+  assert.equal(project.drawings.length, pairs.size);
+  const ids = new Set(team.squad.map(p => p.id));
+  assert.ok(project.drawings.every(d => d.type === 'pass-link' && d.points.every(v => v >= 0 && v <= 1) && d.linkedPlayerIds?.length === 2 && d.linkedPlayerIds.every(id => ids.has(id))));
+  assert.ok(team.squad.every(p => typeof p.statsId === 'string'), 'players keep their PitchAPI id for exact stats matching');
   assert.equal(historyPast.length, before + 1);
   useTacticsStore.getState().loadMatchTeam(load, { primaryColor: '#db0007', secondaryColor: '#ffffff' }, false);
   assert.equal(useTacticsStore.getState().project.drawings.length, 0);
