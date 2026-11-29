@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowDownUp, ArrowLeft, ArrowRight, BarChart3, Check, ChevronLeft, ChevronRight, Database, Download, Home, Palette, Pencil, Plus, UserRound, Moon, RotateCcw, Search, Settings2, SlidersHorizontal, Sparkles, Sun, X } from 'lucide-react';
+import { ArrowDown, ArrowDownUp, ArrowLeft, ArrowRight, BarChart3, Check, ChevronLeft, ChevronRight, Database, Download, Home, Palette, Pencil, Plus, UserRound, Moon, RotateCcw, Search, Settings2, SlidersHorizontal, Sparkles, Sun, X, TrendingUp, Circle } from 'lucide-react';
 import { useStudioPreferences } from '../../hooks/useStudioPreferences';
 import { addComparisons, availableAxes } from '../../utils/personalStats';
 import type { SavedStatsView } from '../../utils/studioPreferences';
@@ -12,7 +12,8 @@ import { METRICS, METRIC_BY_KEY, PRESETS, ROLE_COLORS, formatStat, metricLabel, 
 import { PitchApiClient } from '../../utils/pitchApi';
 import { exportCsv } from '../../utils/statsData';
 import { downloadFile, exportChart } from '../../utils/statsExport';
-import { ScatterPlot } from './ScatterPlot';
+import { ScatterPlot, type CustomSplit } from './ScatterPlot';
+import { quadrantNames, QUADRANTS, SPLIT_LABELS, type DotColorMode, type SplitMode } from '../../utils/statsQuadrants';
 import { PlayerSpotlight } from './PlayerSpotlight';
 import { DataSourceDialog } from './DataSourceDialog';
 import { HeatmapDialog } from './HeatmapDialog';
@@ -48,6 +49,20 @@ const groups=[...new Set(METRICS.map(m=>m.group))];
 function MetricSelect({label,value,onChange}:{label:string;value:MetricKey;onChange:(key:MetricKey)=>void}) {
   return <label className="stats-field"><span>{label}</span><select aria-label={label} value={value} onChange={e=>onChange(e.target.value as MetricKey)}>{groups.map(group=><optgroup label={group} key={group}>{METRICS.filter(m=>m.group===group).map(m=><option key={m.key} value={m.key}>{m.label}</option>)}</optgroup>)}</select><small>{METRIC_BY_KEY[value].description}</small></label>;
 }
+type ChartOptions={split:SplitMode;colorBy:DotColorMode;sizeByMinutes:boolean;trend:boolean};
+const CHART_OPTIONS_KEY='ztb.stats.chart.v1';
+const DEFAULT_CHART_OPTIONS:ChartOptions={split:'mean',colorBy:'role',sizeByMinutes:false,trend:false};
+function loadChartOptions():ChartOptions {
+  try{
+    const raw=JSON.parse(localStorage.getItem(CHART_OPTIONS_KEY)??'null');
+    if(!raw||typeof raw!=='object')return DEFAULT_CHART_OPTIONS;
+    // A custom split only makes sense for the axes it was dragged on, so start fresh.
+    return {split:['mean','median','p75'].includes(raw.split)?raw.split:'mean',colorBy:['role','club','quadrant'].includes(raw.colorBy)?raw.colorBy:'role',sizeByMinutes:raw.sizeByMinutes===true,trend:raw.trend===true};
+  }catch{return DEFAULT_CHART_OPTIONS;}
+}
+function Segmented<T extends string>({label,value,options,onChange}:{label:string;value:T;options:{id:T;label:string;disabled?:boolean;title?:string}[];onChange:(id:T)=>void}) {
+  return <div className="stats-segmented" role="radiogroup" aria-label={label}><span>{label}</span>{options.map(o=><button key={o.id} role="radio" aria-checked={value===o.id} title={o.title} disabled={o.disabled} className={value===o.id?'is-active':''} onClick={()=>onChange(o.id)}>{o.label}</button>)}</div>;
+}
 export function StatsHub({onHome,onOpenBoard,onPersonalize}:{onHome:()=>void;onOpenBoard:()=>void;onPersonalize:()=>void}) {
   const [route,setRoute]=useState<StatsView>(()=>viewFromHash(window.location.hash));
   const [linkedPlayerId,setLinkedPlayerId]=useState<string|null>(()=>playerFromHash(window.location.hash));
@@ -66,6 +81,12 @@ export function StatsHub({onHome,onOpenBoard,onPersonalize}:{onHome:()=>void;onO
   const [xKey,setXKey]=useState<MetricKey>('progressivePasses'),[yKey,setYKey]=useState<MetricKey>('xa'),[per90,setPer90]=useState(true);
   const [club,setClub]=useState('all'),[role,setRole]=useState('all'),[minimum,setMinimum]=useState(270),[search,setSearch]=useState('');
   const [selectedId,setSelectedId]=useState<string|null>(null),[pinned,setPinned]=useState<string[]>([]),[averages,setAverages]=useState(true),[labels,setLabels]=useState(true);
+  const [chartOptions,setChartOptions]=useState<ChartOptions>(loadChartOptions),[customSplit,setCustomSplit]=useState<CustomSplit>({x:null,y:null});
+  const updateChartOptions=(patch:Partial<ChartOptions>)=>setChartOptions(current=>{const next={...current,...patch};try{localStorage.setItem(CHART_OPTIONS_KEY,JSON.stringify(next));}catch{/* storage unavailable: keep in memory */}return next;});
+  useEffect(()=>{setCustomSplit({x:null,y:null});if(chartOptions.split==='custom')updateChartOptions({split:'mean'});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[xKey,yKey,per90]);
+  const onCustomSplit=(next:CustomSplit)=>{setCustomSplit(next);if(chartOptions.split!=='custom')updateChartOptions({split:'custom'});};
   const [sort,setSort]=useState<{key:MetricKey|'name'|'minutes';ascending:boolean}>({key:'xa',ascending:false}),[page,setPage]=useState(0),[extraColumns,setExtraColumns]=useState<MetricKey[]>(['goals','xg','passAccuracy']);
   const [sourcesOpen,setSourcesOpen]=useState(false),[client,setClient]=useState<PitchApiClient|null>(null),[league,setLeague]=useState<PitchLeague|null>(null);
   const [progress,setProgress]=useState<{done:number;total:number}|null>(null),[error,setError]=useState(''),[toast,setToast]=useState(''),[heatmapPlayer,setHeatmapPlayer]=useState<PlayerStats|null>(null);
@@ -105,7 +126,6 @@ export function StatsHub({onHome,onOpenBoard,onPersonalize}:{onHome:()=>void;onO
   const pageCount=Math.max(1,Math.ceil(sorted.length/12)),currentPage=Math.min(page,pageCount-1),pageRows=sorted.slice(currentPage*12,currentPage*12+12);
   useEffect(()=>setPage(0),[club,role,minimum,search,dataset,sort]);
   const selected=allPlayers.find(p=>p.id===selectedId);
-  const plottedCount=filtered.filter(p=>metricValue(p,xKey,per90)!==null&&metricValue(p,yKey,per90)!==null).length;
   const resetFilters=()=>{setClub('all');setRole('all');setMinimum(0);setSearch('');};
   const chooseData=(next:StatsDataset)=>{userChoseData.current=true;setData(next);};
   const switchSeason=async(slug:string)=>{
@@ -174,11 +194,19 @@ export function StatsHub({onHome,onOpenBoard,onPersonalize}:{onHome:()=>void;onO
           <MetricSelect label="Y axis · vertical" value={yKey} onChange={setYKey}/>
           <div className="stats-units" role="group" aria-label="Statistic units"><button aria-pressed={per90} className={per90?'active':''} onClick={()=>setPer90(true)}>Per 90</button><button aria-pressed={!per90} className={!per90?'active':''} onClick={()=>setPer90(false)}>Totals</button></div>
           <div className="stats-control-section"><p className="stats-overline"><Sparkles size={12}/> QUICK VIEWS</p><div className="stats-presets">{PRESETS.map(p=><button key={p.name} aria-pressed={activePreset===p} className={activePreset===p?'active':''} onClick={()=>{setXKey(p.x);setYKey(p.y);}}>{p.name}{activePreset===p?<Check size={13}/>:<ArrowRight size={12}/>}</button>)}</div></div>
-          <div className="stats-display-options"><label><input type="checkbox" checked={averages} onChange={e=>setAverages(e.target.checked)}/> Show sample averages</label><label><input type="checkbox" checked={labels} onChange={e=>setLabels(e.target.checked)}/> Label standout players</label></div>
+          <div className="stats-display-options"><label><input type="checkbox" checked={averages} onChange={e=>setAverages(e.target.checked)}/> Show quadrants</label><label><input type="checkbox" checked={labels} onChange={e=>setLabels(e.target.checked)}/> Label standout players</label></div>
         </aside>
         <section className="stats-chart-panel stats-panel" aria-labelledby="scatter-title"><div className="stats-chart-heading"><div><p className="stats-overline">PLAYER EXPLORER</p><h2 id="scatter-title">{activePreset?.name??'Your custom comparison'}</h2><p>{activePreset?.note??`${METRIC_BY_KEY[xKey].short} meets ${METRIC_BY_KEY[yKey].short}.`}</p></div><button className="stats-icon-button" title="Export chart as SVG" aria-label="Export chart as SVG" onClick={saveChart}><Download size={17}/></button></div>
-          <div className="stats-plot-summary"><span><strong>{plottedCount}</strong> players plotted</span><div className="stats-legend">{personalPlayers.length>0&&<span><span className="stats-own-diamond"/> Yours</span>}{preferences.colorMode==='accent'?<span><i style={{background:'var(--stats-accent)'}}/> Benchmark</span>:Object.entries(ROLE_COLORS).filter(([r])=>benchmark.some(p=>p.role===r)).map(([r,color])=><span key={r}><i style={{background:color}}/>{r}</span>)}</div></div>
-          <ScatterPlot players={filtered} xKey={xKey} yKey={yKey} per90={per90} selectedId={selectedId} pinned={pinned} onSelect={setSelectedId} averages={averages} labels={labels} source={dataset.source} season={dataset.season} preferences={preferences}/>
+          <div className="stats-plot-summary"><span className="stats-summary-hint">Hover a dot for details · click a quadrant to focus it · drag the ⊕ to move the split</span><div className="stats-legend">{personalPlayers.length>0&&<span><span className="stats-own-diamond"/> Yours</span>}{chartOptions.colorBy==='club'?<span><i className="stats-legend-club"/> Club colours</span>:chartOptions.colorBy==='quadrant'?QUADRANTS.map(q=><span key={q}><i style={{background:`var(--stats-q-${q}-ink)`}}/>{quadrantNames(xKey,yKey,chartOptions.split)[q]}</span>):preferences.colorMode==='accent'?<span><i style={{background:'var(--stats-accent)'}}/> Benchmark</span>:Object.entries(ROLE_COLORS).filter(([r])=>benchmark.some(p=>p.role===r)).map(([r,color])=><span key={r}><i style={{background:color}}/>{r}</span>)}{chartOptions.sizeByMinutes&&<span><i className="stats-legend-size"/> Size = minutes</span>}</div></div>
+          <div className="stats-chart-toolbar">
+            <Segmented label="Split" value={chartOptions.split} onChange={split=>{updateChartOptions({split});if(split!=='custom')setCustomSplit({x:null,y:null});setAverages(true);}} options={[{id:'mean',label:SPLIT_LABELS.mean},{id:'median',label:SPLIT_LABELS.median},{id:'p75',label:SPLIT_LABELS.p75},...(customSplit.x===null?[]:[{id:'custom' as const,label:SPLIT_LABELS.custom,title:'Your dragged split'}])]}/>
+            <Segmented label="Colour" value={chartOptions.colorBy} onChange={colorBy=>updateChartOptions({colorBy})} options={[{id:'role',label:'Role'},{id:'club',label:'Club'},{id:'quadrant',label:'Quadrant'}]}/>
+            <div className="stats-toggle-chips">
+              <button aria-pressed={chartOptions.sizeByMinutes} className={chartOptions.sizeByMinutes?'is-active':''} onClick={()=>updateChartOptions({sizeByMinutes:!chartOptions.sizeByMinutes})} title="Size dots by minutes played"><Circle size={12}/> Minutes size</button>
+              <button aria-pressed={chartOptions.trend} className={chartOptions.trend?'is-active':''} onClick={()=>updateChartOptions({trend:!chartOptions.trend})} title="Show the line of best fit through the benchmark"><TrendingUp size={13}/> Trend</button>
+            </div>
+          </div>
+          <ScatterPlot players={filtered} xKey={xKey} yKey={yKey} per90={per90} selectedId={selectedId} pinned={pinned} onSelect={setSelectedId} averages={averages} labels={labels} source={dataset.source} season={dataset.season} preferences={preferences} split={chartOptions.split} customSplit={customSplit} onCustomSplit={onCustomSplit} colorBy={chartOptions.colorBy} sizeByMinutes={chartOptions.sizeByMinutes} trend={chartOptions.trend}/>
           {!benchmark.length&&personalPlayers.length>0&&<p className="stats-missing">No benchmark players match these filters. Your players are still shown.</p>}
           {!benchmark.length&&<button className="stats-empty-reset stats-text-button" onClick={resetFilters}>Clear filters to see players <ArrowRight size={13}/></button>}
         </section>
