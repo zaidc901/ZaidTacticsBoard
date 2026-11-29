@@ -20,7 +20,7 @@ export function constrainBoardMove(project: Project, requestedIds: string[], dx:
   }));
   if (requested.has('ball') && !project.ball.locked) include('ball', [project.ball.x, project.ball.y]);
   project.drawings.forEach(drawing => {
-    if (!requested.has(drawing.id) || drawing.locked || drawing.hidden || (drawing.type === 'polygon-zone' && drawing.followPlayers)) return;
+    if (!requested.has(drawing.id) || drawing.locked || drawing.hidden || (drawing.type === 'polygon-zone' && drawing.followPlayers) || drawing.type === 'pass-link') return;
     const points = drawing.type === 'zone'
       ? [drawing.points[0], drawing.points[1], drawing.points[0] + drawing.points[2], drawing.points[1] + drawing.points[3]]
       : drawing.points;

@@ -63,6 +63,22 @@ export interface Player {
   /** Lineup role from the preset starting XI, e.g. "RW" or "CDM". */
   role?: string;
   stats?: BoardPlayerStats;
+  /** PitchAPI player id when the player came from a real match lineup. Used for exact stats matching. */
+  statsId?: string;
+}
+
+/** Where a team loaded from a real match came from, so stats can be loaded for the right club and season. */
+export interface TeamMatchSource {
+  provider: 'pl-snapshot' | 'pitchapi';
+  /** PitchAPI team id. */
+  teamId: string;
+  teamName: string;
+  season: string;
+  leagueId?: string;
+  leagueName?: string;
+  matchId: string;
+  matchLabel: string;
+  mode: 'starting' | 'average';
 }
 
 export type KitVariant = 'home' | 'away';
@@ -90,6 +106,7 @@ export interface Team {
   awayKit?: KitColors;
   formation: string;
   squad: Player[];
+  matchSource?: TeamMatchSource;
 }
 
 export interface Ball {
@@ -103,7 +120,7 @@ export interface Ball {
 
 export interface Drawing {
   id: string;
-  type: 'arrow' | 'long-pass' | 'curve' | 'zone' | 'circle-zone' | 'polygon-zone' | 'line' | 'circle' | 'rect' | 'text' | 'goal-big' | 'goal-small' | 'cone-small' | 'cone-big' | 'mannequin' | 'mannequin-three' | 'freehand';
+  type: 'arrow' | 'pass-link' | 'long-pass' | 'curve' | 'zone' | 'circle-zone' | 'polygon-zone' | 'line' | 'circle' | 'rect' | 'text' | 'goal-big' | 'goal-small' | 'cone-small' | 'cone-big' | 'mannequin' | 'mannequin-three' | 'freehand';
   points: number[];
   text?: string;
   color: string;
@@ -160,6 +177,8 @@ export interface BoardSettings {
   selectionColor: string;
   /** Player info card on marker hover. Optional for older saved projects. */
   hoverCards?: boolean;
+  /** Passing links loaded from a match. Optional for older saved projects; shown unless false. */
+  passLinks?: boolean;
   theme: ThemeName;
   accentColor: string;
 }
