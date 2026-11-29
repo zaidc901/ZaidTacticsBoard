@@ -509,7 +509,7 @@
   }
 
   // ---------- Screens ----------
-  const screens = ['s-start', 's-builder', 's-career', 's-summary'];
+  const screens = ['s-start', 's-career', 's-summary'];
   function show(id) { screens.forEach(s => $('#' + s).classList.toggle('on', s === id)); window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }); }
 
   // ---------- Start ----------
@@ -530,10 +530,13 @@
     $('#ach').append(h('h3', {}, `Achievements · ${n}/${D.ACHIEVEMENTS.length}`), h('div', { class: 'ach-grid' }, D.ACHIEVEMENTS.map(a => h('span', { class: 'ach' + (got[a.id] ? ' got' : ''), title: a.name + ': ' + a.desc }, got[a.id] ? '★ ' : '☆ ', a.name))));
   }
 
-  // ---------- Builder ----------
-  const draft = { first: '', last: '', nick: '', age: 34, nation: 'ENG', bg: 'journeyman', phil: 'possession', formation: '4-3-3', tactics: { ...D.IDEAL.possession }, traits: [], look: randomLook() };
-  let step = 0;
-  const STEPS = ['Look', 'Identity', 'Tactics', 'Personality'];
+  // ---------- Quick setup ----------
+  // Name, nationality and style are the only picks. Look, traits and the first
+  // formation are dealt at random; the formation can be changed during the career.
+  const QUICK_KEY = 'dugout:quick-v1';
+  const SURNAMES = ['Moreno', 'Keller', 'Okafor', 'Lindqvist', 'Haddad', 'Ferraro', 'Novak', 'Brennan', 'Sato', 'Duarte', 'Varga', 'Mensah', 'Castell', 'Aziz', 'Holt', 'Ribeiro', 'Kowalski', 'Arteta', 'Dumont', 'Petrov'];
+  const quick = Object.assign({ name: '', nation: 'ENG', phil: 'possession' }, store.get(QUICK_KEY) || {});
+  if (quick.pace && PACE[quick.pace]) pace = quick.pace;
   function boardFormation() {
     try {
       const raw = JSON.parse(sessionStorage.getItem(BOARD_SESSION_KEY));
@@ -541,76 +544,32 @@
       return D.FORMATIONS[f] ? f : null;
     } catch { return null; }
   }
-  const group = (title, ...kids) => h('div', { class: 'group' }, h('h4', {}, title), ...kids);
-  const chips = (list, current, onPick) => h('div', { class: 'chips' }, list.map((label, i) => h('button', { class: 'chip' + (current === i ? ' on' : ''), 'aria-pressed': String(current === i), onclick: () => onPick(i) }, label)));
-  const swatches = (colors, current, onPick, label) => h('div', { class: 'swatches', role: 'group', 'aria-label': label }, colors.map((c, i) => h('button', { class: 'swatch' + (current === i ? ' on' : ''), style: `--sw:${c}`, 'aria-label': `${label} ${i + 1}`, 'aria-pressed': String(current === i), onclick: () => onPick(i) })));
-  const setLook = (k, v) => { draft.look[k] = v; renderBuilder(); };
-  function renderBuilder() {
-    const steps = $('#steps'); steps.innerHTML = '';
-    STEPS.forEach((s, i) => steps.append(h('button', { class: 'step' + (i === step ? ' on' : '') + (i < step ? ' done' : ''), 'aria-current': i === step ? 'step' : null, onclick: () => { step = i; renderBuilder(); } }, h('b', {}, String(i + 1)), s)));
-    const body = $('#step-body'); body.innerHTML = '';
-    const L = D.LOOK;
-    if (step === 0) {
-      body.append(
-        h('p', { class: 'step-intro' }, 'How do you look on the touchline? This step is cosmetic only.'),
-        group('Skin tone', swatches(L.skin, draft.look.skin, v => setLook('skin', v), 'Skin tone')),
-        group('Hair', chips(L.hair, draft.look.hair, v => setLook('hair', v)), swatches(L.hairColor, draft.look.hairColor, v => setLook('hairColor', v), 'Hair colour')),
-        group('Facial hair', chips(L.beard, draft.look.beard, v => setLook('beard', v))),
-        group('Glasses', chips(L.glasses, draft.look.glasses, v => setLook('glasses', v))),
-        group('Touchline outfit', chips(L.outfit, draft.look.outfit, v => setLook('outfit', v)), swatches(L.outfitColor, draft.look.outfitColor, v => setLook('outfitColor', v), 'Outfit colour')),
-      );
-    } else if (step === 1) {
-      const natList = h('div', { class: 'nations' });
-      const renderNats = q => { natList.innerHTML = ''; D.NATIONS.filter(n => !q || n.name.toLowerCase().includes(q) || n.code.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).forEach(n => natList.append(h('button', { class: 'nat-btn' + (draft.nation === n.code ? ' on' : ''), 'aria-pressed': String(draft.nation === n.code), onclick: () => { draft.nation = n.code; renderNats(q); renderPreview(); } }, h('span', { class: 'pill nat' }, n.code), n.name))); };
-      renderNats('');
-      const input = (id, label, key, ph) => h('label', { class: 'field' }, h('span', {}, label), h('input', { id, value: draft[key], maxlength: '20', placeholder: ph, autocomplete: 'off', oninput: e => { draft[key] = e.target.value; renderPreview(); } }));
-      const ageHead = h('h4', {}, `Starting age · ${draft.age}`);
-      body.append(
-        h('div', { class: 'two' }, input('first-name', 'First name', 'first', 'Optional'), input('last-name', 'Surname', 'last', 'Required')),
-        group('Nickname', chips(D.NICKNAMES.map(n => n || 'None'), D.NICKNAMES.indexOf(draft.nick), i => { draft.nick = D.NICKNAMES[i]; renderBuilder(); })),
-        h('div', { class: 'group' }, ageHead, h('input', { type: 'range', min: '30', max: '45', value: String(draft.age), class: 'range', 'aria-label': 'Starting age', oninput: e => { draft.age = +e.target.value; ageHead.textContent = `Starting age · ${draft.age}`; renderPreview(); } }), h('p', { class: 'note' }, 'Start young for a longer career, or older with more respect (+REP).')),
-        group('Background', h('div', { class: 'bgs' }, Object.entries(D.BACKGROUNDS).map(([k, b]) => h('button', { class: 'choice' + (draft.bg === k ? ' on' : ''), 'aria-pressed': String(draft.bg === k), onclick: () => { draft.bg = k; renderBuilder(); } }, h('b', {}, b.name), h('span', {}, b.desc))))),
-        group('Nationality', h('label', { class: 'search' }, h('span', { 'aria-hidden': 'true' }, '⌕'), h('input', { placeholder: 'Search country', 'aria-label': 'Search country', oninput: e => renderNats(e.target.value.trim().toLowerCase()) })), natList),
-      );
-    } else if (step === 2) {
-      const phil = D.PHILOSOPHIES[draft.phil]; const fromBoard = boardFormation();
-      body.append(
-        group('Philosophy', h('div', { class: 'chips' }, Object.entries(D.PHILOSOPHIES).map(([k, p]) => h('button', { class: 'chip' + (draft.phil === k ? ' on' : ''), 'aria-pressed': String(draft.phil === k), onclick: () => { if (draft.phil !== k) draft.tactics = { ...D.IDEAL[k] }; draft.phil = k; renderBuilder(); } }, p.name))), h('p', { class: 'note' }, phil.desc + ' Squads built this way suit you best. Picking one sets its ideal instructions below.')),
-        group('Formation', h('div', { class: 'chips' }, Object.keys(D.FORMATIONS).map(f => h('button', { class: 'chip' + (draft.formation === f ? ' on' : '') + (phil.likes.includes(f) ? ' liked' : ''), 'aria-pressed': String(draft.formation === f), onclick: () => { draft.formation = f; renderBuilder(); } }, f))),
-          h('p', { class: 'note' }, fromBoard ? `Your tactics board is set to ${fromBoard}. ` : '', 'Outlined shapes suit your philosophy.')),
-        ...Object.entries(D.INSTRUCTIONS).map(([k, ins]) => group(ins.name, h('div', { class: 'seg' }, ins.opts.map((o, i) => h('button', { class: (draft.tactics[k] === i ? 'on' : '') + (D.IDEAL[draft.phil][k] === i ? ' ideal' : ''), 'aria-pressed': String(draft.tactics[k] === i), onclick: () => { draft.tactics[k] = i; renderBuilder(); } }, o))))),
-        h('p', { class: 'note' }, 'Dotted options match your philosophy, and matching all three gives a small boost. A high line makes results swingier; a deep one steadier. Clubs whose squads suit your settings show a better fit.'),
-      );
-    } else {
-      body.append(h('p', { class: 'step-intro' }, `Pick two traits. They change event odds and how your seasons play out. (${draft.traits.length}/2 picked)`),
-        h('div', { class: 'traits' }, Object.entries(D.TRAITS).map(([k, t]) => h('button', { class: 'trait' + (draft.traits.includes(k) ? ' on' : ''), 'aria-pressed': String(draft.traits.includes(k)), onclick: () => { toggleTrait(k); renderBuilder(); } }, h('span', { class: 'trait-ico', 'aria-hidden': 'true' }, t.icon), h('b', {}, t.name), h('span', {}, t.desc)))));
-    }
-    $('#b-back').textContent = step === 0 ? 'Back' : 'Previous';
-    $('#b-next').textContent = step === STEPS.length - 1 ? 'Start career' : 'Next';
-    renderPreview();
+  function renderQuick() {
+    const sel = $('#q-nation');
+    if (!sel.options.length) [...D.NATIONS].sort((a, b) => a.name.localeCompare(b.name)).forEach(n => sel.append(h('option', { value: n.code }, n.name)));
+    sel.value = quick.nation; $('#q-name').value = quick.name;
+    const box = $('#q-phil'); box.innerHTML = '';
+    Object.entries(D.PHILOSOPHIES).forEach(([k, ph]) => box.append(h('button', { type: 'button', class: 'chip' + (quick.phil === k ? ' on' : ''), 'aria-pressed': String(quick.phil === k), onclick: () => { quick.phil = k; renderQuick(); } }, ph.name)));
+    $('#q-phil-note').textContent = D.PHILOSOPHIES[quick.phil].desc;
   }
-  function toggleTrait(k) { const i = draft.traits.indexOf(k); if (i >= 0) draft.traits.splice(i, 1); else { draft.traits.push(k); if (draft.traits.length > 2) draft.traits.shift(); } }
-  function builderProblem() { if (!draft.last.trim()) return 'Add a surname on the Identity step.'; if (draft.traits.length !== 2) return 'Pick two traits on the Personality step.'; return ''; }
-  function renderPreview() {
-    const p = $('#preview'); p.innerHTML = '';
-    const nat = nationBy(draft.nation); const bg = D.BACKGROUNDS[draft.bg]; const coh = coherence(draft.phil, draft.tactics);
-    p.append(
-      portrait(draft.look, '#1e3a8a', 'lg'),
-      h('div', { class: 'pv-name' }, h('small', {}, draft.nick ? '“' + draft.nick + '”' : 'Head coach'), h('b', {}, [draft.first.trim(), draft.last.trim() || 'Your name'].filter(Boolean).join(' '))),
-      h('div', { class: 'pills center' }, h('span', { class: 'pill nat' }, nat.code), h('span', { class: 'pill' }, nat.name), h('span', { class: 'pill' }, bg.name), h('span', { class: 'pill' }, 'Age ' + draft.age)),
-      h('div', { class: 'pv-tactics' }, miniPitch(draft.formation, '#e2e8f0', '#0b1220'), h('div', {}, h('small', { class: 'eyebrow' }, 'Tactical identity'), h('b', {}, identityLabel(draft.phil, draft.tactics)), h('span', {}, draft.formation + ' · ' + instrText(draft.tactics)), h('span', { class: 'coh', title: 'Philosophy match' }, '●'.repeat(coh) + '○'.repeat(3 - coh) + ' philosophy match'))),
-      h('div', { class: 'pv-traits' }, draft.traits.length ? draft.traits.map(t => h('span', { class: 'pill trait-pill' }, D.TRAITS[t].icon + ' ' + D.TRAITS[t].name)) : h('span', { class: 'note' }, 'No traits picked yet')),
-    );
-    const prob = builderProblem();
-    $('#b-note').textContent = step === STEPS.length - 1 ? prob : '';
-    $('#b-next').disabled = step === STEPS.length - 1 && !!prob;
+  function quickStart() {
+    const name = quick.name.trim().replace(/\s+/g, ' ');
+    const parts = name ? name.split(' ') : [pick(SURNAMES)];
+    const last = parts.pop(); const first = parts.join(' ');
+    const traits = []; while (traits.length < 2) { const t = pick(Object.keys(D.TRAITS)); if (!traits.includes(t)) traits.push(t); }
+    const phil = D.PHILOSOPHIES[quick.phil] ? quick.phil : 'possession';
+    const formation = boardFormation() || pick(D.PHILOSOPHIES[phil].likes);
+    store.set(QUICK_KEY, { name: quick.name, nation: quick.nation, phil, pace });
+    newCareer({ first, last, nation: quick.nation, phil, formation, tactics: { ...D.IDEAL[phil] }, traits, look: randomLook(), bg: 'journeyman', age: 34, pace });
+    show('s-career'); renderAll();
   }
-  function randomiseDraft() {
-    draft.look = randomLook(); draft.nation = pick(D.NATIONS).code; draft.bg = pick(Object.keys(D.BACKGROUNDS)); draft.phil = pick(Object.keys(D.PHILOSOPHIES));
-    draft.formation = pick(D.PHILOSOPHIES[draft.phil].likes); draft.tactics = { ...D.IDEAL[draft.phil] }; draft.nick = pick(D.NICKNAMES); draft.age = 30 + Math.floor(rnd() * 12);
-    draft.traits = []; while (draft.traits.length < 2) { const t = pick(Object.keys(D.TRAITS)); if (!draft.traits.includes(t)) draft.traits.push(t); }
-    renderBuilder();
+  // Pure state change, so tests can call it without a page.
+  function changeFormation(f) {
+    if (!S || S.done || !D.FORMATIONS[f] || S.mgr.formation === f) return false;
+    S.mgr.formation = f; if (S.mgr.shapes[S.mgr.shapes.length - 1] !== f) S.mgr.shapes.push(f);
+    save(); return true;
   }
+  function setFormation(f) { if (!busy && changeFormation(f)) renderAll(); }
 
   // ---------- Career view ----------
   function repRing(rep, size = 76) {
@@ -645,7 +604,11 @@
     const nat = nationBy(S.mgr.nation);
     side.append(h('div', { class: 'side-card' }, nationShield(nat, 30), h('div', {}, h('small', { class: 'eyebrow' }, 'National team'), h('b', {}, nat.name), h('span', { class: 'muted' }, S.nt ? `In charge · ${S.ntTotals.W}W from ${S.ntTotals.P}` : S.ntTotals.P ? `Former boss · best ${S.ntTotals.best || '—'}` : 'Not appointed'))));
     const m = S.mgr; const cc = S.job ? club(S.job.clubId) : null;
-    side.append(h('div', { class: 'side-card tactics-card' }, miniPitch(m.formation, cc ? cc.p : '#e2e8f0', cc ? cc.s : '#0b1220'), h('div', {}, h('small', { class: 'eyebrow' }, 'Your system'), h('b', {}, identityLabel(m.phil, m.tactics)), h('span', { class: 'muted' }, m.formation + ' · ' + instrText(m.tactics)))));
+    const likes = D.PHILOSOPHIES[m.phil].likes;
+    side.append(h('div', { class: 'side-card tactics-card' }, miniPitch(m.formation, cc ? cc.p : '#e2e8f0', cc ? cc.s : '#0b1220'),
+      h('div', { class: 'grow' }, h('small', { class: 'eyebrow' }, 'Your formation'), h('b', {}, m.formation + ' · ' + D.PHILOSOPHIES[m.phil].name),
+        h('div', { class: 'chips shape-pick', role: 'group', 'aria-label': 'Change formation' }, Object.keys(D.FORMATIONS).map(f => h('button', { type: 'button', class: 'chip' + (m.formation === f ? ' on' : '') + (likes.includes(f) ? ' liked' : ''), 'aria-pressed': String(m.formation === f), disabled: S.done ? '' : null, onclick: () => setFormation(f) }, f))),
+        h('span', { class: 'muted' }, likes.includes(m.formation) ? 'This shape suits your style.' : 'Outlined shapes suit your style better.'))));
     if (S.trophies.length) side.append(h('div', { class: 'side-card shelf' }, h('small', { class: 'eyebrow' }, 'Trophy shelf'), h('div', { class: 'shelf-row' }, S.trophies.map(t => h('span', { class: 'trophy', title: `${t.name} · ${t.clubId ? club(t.clubId).name : nationBy(t.nation).name} · age ${t.age}` }, trophyIcon(t.type))))));
   }
 
@@ -677,7 +640,7 @@
   function renderDesk() {
     const p = S.pending; const box = $('#desk'); box.innerHTML = '';
     if (S.done || p.kind === 'end') {
-      box.append(h('article', { class: 'memo memo-end' }, h('header', {}, h('span', { class: 'stamp' }, 'Full time'), h('small', {}, 'Age ' + S.mgr.age)), h('h3', {}, 'The final whistle'), h('p', { class: 'dtext' }, 'Your managerial career is over. Time to see your legacy.'), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: showSummary }, 'See your legacy'), h('button', { class: 'btn ghost', onclick: restart }, 'New career'))));
+      box.append(h('article', { class: 'memo memo-end' }, h('header', {}, h('span', { class: 'stamp' }, 'Full time'), h('small', {}, 'Age ' + S.mgr.age)), h('h3', {}, 'The final whistle'), h('p', { class: 'dtext' }, 'Your managerial career is over. Time to see your legacy.'), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: showSummary }, 'See your legacy'), h('button', { class: 'btn ghost', onclick: replay }, 'Play again'))));
       return;
     }
     const memo = h('article', { class: 'memo memo-' + (p.kind === 'event' ? 'event' : 'offer') });
@@ -777,7 +740,7 @@
       h('div', { class: 'board-handoff' }, miniPitch(m.formation, best ? best.p : '#e2e8f0', best ? best.s : '#0b1220'),
         h('div', {}, h('small', { class: 'eyebrow' }, 'ZaidTacticsBoard'), h('h3', {}, 'Take your system to the board'),
           h('p', { class: 'muted' }, `Opens the tactics board with ${best ? best.name : 'your side'} lined up in your ${m.formation}. Draw the patterns behind your ${S.trophies.length} ${S.trophies.length === 1 ? 'trophy' : 'trophies'}.`),
-          h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => openBoard(best) }, 'Open on Tactics Board ↗'), h('button', { class: 'btn ghost', id: 'copy-career', onclick: copyCareer }, 'Copy career summary'), h('button', { class: 'btn ghost', onclick: restart }, 'New career')))),
+          h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => openBoard(best) }, 'Open on Tactics Board ↗'), h('button', { class: 'btn ghost', id: 'copy-career', onclick: copyCareer }, 'Copy career summary'), h('button', { class: 'btn ghost', onclick: replay }, 'Play again'), h('button', { class: 'btn ghost', onclick: restart }, 'Change setup')))),
     );
   }
   function bestClub() {
@@ -797,26 +760,22 @@
     window.location.href = '../#board';
   }
   function restart() { store.del(SAVE_KEY); S = null; renderStart(); show('s-start'); }
+  function replay() { store.del(SAVE_KEY); S = null; quickStart(); }
 
   // ---------- Wire up ----------
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('#pace button').forEach(b => b.addEventListener('click', () => { pace = b.dataset.pace; renderStart(); }));
-    $('#start').addEventListener('click', () => { const bf = boardFormation(); if (bf) draft.formation = bf; step = 0; renderBuilder(); show('s-builder'); });
+    $('#start').addEventListener('click', quickStart);
+    $('#q-name').addEventListener('input', e => { quick.name = e.target.value; });
+    $('#q-nation').addEventListener('change', e => { quick.nation = e.target.value; });
+    $('#q-form').addEventListener('submit', e => { e.preventDefault(); quickStart(); });
     $('#resume-go').addEventListener('click', () => { S = store.get(SAVE_KEY); show('s-career'); renderAll(); });
     $('#resume-drop').addEventListener('click', () => { store.del(SAVE_KEY); renderStart(); });
-    $('#b-back').addEventListener('click', () => { if (step === 0) show('s-start'); else { step -= 1; renderBuilder(); } });
-    $('#b-next').addEventListener('click', () => {
-      if (step < STEPS.length - 1) { step += 1; renderBuilder(); return; }
-      if (builderProblem()) return;
-      newCareer({ ...draft, first: draft.first.trim(), last: draft.last.trim(), look: { ...draft.look }, tactics: { ...draft.tactics }, traits: [...draft.traits], pace });
-      show('s-career'); renderAll();
-    });
-    $('#b-random').addEventListener('click', randomiseDraft);
     $('#help-open').addEventListener('click', () => $('#help').showModal());
     $('#help-close').addEventListener('click', () => $('#help').close());
-    renderStart();
+    renderQuick(); renderStart();
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { get state() { return S; }, newCareer, applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { get state() { return S; }, newCareer, changeFormation, applyChoice, advance, choose, club, legacy, portraitSvg };
 })();

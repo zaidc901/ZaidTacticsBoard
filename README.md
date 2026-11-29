@@ -72,7 +72,7 @@ The home screen links to the standalone game in `public/stretfordgauntlet/`. Vit
 
 A manager career simulator in `public/dugout/` (served at `https://zaidtacticsboard.com/dugout/`). It is inspired by the Career Simulator on Copero and credited in the page footer. See `docs/dugout-review.md` for what was kept and what was changed.
 
-- **Manager builder:** four steps. Look (a drawn portrait), identity (name, nickname, starting age, nationality, background), tactics (philosophy, formation, tempo, defensive line, width) and personality (two of nine traits). If a tactics board session is open, its first team's formation is pre-selected.
+- **Quick setup:** one screen. Name (random if blank), nationality, style and pace, remembered for the next run, so "Play again" starts a new career in one click. Look and two traits are dealt at random. The first formation comes from an open tactics board session or a shape that suits the style, and it can be changed at any time from the formation card during the career.
 - **Loop:** decisions arrive as desk memos: job offers rated for squad quality, system fit and board target, or events with printed odds that your traits can tilt. Then 1, 2 or 3 seasons are simulated and a headline entry is added to the career path.
 - **Systems:** REP, board trust, ultimatums, sackings, resigning, sabbaticals, assistant roles, promotion and relegation, cups and continental trophies, the national team, and squads that drift back to their natural level.
 - **Meta progression:** a legacy score and archetype at the end, 18 achievements, and a hall of fame (all in localStorage).

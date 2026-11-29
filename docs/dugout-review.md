@@ -14,7 +14,7 @@ You create a player (name, number, nationality, position, foot) and choose a pac
 
 ## What is different
 
-- **Manager builder in four steps:** a drawn SVG portrait (skin, hair, colour, facial hair, glasses, touchline outfit), first name and surname, nickname, starting age, nationality, background, philosophy, formation, three tactical instructions (tempo, defensive line, width) and two of nine traits.
+- **Quick setup on one screen:** name, nationality, style and pace, so a replay takes one click. Look and traits are random. Formation is picked during the career, where it changes how well each squad fits.
 - **System fit:** every offer is rated against your philosophy, formation and instructions, and shows the board's target. Traits shift the odds on related events, and the card shows when they do.
 - **Manager-only systems:** board trust, sackings, ultimatums, resigning, sabbaticals, assistant roles at big clubs, squad quality that drifts back to its natural level, formation changes during a career, and national-team tournaments.
 - **Presentation:** a dashboard header with a REP ring and career clock. Decisions arrive as a paper desk memo with rows of options. The career path is a newest-first feed of generated newspaper headlines with W/D/L bars and REP changes. The end screen is a legacy page with an archetype, a legacy score, honours, a journey track and achievements.

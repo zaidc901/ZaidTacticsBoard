@@ -14,10 +14,11 @@ function load() {
   return { G: window.__dugout, D: window.DUGOUT_DATA, store };
 }
 
-function playCareer(G, opts, pickBest) {
+function playCareer(G, opts, pickBest, onStep) {
   G.newCareer({ name: 'Test', formation: '4-3-3', ...opts });
   for (let steps = 0; !G.state.done; steps++) {
     assert.ok(steps < 80, 'career should end');
+    if (onStep) onStep(steps);
     const p = G.state.pending;
     let i = 0;
     if (p.kind === 'event') i = Math.random() < 0.5 ? 0 : 1;
@@ -49,13 +50,15 @@ test('every club points at a real league with a valid profile', () => {
   D.CLUBS.forEach(c => { assert.ok(D.LEAGUES[c.league], c.name); assert.ok(D.PHILOSOPHIES[c.profile], c.name); assert.match(c.p, /^#[0-9a-f]{6}$/i); });
 });
 
-test('builder options produce valid careers with traits, tactics and looks', () => {
+test('quick setup options and mid-career formation changes produce valid careers', () => {
   const { G, D } = load();
   const traits = Object.keys(D.TRAITS);
   for (let n = 0; n < 300; n++) {
     const look = Object.fromEntries(Object.entries(D.LOOK).map(([k, a]) => [k, n % a.length]));
     const tactics = { tempo: n % 3, line: (n + 1) % 3, width: (n + 2) % 3 };
-    const s = playCareer(G, { first: 'Ada', last: 'Test', nick: D.NICKNAMES[n % D.NICKNAMES.length], age: 30 + (n % 16), pace: 'normal', bg: 'analyst', phil: 'press', nation: 'IRQ', look, tactics, traits: [traits[n % 9], traits[(n + 4) % 9]] }, n % 2 === 0);
+    const shapes = Object.keys(D.FORMATIONS);
+    const s = playCareer(G, { first: 'Ada', last: 'Test', nick: D.NICKNAMES[n % D.NICKNAMES.length], age: 30 + (n % 16), pace: 'normal', bg: 'analyst', phil: 'press', nation: 'IRQ', look, tactics, traits: [traits[n % 9], traits[(n + 4) % 9]] }, n % 2 === 0, k => { if (k % 3 === 0) G.changeFormation(shapes[(n + k) % shapes.length]); });
+    assert.ok(D.FORMATIONS[s.mgr.formation], 'formation stays valid');
     assert.equal(s.mgr.traits.length, 2);
     assert.ok(s.legacy && s.legacy.title && Number.isFinite(s.legacy.score), 'legacy at the end');
     s.rows.forEach(r => assert.ok(typeof r.headline === 'string' && r.headline.length > 10, 'every row has a headline'));
