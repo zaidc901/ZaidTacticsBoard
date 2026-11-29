@@ -9,6 +9,10 @@ You create a player (name, number, nationality, position, foot) and choose a pac
 ## What The Dugout keeps
 
 - Card decisions with visible odds, followed by a simulated stretch of 1, 2 or 3 seasons (Intense, Normal or Express pace).
+- A short career: about ten decisions at normal pace (the reference runs about ten, from age 16 to the mid-30s; The Dugout runs from 38 to 60).
+- The reward loop: after each decision the headline numbers count up (REP stands in for the player rating), trophies drop into a case, and the next row of an age-by-age career table fills in, with the empty future rows visible from the start.
+- Offers from several countries at once, so careers travel.
+- An end screen with one tile per club.
 - A career that runs from your first job to retirement, with clubs moving between divisions through promotion and relegation.
 - A national-team strand that runs alongside the club career.
 
@@ -17,7 +21,7 @@ You create a player (name, number, nationality, position, foot) and choose a pac
 - **Quick setup on one screen:** name, nationality, style and pace, so a replay takes one click. Look and traits are random. Formation is picked during the career, where it changes how well each squad fits.
 - **System fit:** every offer is rated against your philosophy, formation and instructions, and shows the board's target. Traits shift the odds on related events, and the card shows when they do.
 - **Manager-only systems:** board trust, sackings, ultimatums, resigning, sabbaticals, assistant roles at big clubs, squad quality that drifts back to its natural level, formation changes during a career, and national-team tournaments.
-- **Presentation:** a dashboard header with a REP ring and career clock. Decisions arrive as a paper desk memo with rows of options. The career path is a newest-first feed of generated newspaper headlines with W/D/L bars and REP changes. The end screen is a legacy page with an archetype, a legacy score, honours, a journey track and achievements.
+- **Presentation:** a manager card with a bronze, silver or gold REP badge, board trust meter and wage. Decisions arrive as a paper desk memo with club tiles. Each stretch of seasons gets a generated newspaper headline. The end screen adds a legacy archetype and score, achievements and the tactics board hand-off.
 - **Meta progression:** 18 achievements and a hall of fame ranked by legacy score, both kept in localStorage.
 - **ZaidTacticsBoard integration:** the setup reads the board's current formation, and the legacy page sends your formation and best club's kit to the board.
 
@@ -42,21 +46,23 @@ What it shows:
 
 ### The Dugout targets and current results
 
-Measured over 1,200 simulated careers per strategy. "World class" means peak REP 88+ plus a top-five-league title or a Champions Cup.
+Measured over 800 simulated careers per strategy at normal pace. "World class" means peak REP 88+ plus a top-five-league title or a Champions Cup.
 
-| Strategy | Median peak REP | Median trophies | No trophies | World class | REP 98+ | Ever manage a squad of 85+ |
-|---|---|---|---|---|---|---|
-| Random choices | 63 | 2 | 24% | 1.3% | 0% | 5% |
-| Always the biggest club | 60 | 2 | 24% | 3.3% | 0% | 10% |
-| Smart (quality, fit, stability) | 66 | 3 | 14% | 7.9% | 0.3% | 15% |
+| Strategy | Decisions | Countries | Median peak REP | Avg trophies | No trophies | Peak 85+ | World class | REP 98+ |
+|---|---|---|---|---|---|---|---|---|
+| Random choices | 11 | 4.2 | 74 | 2.6 | 23% | 6% | 1.6% | 0% |
+| Always the biggest club | 11 | 4.2 | 74 | 3.7 | 16% | 11% | 5.9% | 0% |
+| Smart (quality, fit, stability) | 11 | 3.7 | 77 | 4.0 | 13% | 15% | 8.6% | 0% |
 
-Chasing the biggest job is not the best strategy: overreaching gets managers sacked (0.84 sackings per career). Picking clubs that fit your system and staying while trusted does better.
+A good career is now within reach of most players, while trophies and world class still have to be earned, which matches the reference: ratings climb quickly, silverware does not.
+
+Chasing the biggest job wins more trophies than random play but gets managers sacked more often. Picking clubs that fit your style and staying while trusted does best.
 
 The knobs are in the `BAL` block at the top of `public/dugout/game.js`:
 - `titleEdge` and `titleRace`: how hard it is to win a league.
 - `cont` and `shield`: continental trophy chances.
 - `cupMax` and `cupSlope`: domestic cup chances.
 - `hireAbove` and `reach`: how far above your REP boards will hire you.
-- `perfGain` and `trophyRep`: how REP grows.
+- `expGain`, `perfGain` and `trophyRep`: how REP grows.
 
 `tests/dugout/game.test.cjs` fails if world class becomes common, trophyless careers vanish, or REP 99 becomes reachable.

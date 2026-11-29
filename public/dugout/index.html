@@ -47,7 +47,7 @@
           <div class="start-side">
             <div class="hero-card" aria-hidden="true">
               <div class="hero-portrait" id="hero-portrait"></div>
-              <div class="hero-lines"><span>Three picks and you are in the dugout</span><span>5 styles · 9 formations · 9 traits</span><span>23 leagues · 160+ clubs</span><span>18 achievements to chase</span></div>
+              <div class="hero-lines"><span>About ten decisions a career</span><span>5 styles · 9 formations · 9 traits</span><span>23 leagues · 160+ clubs worldwide</span><span>18 achievements to chase</span></div>
             </div>
             <div class="hof" id="hof"></div>
             <div class="ach-box" id="ach"></div>
@@ -57,15 +57,19 @@
 
       <!-- Career -->
       <section class="screen" id="s-career">
-        <div class="hud" id="hud"></div>
         <div class="career">
-          <div class="desk-col">
+          <div class="play-col">
+            <div class="mcard" id="mcard"></div>
+            <div class="report" id="report" hidden></div>
             <div id="desk"></div>
-            <div class="side" id="side"></div>
+            <div class="shapes" id="shapes"></div>
           </div>
-          <section class="path panel">
-            <div class="path-head"><h3>Career path</h3><span class="note" id="path-count"></span></div>
-            <ol class="path-list" id="path-list"></ol>
+          <section class="table-col panel" aria-label="Career table">
+            <table class="ctable">
+              <thead><tr><th class="age">Age</th><th>Club</th><th>REP</th><th>P</th><th>W</th><th>🏆</th></tr></thead>
+              <tbody id="ctable"></tbody>
+            </table>
+            <div class="nt-row" id="nt-row"></div>
           </section>
         </div>
       </section>
@@ -83,12 +87,12 @@
     <h3>How to play</h3>
     <ol>
       <li><b>Set up in seconds.</b> Pick a name, nationality and style. Your look and two traits are dealt at random.</li>
-      <li><b>Choose your formation.</b> Change it any time from the formation card. Shapes that suit your style help results.</li>
-      <li><b>Take a job.</b> Each offer shows squad quality, how well the squad fits your system, and the board's target. Or start as an assistant at a giant to learn fast.</li>
-      <li><b>Run the desk.</b> Board memos and dressing-room crises arrive with their odds printed. Your traits can tilt those odds.</li>
-      <li><b>Keep the board happy.</b> Beat targets to grow REP and board trust. Fall short and you may face an ultimatum, or the sack.</li>
-      <li><b>Out of work?</b> Take a job lower down, or a sabbatical year to rebuild your reputation.</li>
-      <li><b>Leave a legacy.</b> Trophies, promotions, countries and records add up to a legacy score, an archetype and achievements. Then open your system on the tactics board.</li>
+      <li><b>Take a job.</b> Offers come from around the world. Each shows squad quality, how well it fits your style and the board's target. Or learn fast as an assistant at a giant.</li>
+      <li><b>Make the call.</b> About ten decisions make a career. Events print their odds, and your traits can tilt them.</li>
+      <li><b>Watch it play out.</b> After each decision the seasons are simulated: REP, games, wins and trophies count up, and your career table fills in.</li>
+      <li><b>Pick your formation</b> any time. Shapes that suit your style help results.</li>
+      <li><b>Keep the board happy.</b> Miss targets and you may face an ultimatum, or the sack.</li>
+      <li><b>Leave a legacy.</b> Every club you managed gets a tile, plus a legacy score and archetype. Then open your system on the tactics board.</li>
     </ol>
     <button class="btn" id="help-close">Got it</button>
   </dialog>
