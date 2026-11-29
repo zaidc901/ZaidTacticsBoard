@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Page not found — ZaidTacticsBoard</title>
   <script>
-    if (window.location.pathname === '/stretfordgauntlet') {
-      window.location.replace('/stretfordgauntlet/' + window.location.search + window.location.hash);
+    if (window.location.pathname === '/stretfordgauntlet' || window.location.pathname === '/dugout') {
+      window.location.replace(window.location.pathname + '/' + window.location.search + window.location.hash);
     }
   </script>
   <style>

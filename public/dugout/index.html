@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b14">
+  <meta name="description" content="Design your manager, pick a philosophy and formation, then survive boards, dressing rooms and job offers across a whole career.">
+  <title>The Dugout — manager career simulator</title>
+  <link rel="icon" type="image/png" href="../ZTBLogo.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="data.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="../" aria-label="Back to ZaidTacticsBoard">
+        <img src="../ZTBLogo.png" alt="" width="34" height="34">
+        <div><small>ZAIDTACTICSBOARD</small><h1>THE <span>DUGOUT</span></h1></div>
+      </a>
+      <nav>
+        <button class="text-button" id="help-open">How to play</button>
+        <a class="text-button" href="../#board">Tactics board</a>
+      </nav>
+    </header>
+
+    <main>
+      <!-- Start -->
+      <section class="screen on" id="s-start">
+        <div class="start">
+          <div class="start-copy">
+            <small class="eyebrow">Manager career simulator</small>
+            <h2>From the training pitch<br>to <em>the dugout.</em></h2>
+            <p>Design your manager, from the touchline coat to the tactical philosophy. Then take the jobs, handle the dressing room, survive the boardroom and see what legacy you leave behind.</p>
+            <div class="resume" id="resume" hidden><div><b>Career in progress</b><span id="resume-desc"></span></div><div class="actions"><button class="btn sm" id="resume-go">Resume</button><button class="btn ghost sm" id="resume-drop">Abandon</button></div></div>
+            <div class="pace-row">
+              <span class="label">Pace</span>
+              <div class="seg" id="pace" role="group" aria-label="Pace"><button data-pace="intense">Intense</button><button data-pace="normal">Normal</button><button data-pace="express">Express</button></div>
+            </div>
+            <p class="note" id="pace-note"></p>
+            <div class="actions"><button class="btn" id="start">Create your manager</button><a class="btn ghost" href="../">Back to ZaidTacticsBoard</a></div>
+          </div>
+          <div class="start-side">
+            <div class="hero-card" aria-hidden="true">
+              <div class="hero-portrait" id="hero-portrait"></div>
+              <div class="hero-lines"><span>4 steps to build your manager</span><span>9 traits · 5 philosophies · 9 shapes</span><span>23 leagues · 160+ clubs</span><span>18 achievements to chase</span></div>
+            </div>
+            <div class="hof" id="hof"></div>
+            <div class="ach-box" id="ach"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Builder -->
+      <section class="screen" id="s-builder">
+        <div class="builder">
+          <div class="panel builder-main">
+            <div class="builder-head"><h2 class="panel-title">Create your manager</h2><button class="text-button" id="b-random">🎲 Randomise</button></div>
+            <nav class="steps" id="steps" aria-label="Builder steps"></nav>
+            <div class="step-body" id="step-body"></div>
+            <div class="panel-foot"><button class="btn ghost" id="b-back">Back</button><span class="note" id="b-note"></span><button class="btn" id="b-next">Next</button></div>
+          </div>
+          <aside class="panel preview" id="preview" aria-label="Manager preview"></aside>
+        </div>
+      </section>
+
+      <!-- Career -->
+      <section class="screen" id="s-career">
+        <div class="hud" id="hud"></div>
+        <div class="career">
+          <div class="desk-col">
+            <div id="desk"></div>
+            <div class="side" id="side"></div>
+          </div>
+          <section class="path panel">
+            <div class="path-head"><h3>Career path</h3><span class="note" id="path-count"></span></div>
+            <ol class="path-list" id="path-list"></ol>
+          </section>
+        </div>
+      </section>
+
+      <!-- Summary -->
+      <section class="screen" id="s-summary"><div class="summary" id="summary"></div></section>
+    </main>
+    <footer class="foot">
+      <span>Club names identify teams inside the simulation only. Badges are generated from club colours. Not affiliated with or endorsed by any club.</span>
+      <small class="inspiration">Inspired by the <a href="https://copero.com.ar/juegos/simulador-carrera" target="_blank" rel="noopener noreferrer">Career Simulator on Copero</a>.</small>
+    </footer>
+  </div>
+
+  <dialog id="help">
+    <h3>How to play</h3>
+    <ol>
+      <li><b>Create your manager.</b> Pick a look, name, nationality, background, philosophy, formation, tactical instructions and two traits.</li>
+      <li><b>Take a job.</b> Each offer shows squad quality, how well the squad fits your system, and the board's target. Or start as an assistant at a giant to learn fast.</li>
+      <li><b>Run the desk.</b> Board memos and dressing-room crises arrive with their odds printed. Your traits can tilt those odds.</li>
+      <li><b>Keep the board happy.</b> Beat targets to grow REP and board trust. Fall short and you may face an ultimatum, or the sack.</li>
+      <li><b>Out of work?</b> Take a job lower down, or a sabbatical year to rebuild your reputation.</li>
+      <li><b>Leave a legacy.</b> Trophies, promotions, countries and records add up to a legacy score, an archetype and achievements. Then open your system on the tactics board.</li>
+    </ol>
+    <button class="btn" id="help-close">Got it</button>
+  </dialog>
+</body>
+</html>
