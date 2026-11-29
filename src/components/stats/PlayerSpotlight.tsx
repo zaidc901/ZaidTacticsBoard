@@ -9,7 +9,7 @@ import { PercentileRadar } from './PercentileRadar';
 type Props={player:PlayerStats|undefined;players:PlayerStats[];allPlayers:PlayerStats[];xKey:MetricKey;yKey:MetricKey;per90:boolean;pinned:string[];onPin:(id:string)=>void;onSelect:(id:string)=>void;onClear:()=>void;onHeatmap:(player:PlayerStats)=>void;canHeatmap:boolean;onEdit:()=>void;radarPool:PlayerStats[];onProfile:(player:PlayerStats)=>void};
 export function PlayerSpotlight({player,players,allPlayers,xKey,yKey,per90,pinned,onPin,onSelect,onClear,onHeatmap,canHeatmap,onEdit,radarPool,onProfile}:Props) {
   const radar=useMemo(()=>player?buildRadar(player,radarPool):null,[player,radarPool]);
-  return <aside className="stats-spotlight stats-panel"><div className="stats-panel-heading"><h2>Player spotlight</h2>{player&&<button className="stats-icon-button" aria-label="Clear player selection" onClick={onClear}><X size={14}/></button>}</div>
+  return <aside className={`stats-spotlight stats-panel ${!player&&!pinned.length?'is-empty':''}`}><div className="stats-panel-heading"><h2>Player spotlight</h2>{player&&<button className="stats-icon-button" aria-label="Clear player selection" onClick={onClear}><X size={14}/></button>}</div>
     {player?<>
       <div key={player.id} className="stats-player-avatar" style={{background:ROLE_COLORS[player.role]+'1a',color:ROLE_COLORS[player.role]}}>{player.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div>
       <h3>{player.name}</h3><p className="stats-player-club">{player.club}</p>
