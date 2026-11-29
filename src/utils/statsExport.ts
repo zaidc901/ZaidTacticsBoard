@@ -37,8 +37,7 @@ export function exportChart(source: string, season: string, personal = false) {
   });
   clone.append(footer);
   let xml = new XMLSerializer().serializeToString(clone);
-  for (const variable of ['--stats-panel', '--stats-quadrant', '--stats-grid', '--stats-muted', '--stats-accent', '--stats-ink']) {
-    xml = xml.replaceAll(`var(${variable})`, styles.getPropertyValue(variable).trim());
-  }
+  // Inline every chart colour variable (quadrant tints included) so the file renders anywhere.
+  xml = xml.replace(/var\((--stats-[a-z0-9-]+)\)/g, (match, variable: string) => styles.getPropertyValue(variable).trim() || match);
   downloadFile(xml, 'image/svg+xml', `zaid-stats-${source.toLowerCase()}.svg`);
 }
