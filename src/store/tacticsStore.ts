@@ -1,4 +1,4 @@
-import { clampBoardZoom } from '../utils/boardZoom';
+import { boardFitZoom, clampBoardZoom } from '../utils/boardZoom';
 import { constrainBoardMove } from '../utils/boardInteraction';
 import { create } from 'zustand';
 import { createJSONStorage, persist, type PersistStorage } from 'zustand/middleware';
@@ -546,6 +546,11 @@ function matchSquad(load: BoardLoad, teamId: string, kit: MatchLineupOptions['ki
   return { squad, goalkeeperColor };
 }
 
+/** Phones open on the whole pitch; wider screens keep the closer default view. */
+function initialViewZoom() {
+  return typeof window !== 'undefined' && window.innerWidth < 768 ? boardFitZoom(createInitialProject().settings.format) : 1;
+}
+
 type SavedBoardState = Pick<Store, 'project' | 'toolStyle' | 'viewZoom' | 'dockPosition' | 'dockTab'>;
 const jsonStorage = createJSONStorage<SavedBoardState>(() => sessionStorage);
 let lastSavedState: SavedBoardState | undefined;
@@ -575,7 +580,7 @@ const boardStorage: PersistStorage<SavedBoardState> | undefined = jsonStorage &&
 };
 
 export const useTacticsStore = create<Store>()(persist((set, get) => ({
-  project: createInitialProject(), selectedIds: [], tool: 'select', toolStyle: defaultToolStyle, viewZoom: 1, dockPosition: 'right', dockTab: 'page', playing: false, historyPast: [], historyFuture: [],
+  project: createInitialProject(), selectedIds: [], tool: 'select', toolStyle: defaultToolStyle, viewZoom: initialViewZoom(), dockPosition: 'right', dockTab: 'squad', playing: false, historyPast: [], historyFuture: [],
   setTool: (tool) => set({ tool }),
   setToolStyle: (patch) => set(s => ({ toolStyle: { ...s.toolStyle, ...patch } })),
   setViewZoom: (viewZoom) => set(state => ({ viewZoom: clampBoardZoom(viewZoom, state.project.settings.format) })),

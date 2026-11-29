@@ -948,3 +948,39 @@ input[type='color'] { min-height: 2.25rem; border-radius: .75rem; border: 1px so
 @media (max-width: 440px) {
   .ve-brand > div { display: none; }
 }
+
+/* Home: tool navigation, second call to action, honest tags, whole-card links. */
+.home-header-inner { display: grid; grid-template-columns: auto 1fr auto; }
+.home-nav { display: flex; justify-content: center; gap: 4px; }
+.home-nav button, .home-footer nav button, .home-footer nav a { padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--home-muted); font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.home-nav button:hover, .home-footer nav :is(button, a):hover { background: var(--home-soft); color: var(--home-ink); }
+.home-theme-toggle { width: 38px; padding: 8px; }
+.home-header-actions { gap: 8px; }
+.home-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.home-secondary-action { display: inline-flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 18px; border: 1px solid var(--home-border); border-radius: 9px; background: var(--home-panel); color: var(--home-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s; }
+.home-secondary-action:hover { border-color: var(--home-accent); background: var(--home-soft); }
+.home-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--home-border); border-radius: 999px; background: var(--home-bg); color: var(--home-muted); font-size: 10px; font-weight: 650; }
+.home-tag.is-live { border-color: #bfe3d3; background: #ecf8f2; color: #17664f; }
+.home-tag.is-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #22a06b; box-shadow: 0 0 0 3px #22a06b33; animation: home-live 2s ease-in-out infinite; }
+.studio-home-dark .home-tag.is-live { border-color: #2c5a49; background: #18302a; color: #8fd6b6; }
+@keyframes home-live { 50% { box-shadow: 0 0 0 5px #22a06b11; } }
+.home-project-card { position: relative; transition: border-color .18s, box-shadow .18s, transform .18s; }
+.home-project-card:hover { border-color: color-mix(in srgb, var(--home-accent) 45%, var(--home-border)); box-shadow: 0 12px 30px #1b2b3312; transform: translateY(-2px); }
+/* The card's link covers the whole card so the full tile is tappable. */
+.home-project-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.home-footer nav { display: flex; flex-wrap: wrap; gap: 2px; }
+.home-footer nav :is(button, a) { padding: 6px 9px; font-size: 11px; }
+@media (max-width: 900px) { .home-nav { display: none; } .home-header-inner { grid-template-columns: 1fr auto; } }
+@media (max-width: 760px) {
+  .home-actions { flex-direction: column; align-items: stretch; }
+  .home-primary-action, .home-secondary-action { width: 100%; }
+  .home-primary-action { justify-content: space-between; }
+  .home-secondary-action { justify-content: center; }
+  .home-footer { flex-direction: column; align-items: flex-start; }
+  .home-footer nav { margin-left: -9px; }
+}
+@media (prefers-reduced-motion: reduce) { .home-tag.is-live::before { animation: none; } .home-project-card:hover { transform: none; } }
+
+/* Touch polish everywhere: no grey flash on tap, no font inflation in landscape. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; }

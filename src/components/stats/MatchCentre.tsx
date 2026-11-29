@@ -112,7 +112,7 @@ export function MatchDetail({ match, dataset, client, onBack, onPlayer, onOpenBo
     {state === 'error' && <p className="stats-error" role="alert">{error}</p>}
     {bundle && <>
       {bundle.warnings.length > 0 && <p className="stats-error" role="status">{bundle.warnings.join(' · ')} The rest of the match is shown.</p>}
-      <p className="mc-linked" aria-live="polite">{hoveredName ? <>Highlighting <b>{hoveredName}</b> across every chart. Click to open their radar.</> : 'Hover or focus a player to highlight them across charts. Click to open their radar.'}</p>
+      <p className="mc-linked" aria-live="polite">{hoveredName ? <>Highlighting <b>{hoveredName}</b> across every chart. Click to open their radar.</> : (typeof window!=='undefined'&&window.matchMedia?.('(hover: none)').matches?'Tap a player to open their radar.':'Hover or focus a player to highlight them across charts. Click to open their radar.')}</p>
       <div className="mc-grid">
         <section className="mc-panel mc-span-2" aria-labelledby="mc-xg"><h2 id="mc-xg">xG race</h2><p className="mc-sub">Cumulative expected goals by minute</p>{bundle.shots.length ? <XgRace steps={steps} shots={bundle.shots} teams={teams} linked={linked} /> : <p className="mc-empty">No shot data for this match.</p>}</section>
         <section className="mc-panel mc-span-2" aria-labelledby="mc-shots"><h2 id="mc-shots">Shot maps</h2><p className="mc-sub">Each team attacking upwards</p>
