@@ -222,7 +222,7 @@ export default function App() {
       .finally(() => useTacticsStore.getState().clearPlaybackFrame());
   }, [playScenes]);
 
-  return <div className="relative h-screen h-[100dvh] overflow-hidden" data-motion={preferences.motion} data-corners={preferences.corners} style={{'--studio-accent':dark?ACCENTS[preferences.accent].dark:ACCENTS[preferences.accent].light} as React.CSSProperties}>
+  return <div className="relative h-full overflow-hidden" data-motion={preferences.motion} data-corners={preferences.corners} style={{'--studio-accent':dark?ACCENTS[preferences.accent].dark:ACCENTS[preferences.accent].light} as React.CSSProperties}>
     <StudioPreferencesDialog open={preferencesOpen} onClose={() => setPreferencesOpen(false)} />
     {mode === 'home' && <StudioHome onOpenBoard={() => openMode('board')} onOpenVideo={() => openMode('video')} onOpenStats={() => openMode('stats')} onPersonalize={() => setPreferencesOpen(true)} />}
     {(statsOpened || mode === 'stats') && <div className={mode === 'stats' ? 'h-full' : 'hidden'} aria-hidden={mode !== 'stats'}><Suspense fallback={<div className={`grid h-full place-items-center text-sm ${dark ? 'bg-[#141922] text-slate-200' : 'bg-[#f7f9fa] text-slate-600'}`}>Opening data studio…</div>}><StatsHub onHome={() => openMode('home')} onOpenBoard={() => openMode('board')} onPersonalize={() => setPreferencesOpen(true)} /></Suspense></div>}
