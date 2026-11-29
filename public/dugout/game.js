@@ -25,7 +25,7 @@
     trophyRep: { league: 3.5, leagueSmall: 1.8, cup: 0.8, continental: 5, shield: 1.8 },
     titleRace: 0.74,      // chance a side that tops the table on paper actually holds on for the title
     hireAbove: 6, reach: [6, 14], reachChance: 0.45,
-    ntChance: 0.35, ntRep: 68,
+    ntChance: 0.35, ntSwitch: 0.15, ntRep: 68,
   };
 
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -156,7 +156,7 @@
         look: spec.look || randomLook(), age: startAge, startAge, rep, peak: rep, shapes: [spec.formation || '4-3-3'],
       },
       clubs: {}, job: null, nt: null, ntDeclined: 0, form: 0,
-      rows: [], ntTotals: { P: 0, W: 0, D: 0, L: 0, best: '' }, totals: { P: 0, W: 0, D: 0, L: 0 },
+      rows: [], ntTotals: { P: 0, W: 0, D: 0, L: 0, best: '' }, ntStints: {}, ntOrder: [], totals: { P: 0, W: 0, D: 0, L: 0 },
       trophies: [], awards: [], stints: {}, stintOrder: [], usedEvents: [], lastWasEvent: false, pending: null, done: false,
       flags: {}, sackCount: 0, promotions: 0, countries: [], newAch: [], careerAch: [], startedAt: Date.now(),
     };
@@ -218,13 +218,26 @@
   }
   function eventDecision() {
     if (S.job && S.job.role === 'head' && S.job.trust < 28 && !S.job.ultimatum && rnd() < 0.8) return { kind: 'event', stamp: 'Board memo', event: D.ULTIMATUM };
-    const nt = nationBy(S.mgr.nation);
-    if (!S.nt && S.mgr.rep >= Math.max(BAL.ntRep, nt.q - 10) && S.ntDeclined <= 0 && rnd() < BAL.ntChance) return { kind: 'event', stamp: 'Federation', event: D.NT_EVENT };
+    const ntOffer = S.ntDeclined <= 0 && rnd() < (S.nt ? BAL.ntSwitch : BAL.ntChance) ? nationalOffer() : null;
+    if (ntOffer) return ntOffer;
     S.ntDeclined = Math.max(0, S.ntDeclined - 1);
     const pool = D.EVENTS.filter(e => !S.usedEvents.slice(-10).includes(e.id) && (!e.minAge || S.mgr.age >= e.minAge));
     const ev = pick(pool.length ? pool : D.EVENTS);
     S.usedEvents.push(ev.id);
     return { kind: 'event', stamp: 'Dressing room', event: ev, newShape: ev.shape ? pick(Object.keys(D.FORMATIONS).filter(f => f !== S.mgr.formation)) : null };
+  }
+  // Any country can call. Strong nations want a strong reputation; your own country leans your way.
+  function nationalOffer() {
+    const r = S.mgr.rep; const cur = S.nt && nationBy(S.nt.code);
+    const pool = D.NATIONS.filter(n => (!cur || (n.code !== cur.code && n.q > cur.q + 2)) && n.q <= r + 10 && n.q >= r - 22 && r >= BAL.ntRep - Math.max(0, 80 - n.q));
+    if (!pool.length) return null;
+    const weighted = pool.map(n => ({ n, w: (n.code === S.mgr.nation ? 3 : 1) * (0.5 + rnd()) * (n.q / 80) })).sort((a, b) => b.w - a.w);
+    const nat = weighted[0].n;
+    const ev = { id: 'nt', img: A.flag(nat.code), title: `${nat.name} want you`,
+      text: (nat.code === S.mgr.nation ? 'Your own country is calling. ' : `The ${nat.name} federation has made contact. `) + (cur ? `You would leave ${cur.name}.` : 'You can do it alongside your club job.'),
+      a: { label: `Manage ${nat.name}`, outs: [{ p: 1, e: { nt: 1, form: -1 }, t: `Dual role with ${nat.name}, −1 form` }] },
+      b: { label: cur ? `Stay with ${cur.name}` : 'Club comes first', outs: [{ p: 1, e: { trust: 8 }, t: 'Board trust up' }] } };
+    return { kind: 'event', stamp: 'Federation', event: ev, ntCode: nat.code };
   }
   function outClass(e) { const s = (e.rep || 0) * 2 + (e.form || 0) + (e.q || 0) + (e.trust || 0) / 8 + (e.nt ? 3 : 0); return s > 0 ? 'good' : s < 0 ? 'bad' : ''; }
   function traitBoost(evId) { return S.mgr.traits.filter(t => (D.TRAIT_EVENTS[t] || []).includes(evId)); }
@@ -270,7 +283,14 @@
       games += 6 + Math.floor(rnd() * 6);
       if (rnd() < (eff >= 82 ? BAL.shield[0] : BAL.shield[1]) * big) won.push({ type: 'shield', name: A.secondTier(L.c), country: L.c });
     }
-    const W = Math.round(games * winPct); const Dr = Math.round((games - W) * (0.38 + rnd() * 0.12)); const Lo = games - W - Dr;
+    // League record follows the finishing position; cup and continental games add to the totals.
+    const LG = L.games;
+    const ppg = clamp(2.45 - (rank - 1) / (L.size - 1) * 1.7 + gauss() * 0.06, 0.45, 2.75);
+    const lD = clamp(Math.round(LG * (0.2 + rnd() * 0.1)), 0, LG);
+    const lW = clamp(Math.round((ppg * LG - lD) / 3), 0, LG - lD); const lL = LG - lW - lD;
+    const extra = games - LG; const eW = Math.round(extra * winPct); const eD = Math.round((extra - eW) * 0.35);
+    const W = lW + eW; const Dr = lD + eD; const Lo = games - W - Dr;
+    const table = { pos: rank, pts: lW * 3 + lD, W: lW, D: lD, L: lL, size: L.size, key: c.league, down: !!L.down && rank > L.size - 3, up: !!L.up && rank <= 2 };
     const tags = [];
     let patch = { lastRank: rank };
     if (L.up && rank <= 2) { const up = D.LEAGUES[L.up]; patch = { ...patch, league: L.up, q: Math.max(c.q + 2, up.lo + 1), lastRank: undefined }; tags.push('up'); }
@@ -312,7 +332,7 @@
     if (S.mgr.age >= 66) dRep -= 0.6;
     S.mgr.rep = clamp(Math.round((S.mgr.rep + dRep) * 10) / 10, 20, 99);
     S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep);
-    let sacked = false;
+    let sacked = false; const awards = [];
     if (!assistant) {
       job.trust += perf * 5 + won.reduce((a, t) => a + ({ league: 28, cup: 10, continental: 32, shield: 14 }[t.type]), 0) + (tags.includes('up') ? 25 : 0) - (tags.includes('down') ? 45 : 0) - (c.q >= 84 && rank > exp + 1 ? 10 : 0) + (has('loyalist') && job.seasons >= 2 ? 4 : 0);
       if (job.ultimatum) {
@@ -321,15 +341,18 @@
       }
       job.trust = clamp(job.trust, 0, 100);
       if (job.trust < 14) sacked = true;
-      const topWin = types.includes('continental') || (L.top && rank === 1);
-      if (topWin && rnd() < 0.7) S.awards.push({ name: 'Manager of the Year', age: S.mgr.age });
+      // League award for the champion or a club that hugely outperformed; a world award for the very best.
+      if ((rank === 1 && rnd() < 0.45) || (rank <= exp - 7 && rnd() < 0.35)) awards.push({ kind: 'league', name: L.name + ' Manager of the Year', league: c.league });
+      if ((types.includes('continental') && rnd() < 0.5) || (L.top && rank === 1 && S.mgr.rep >= 80 && rnd() < 0.15)) awards.push({ kind: 'world', name: 'World Manager of the Year' });
+      awards.forEach(a => { S.awards.push({ ...a, age: S.mgr.age, clubId: c.id }); S.mgr.rep = clamp(S.mgr.rep + (a.kind === 'world' ? 1.5 : 0.5) * clamp((99 - S.mgr.rep) / 32, 0.15, 1), 20, 99); });
+      S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep);
     }
     job.seasons = (job.seasons || 0) + 1;
-    return { games, W, D: Dr, L: Lo, rank, exp, won, tags, sacked };
+    return { games, W, D: Dr, L: Lo, rank, exp, won, tags, sacked, table, awards };
   }
 
   function simulateNationalSeason() {
-    const nat = nationBy(S.mgr.nation); const rec = { P: 9, W: 0, D: 0, L: 0, stage: null, won: false };
+    const nat = nationBy(S.nt.code); const rec = { P: 9, W: 0, D: 0, L: 0, stage: null, won: false, code: nat.code };
     const wp = clamp(0.32 + (nat.q - 70) / 55 + (S.mgr.rep - 60) / 220, 0.15, 0.82);
     rec.W = clamp(Math.round(rec.P * (wp + gauss() * 0.06)), 0, rec.P); rec.D = Math.round((rec.P - rec.W) * 0.45); rec.L = rec.P - rec.W - rec.D;
     S.nt.seasons += 1;
@@ -337,28 +360,35 @@
       const score = nat.q + (S.mgr.rep - 70) * 0.12 + (has('biggame') ? 1.5 : 0) + gauss() * 5;
       const stages = [[95, 'Winners'], [91, 'Final'], [87, 'Semi-final'], [82, 'Quarter-final'], [75, 'Round of 16'], [-99, 'Group stage']];
       rec.stage = stages.find(([t]) => score >= t)[1];
-      rec.tournament = S.nt.tournaments % 2 === 0 ? 'World Cup' : 'Continental Championship';
+      rec.tournament = S.nt.tournaments % 2 === 0 ? 'World Cup' : A.regionalCup(nat.code);
       S.nt.tournaments += 1;
       const order = stages.map(s => s[1]);
-      if (!S.ntTotals.best || order.indexOf(rec.stage) < order.indexOf(S.ntTotals.best)) S.ntTotals.best = rec.stage;
+      const better = (x, y) => !y || order.indexOf(x) < order.indexOf(y);
+      if (better(rec.stage, S.ntTotals.best)) S.ntTotals.best = rec.stage;
+      rec.bestHere = true;
       rec.P += 5; rec.W += rec.stage === 'Winners' ? 5 : rec.stage === 'Group stage' ? 1 : 3; rec.D += 1; rec.L = rec.P - rec.W - rec.D;
-      if (rec.stage === 'Winners') { rec.won = true; S.mgr.rep = clamp(S.mgr.rep + 6 * clamp((99 - S.mgr.rep) / 32, 0.15, 1), 20, 99); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ name: 'International Manager of the Year', age: S.mgr.age }); }
+      if (rec.stage === 'Winners') { rec.won = true; S.mgr.rep = clamp(S.mgr.rep + 6 * clamp((99 - S.mgr.rep) / 32, 0.15, 1), 20, 99); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: S.mgr.age, nation: nat.code }); rec.award = true; }
       if ((rec.stage === 'Group stage' && nat.q >= 74) || (rec.stage === 'Round of 16' && nat.q >= 86 && rnd() < 0.5)) rec.fired = true;
     }
     ['P', 'W', 'D', 'L'].forEach(k => { S.ntTotals[k] += rec[k]; });
+    const st = S.ntStints[nat.code] || (S.ntStints[nat.code] = { P: 0, W: 0, D: 0, L: 0, best: '', from: S.mgr.age, to: S.mgr.age, titles: 0 });
+    ['P', 'W', 'D', 'L'].forEach(k => { st[k] += rec[k]; }); st.to = S.mgr.age + 1; if (rec.won) st.titles += 1;
+    if (rec.stage) { const order = ['Winners', 'Final', 'Semi-final', 'Quarter-final', 'Round of 16', 'Group stage']; if (!st.best || order.indexOf(rec.stage) < order.indexOf(st.best)) st.best = rec.stage; }
     return rec;
   }
 
   function runCycle() {
     const job = S.job; const startAge = S.mgr.age; const startRep = S.mgr.rep;
     if (has('motivator') && !job.seasons) S.form += 1;
-    const row = { age: startAge, clubId: job.clubId, role: job.role, rep: Math.round(startRep), P: 0, W: 0, D: 0, L: 0, best: 99, exp: 99, won: [], cups: [], tags: [], nt: false, seasons: 0 };
+    const row = { age: startAge, clubId: job.clubId, role: job.role, rep: Math.round(startRep), P: 0, W: 0, D: 0, L: 0, best: 99, exp: 99, won: [], cups: [], tags: [], nt: false, seasons: 0, table: [], awards: [] };
     for (let i = 0; i < S.k; i++) {
       const r = simulateSeason();
       row.seasons += 1; row.P += r.games; row.W += r.W; row.D += r.D; row.L += r.L; row.best = Math.min(row.best, r.rank); row.exp = Math.min(row.exp, Math.round(r.exp));
       r.won.forEach(t => { row.won.push(t.type); row.cups.push(t); if (job.role === 'head') S.trophies.push({ ...t, clubId: job.clubId, age: S.mgr.age }); });
       r.tags.forEach(t => row.tags.push(t));
-      if (S.nt) { const n = simulateNationalSeason(); row.nt = true; if (n.stage) row.ntStage = n.stage; if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
+      row.table.push({ ...r.table, age: S.mgr.age });
+      r.awards.forEach(a => row.awards.push(a));
+      if (S.nt) { const n = simulateNationalSeason(); row.nt = n.code; if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + n.stage; if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
       S.mgr.age += 1;
       if (r.sacked) { row.tags.push('sacked'); job.sacked = true; S.sackCount += 1; break; }
       if (S.mgr.age >= MAX_AGE) break;
@@ -393,7 +423,7 @@
     const N = lastName(); const c = club(r.clubId); const L = D.LEAGUES[r.league] || league(c); const t = r.won;
     if (r.role === 'assistant') return pick([`${N} learning the trade on the ${c.name} bench`, `${c.name} assistant ${N} tipped for big things`]);
     if (t.includes('continental')) return `${c.name} conquer the continent as ${N} lifts the ${A.continental(L.c)}`;
-    if (t.includes('world')) return `${nationBy(S.mgr.nation).name} rule the world, and ${N} is the hero`;
+    if (t.includes('world')) { const w = r.cups.find(x => x.type === 'world'); return `${nationBy(r.nt || S.mgr.nation).name} win the ${w ? w.name : 'tournament'}, and ${N} is the hero`; }
     if (t.includes('league') && t.includes('cup')) return `Double! ${N}'s ${c.name} sweep the board`;
     if (t.includes('league')) return pick([`Champions! ${N} guides ${c.name} to the ${L.name} title`, `${c.short} crowned kings as ${N} delivers the title`]);
     if (r.tags.includes('up')) return `Promotion party: ${N} takes ${c.name} up`;
@@ -484,7 +514,7 @@
       if (e.q && S.job) setClub(S.job.clubId, { q: clamp(club(S.job.clubId).q + e.q + dealer, 35, 95) });
       if (e.trust && S.job) S.job.trust = clamp(S.job.trust + e.trust, 0, 100);
       if (e.formation && p.newShape) { S.mgr.formation = p.newShape; if (S.mgr.shapes[S.mgr.shapes.length - 1] !== p.newShape) S.mgr.shapes.push(p.newShape); }
-      if (e.nt) S.nt = { seasons: 0, tournaments: 0, since: S.mgr.age };
+      if (e.nt) { S.nt = { code: p.ntCode, seasons: 0, tournaments: 0, since: S.mgr.age }; if (!S.ntOrder.includes(p.ntCode)) S.ntOrder.push(p.ntCode); }
       if (e.ultimatum && S.job) S.job.ultimatum = true;
       if (p.event.id === 'nt' && i === 1) S.ntDeclined = 3;
       if (e.resign) { S.pending = windowOffers('resigned'); S.lastWasEvent = false; return { flash: out.t, skip: true }; }
@@ -573,6 +603,7 @@
   // Layout follows the reference loop: a manager card whose numbers count up after
   // every decision, the decision itself, and a career table with every age row waiting.
   const trophyEl = (t, size = 26, extra = '') => h('span', { class: 'cup' + extra, title: (t.name || trophyName(t.type)) + (t.age ? ' · age ' + t.age : ''), html: A.trophySvg(t, size) });
+  const medalEl = (a, size = 22, extra = '') => h('span', { class: 'cup medal' + extra, title: a.name + (a.age ? ' · age ' + a.age : ''), html: A.medalSvg(a.kind, size) });
   const leagueEl = (key, size = 16) => h('span', { class: 'lg', html: A.leagueBadgeSvg(key, size) });
   const natPill = nat => h('span', { class: 'pill nat' }, h('span', { class: 'flag' }, A.flag(nat.code)), nat.code);
   const snapshot = () => ({ rep: S.mgr.rep, age: S.mgr.age, games: S.totals.P, wins: S.totals.W, wage: wage() });
@@ -580,11 +611,11 @@
   const winPct = v => v.games ? Math.round(v.wins / v.games * 100) + '%' : '—';
   const statEl = (k, label, value) => h('div', { class: 'stat' }, h('small', {}, label), h('b', { 'data-k': k }, value));
   const roleName = () => !S.job ? (S.done ? 'Retired' : 'Between jobs') : S.job.role === 'assistant' ? 'Assistant manager' : 'Head coach';
-  function caseEl(upTo = S.trophies.length) {
-    const list = S.trophies.slice(0, upTo);
-    return h('div', { class: 'case', id: 'case' }, list.length ? list.map(t => trophyEl(t, 26)) : h('span', { class: 'case-empty' }, 'Empty trophy case'));
+  function caseEl(upTo = S.trophies.length, awardsUpTo = S.awards.length) {
+    const list = S.trophies.slice(0, upTo); const meds = S.awards.slice(0, awardsUpTo);
+    return h('div', { class: 'case', id: 'case' }, list.length || meds.length ? [...list.map(t => trophyEl(t, 26)), ...meds.map(a => medalEl(a, 21))] : h('span', { class: 'case-empty' }, 'Empty trophy case'));
   }
-  function renderCard(v = snapshot(), caseUpTo) {
+  function renderCard(v = snapshot(), caseUpTo, awardsUpTo) {
     const m = S.mgr; const c = S.job ? club(S.job.clubId) : null; const nat = nationBy(m.nation);
     const box = $('#mcard'); box.innerHTML = '';
     box.style.setProperty('--club', c ? c.p : '#334155');
@@ -594,13 +625,14 @@
         h('div', { class: 'mc-id' },
           h('div', { class: 'pills' }, natPill(nat), h('span', { class: 'pill phil' }, D.PHILOSOPHIES[m.phil].name), h('span', { class: 'pill' }, m.formation), m.traits.map(tr => h('span', { class: 'pill', title: D.TRAITS[tr].name + ': ' + D.TRAITS[tr].desc }, D.TRAITS[tr].icon))),
           h('b', { class: 'mc-name' }, fullName()),
-          h('div', { class: 'mc-club' }, c ? shield(c, 22) : null, h('span', {}, c ? c.name : roleName()), c ? leagueEl(c.league, 16) : null, c ? h('small', {}, roleName()) : null)),
+          h('div', { class: 'mc-club' }, c ? shield(c, 22) : null, h('span', {}, c ? c.name : roleName()), c ? leagueEl(c.league, 16) : null, c ? h('small', {}, roleName()) : null),
+          S.nt ? h('div', { class: 'mc-club mc-nt' }, h('span', { class: 'flag' }, A.flag(S.nt.code)), h('span', {}, nationBy(S.nt.code).name), h('small', {}, 'National team')) : null),
         h('div', { class: 'mc-side' }, h('small', {}, 'Age'), h('b', { 'data-k': 'age' }, FMT.age(v.age)), h('small', {}, 'Wage'), h('b', { 'data-k': 'wage', class: 'wage' }, FMT.wage(v.wage)))),
       h('div', { class: 'mc-stats' }, statEl('games', 'Games', FMT.games(v.games)), statEl('wins', 'Wins', FMT.wins(v.wins)), statEl('winp', 'Win %', winPct(v)),
         S.job && S.job.role === 'head' && !S.done
           ? h('div', { class: 'stat trust' }, h('small', {}, 'Board'), h('div', { class: 'meter', title: `Board trust ${Math.round(S.job.trust)}%` }, h('i', { style: `width:${Math.round(S.job.trust)}%`, class: S.job.trust < 30 ? 'low' : S.job.trust > 70 ? 'high' : '' })), h('span', { class: 'goal' }, expectationLabel(c)))
           : h('div', { class: 'stat' }, h('small', {}, 'Clubs'), h('b', {}, String(S.stintOrder.length)))),
-      caseEl(caseUpTo),
+      caseEl(caseUpTo, awardsUpTo),
     );
   }
   function setVals(v) {
@@ -629,25 +661,29 @@
   function rowEl(r, fresh) {
     const delta = (r.repEnd ?? r.rep) - r.rep;
     const repCell = h('td', { class: 'rep-cell' }, h('b', {}, String(r.repEnd ?? r.rep)), delta ? h('small', { class: delta > 0 ? 'up' : 'down' }, (delta > 0 ? '+' : '') + delta) : null);
-    if (r.sabbatical) return h('tr', { class: 'sab' + (fresh ? ' fresh' : ''), title: r.headline }, h('td', { class: 'age' }, String(r.age)), h('td', {}, h('span', { class: 'cl' }, h('span', { class: 'cl-ico' }, '🌴'), h('span', { class: 'cl-name' }, 'Sabbatical'))), repCell, h('td', {}, '–'), h('td', {}, '–'), h('td'));
+    if (r.sabbatical) return h('tr', { class: 'sab' + (fresh ? ' fresh' : ''), title: r.headline }, h('td', { class: 'age' }, String(r.age)), h('td', {}, h('span', { class: 'cl' }, h('span', { class: 'cl-ico' }, '🌴'), h('span', { class: 'cl-name' }, 'Sabbatical'))), h('td', {}, '–'), h('td', {}, '–'), h('td', {}, '–'), repCell, h('td'));
+    const seasons = r.table || [];
+    const posCell = h('td', { class: 'stack' }, seasons.length ? seasons.map(x => h('span', { class: x.pos === 1 ? 'gold-text' : x.down ? 'down' : x.up ? 'up' : '', title: `${ordinal(x.pos)} of ${x.size} · ${x.W}W ${x.D}D ${x.L}L` }, ordinal(x.pos))) : '–');
+    const ptsCell = h('td', { class: 'stack' }, seasons.length ? seasons.map(x => h('span', {}, String(x.pts))) : '–');
     const c = club(r.clubId);
     const tags = [...new Set(r.tags)].filter(t => TAGS[t]).map(t => h('span', { class: 'tag ' + TAGS[t][1] }, TAGS[t][0]));
     return h('tr', { class: (fresh ? 'fresh' : '') + (r.role === 'assistant' ? ' asst' : ''), title: r.headline, style: `--club:${c.p}` },
       h('td', { class: 'age' }, String(r.age)),
-      h('td', {}, h('span', { class: 'cl' }, shield(c, 22), h('span', { class: 'cl-name' }, c.name), r.role === 'assistant' ? h('span', { class: 'tag' }, 'Asst') : null, r.nt ? h('span', { class: 'tag', title: 'National team' + (r.ntStage ? ': ' + r.ntStage : '') }, '🌍') : null, ...tags)),
-      repCell, h('td', {}, String(r.P)), h('td', {}, String(r.W)),
-      h('td', { class: 'cups' }, (r.cups || r.won.map(type => ({ type }))).map(t => trophyEl(t, 15))));
+      h('td', {}, h('span', { class: 'cl' }, shield(c, 22), h('span', { class: 'cl-name' }, c.name), r.role === 'assistant' ? h('span', { class: 'tag' }, 'Asst') : null, r.nt ? h('span', { class: 'tag nt-tag', title: nationBy(typeof r.nt === 'string' ? r.nt : S.mgr.nation).name + (r.ntStage ? ' · ' + r.ntStage : '') }, typeof r.nt === 'string' ? A.flag(r.nt) : '🌍') : null, ...tags)),
+      posCell, ptsCell, h('td', {}, String(r.W)), repCell,
+      h('td', { class: 'cups' }, (r.cups || r.won.map(type => ({ type }))).map(t => trophyEl(t, 15)), (r.awards || []).map(a => medalEl(a, 13))));
   }
   function renderTable(freshLast) {
     const body = $('#ctable'); body.innerHTML = '';
     S.rows.forEach((r, i) => body.append(rowEl(r, freshLast && i === S.rows.length - 1)));
     if (!S.done) {
-      body.append(h('tr', { class: 'now' }, h('td', { class: 'age' }, String(S.mgr.age)), h('td', { colspan: '5' }, h('em', { id: 'now-label' }, S.pending && S.pending.kind === 'event' ? 'Decision on your desk…' : 'Choosing a club…'))));
-      for (let a = S.mgr.age + S.k; a < MAX_AGE; a += S.k) body.append(h('tr', { class: 'future' }, h('td', { class: 'age' }, String(a)), h('td', { colspan: '5' })));
+      body.append(h('tr', { class: 'now' }, h('td', { class: 'age' }, String(S.mgr.age)), h('td', { colspan: '6' }, h('em', { id: 'now-label' }, S.pending && S.pending.kind === 'event' ? 'Decision on your desk…' : 'Choosing a club…'))));
+      for (let a = S.mgr.age + S.k; a < MAX_AGE; a += S.k) body.append(h('tr', { class: 'future' }, h('td', { class: 'age' }, String(a)), h('td', { colspan: '6' })));
     }
-    const nat = nationBy(S.mgr.nation); const n = S.ntTotals;
+    const lastNt = S.nt ? S.nt.code : (S.ntOrder || []).slice(-1)[0];
+    const nat = nationBy(lastNt || S.mgr.nation); const n = S.ntTotals;
     const nt = $('#nt-row'); nt.innerHTML = '';
-    nt.append(h('span', { class: 'flag big' }, A.flag(nat.code)), h('div', { class: 'grow' }, h('b', {}, nat.name), h('small', {}, S.nt ? 'In charge now' : n.P ? 'Former manager · best ' + (n.best || '—') : 'National team · not appointed')),
+    nt.append(h('span', { class: 'flag big' }, A.flag(nat.code)), h('div', { class: 'grow' }, h('b', {}, lastNt ? nat.name + ' national team' : 'National team'), h('small', {}, S.nt ? 'In charge now' + (n.best ? ' · best ' + n.best : '') : n.P ? 'Former manager · best ' + (n.best || '—') : 'Not appointed · any country can call')),
       h('span', {}, h('small', {}, 'P'), h('b', {}, String(n.P))), h('span', {}, h('small', {}, 'W'), h('b', {}, String(n.W))));
   }
   function renderReport() {
@@ -719,13 +755,14 @@
     if (lbl) { lbl.textContent = S.job ? `Simulating ${S.k > 1 ? S.k + ' seasons' : 'the season'}…` : 'A year away from the game…'; lbl.closest('tr').classList.add('sim'); }
     $('#desk').classList.add('dim'); $('#shapes').classList.add('dim');
     await wait(reduceMotion ? 50 : 450);
-    const before = snapshot(); const had = S.trophies.length; const tierBefore = tier(before.rep);
+    const before = snapshot(); const had = S.trophies.length; const hadAwards = S.awards.length; const tierBefore = tier(before.rep);
     const row = advance(); save();
     const after = snapshot();
-    renderCard(before, had); renderTable(true); renderReport();
+    renderCard(before, had, hadAwards); renderTable(true); renderReport();
     await tween(before, after, 1500);
     floatDelta(after.rep - before.rep);
-    if (S.trophies.length > had) { $('#case').replaceWith(caseEl()); [...document.querySelectorAll('#case .cup')].slice(had).forEach((el, k) => { el.classList.add('pop'); el.style.animationDelay = k * 160 + 'ms'; }); }
+    if (S.trophies.length > had || S.awards.length > hadAwards) { $('#case').replaceWith(caseEl()); const all = [...document.querySelectorAll('#case .cup')]; [...all.slice(had, S.trophies.length), ...all.slice(S.trophies.length + hadAwards)].forEach((el, k) => { el.classList.add('pop'); el.style.animationDelay = k * 160 + 'ms'; }); }
+    S.awards.slice(hadAwards).forEach((a, k) => setTimeout(() => showToast('🎖', 'Award', a.name), 500 + k * 400));
     if (row.cups.length) celebrate(row.cups);
     const tierAfter = tier(after.rep);
     if (tierAfter !== tierBefore && after.rep > before.rep) setTimeout(() => showToast('▲', 'Reputation up', tierName(after.rep) + ' manager'), 300);
@@ -757,6 +794,8 @@
     const seasons = S.rows.reduce((a, r) => a + (r.seasons || 0), 0);
     const order = ['world', 'continental', 'shield', 'league', 'cup'];
     const groups = {}; S.trophies.forEach(x => { const k = x.type + '|' + (x.name || ''); (groups[k] = groups[k] || []).push(x); });
+    const ag = {}; S.awards.forEach(a => { (ag[a.name] = ag[a.name] || []).push(a); });
+    const awardGroups = Object.values(ag).sort((a, b) => ['world', 'intl', 'league'].indexOf(a[0].kind) - ['world', 'intl', 'league'].indexOf(b[0].kind));
     const honours = Object.values(groups).sort((a, b) => order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length);
     const sumStat = (label, value) => h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, String(value)));
     box.append(
@@ -768,7 +807,9 @@
             h('div', { class: 'archetype' }, lg.title), h('p', { class: 'muted' }, lg.blurb)),
           h('div', { class: 'sum-badges' }, h('div', { class: 'rep-badge ' + tier(m.peak) }, h('small', {}, 'Peak'), h('b', {}, String(Math.round(m.peak)))), h('div', { class: 'legacy-score' }, h('small', {}, 'Legacy'), h('b', {}, String(lg.score))))),
         h('div', { class: 'sum-side' },
-          h('div', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('span', { class: 'flag big' }, A.flag(nat.code)), h('b', {}, nat.name)), h('div', { class: 'mc-stats three' }, sumStat('Games', S.ntTotals.P), sumStat('Wins', S.ntTotals.W), sumStat('Best', S.ntTotals.best || '—'))),
+          h('div', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('b', {}, 'International career')),
+            (S.ntOrder || []).length ? h('div', { class: 'nt-list' }, S.ntOrder.map(code => { const st = S.ntStints[code] || { P: 0, W: 0, best: '' }; const nn = nationBy(code); return h('div', { class: 'nt-item' }, h('span', { class: 'flag big' }, A.flag(code)), h('div', { class: 'grow' }, h('b', {}, nn.name), h('small', {}, `Age ${st.from}–${st.to} · best ${st.best || '—'}`)), h('span', {}, h('small', {}, 'P'), h('b', {}, String(st.P))), h('span', {}, h('small', {}, 'W'), h('b', {}, String(st.W)))); })) : h('span', { class: 'case-empty' }, 'Never managed a national team')),
+          h('div', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('b', {}, 'Awards')), awardGroups.length ? h('div', { class: 'honours' }, awardGroups.map(list => h('div', { class: 'honour' }, medalEl(list[0], 26), h('div', {}, h('b', {}, '×' + list.length), h('small', {}, list[0].name))))) : h('span', { class: 'case-empty' }, 'No individual awards')),
           h('div', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('b', {}, 'Honours')), honours.length ? h('div', { class: 'honours' }, honours.map(list => h('div', { class: 'honour' }, trophyEl(list[0], 30), h('div', {}, h('b', {}, '×' + list.length), h('small', {}, list[0].name || trophyName(list[0].type)))))) : h('span', { class: 'case-empty' }, 'Empty trophy case')))),
       h('div', { class: 'mc-stats six' }, sumStat('Seasons', seasons), sumStat('Games', t.P), sumStat('Wins', t.W), sumStat('Win %', t.P ? Math.round(t.W / t.P * 100) + '%' : '—'), sumStat('Clubs', S.stintOrder.length), sumStat('Countries', S.countries.length)),
       h('div', { class: 'club-tiles' }, S.stintOrder.map(id => {

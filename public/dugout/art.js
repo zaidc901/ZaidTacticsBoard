@@ -69,6 +69,7 @@
     else if (t.type === 'cup') { shape = 'urn'; kind = 'silver'; a = L ? L.a : '#1e3a8a'; b = L ? L.b : '#e2e8f0'; }
     else if (t.type === 'continental') { const s = SOUTH.includes(t.country); shape = s ? 'ball' : 'ears'; kind = s ? 'gold' : 'silver'; a = s ? '#0b3d91' : '#0a1f5c'; b = s ? '#ffd400' : '#c6d4ff'; }
     else if (t.type === 'shield') { shape = 'tall'; kind = 'silver'; a = '#f26b00'; b = '#1f1f1f'; }
+    else if (t.name && t.name !== 'World Cup') { shape = 'urn'; kind = 'gold'; a = '#0f7a3b'; b = '#f4c430'; }
     else { shape = 'globe'; kind = 'gold'; a = '#0f7a3b'; b = '#f4c430'; }
     const g = 'dg' + (++uid);
     return `<svg class="trophy-svg" viewBox="0 0 40 48" width="${size}" height="${size * 1.2}" aria-hidden="true"><defs>${metal(g, kind)}</defs>${SHAPES[shape](g, a, b)}</svg>`;
@@ -81,5 +82,18 @@
     return `<svg class="league-svg" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${L.a}"/><stop offset="1" stop-color="${L.a}" stop-opacity=".78"/></linearGradient></defs><rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="url(#${g})" stroke="${L.b}" stroke-width="2"/><path d="M20 6.5l1.5 3 3.3.4-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.4z" fill="${L.b}"/><text x="20" y="31" text-anchor="middle" font-size="${fs}" font-weight="900" fill="#fff" font-family="system-ui,sans-serif" letter-spacing="-.3">${L.mark}</text></svg>`;
   }
 
-  window.DUGOUT_ART = { trophySvg, leagueBadgeSvg, flag, CUPS, continental, secondTier, LEAGUE_ART };
+  // National-team tournaments by confederation (real names, text only).
+  const CONFED = { uefa: ['ENG', 'ESP', 'FRA', 'GER', 'POR', 'NED', 'BEL', 'ITA', 'CRO', 'SUI', 'DEN', 'TUR', 'AUT', 'NOR', 'SCO', 'WAL', 'IRL', 'GRE', 'POL', 'SRB', 'SWE', 'UKR'], conmebol: ['ARG', 'BRA', 'URU', 'COL', 'ECU', 'CHI'], caf: ['MAR', 'SEN', 'NGA', 'EGY', 'GHA', 'CIV'], afc: ['JPN', 'KOR', 'KSA', 'IRQ', 'AUS'], concacaf: ['USA', 'MEX', 'CAN'] };
+  const REGIONAL = { uefa: 'European Championship', conmebol: 'Copa América', caf: 'Africa Cup of Nations', afc: 'Asian Cup', concacaf: 'Gold Cup' };
+  const regionalCup = code => REGIONAL[Object.keys(CONFED).find(k => CONFED[k].includes(code))] || 'Nations Cup';
+
+  // Medals for individual awards: gold for world awards, silver-blue for league and international ones.
+  function medalSvg(kind, size = 24) {
+    const g = 'md' + (++uid);
+    const world = kind === 'world';
+    const ribbonA = world ? '#1d4ed8' : kind === 'intl' ? '#0f7a3b' : '#7c3aed', ribbonB = world ? '#facc15' : '#e2e8f0';
+    return `<svg class="medal-svg" viewBox="0 0 40 48" width="${size}" height="${size * 1.2}" aria-hidden="true"><defs>${metal(g, world ? 'gold' : 'silver')}</defs><path d="M10 0h9l4 14h-9z" fill="${ribbonA}"/><path d="M30 0h-9l-4 14h9z" fill="${ribbonB}"/><path d="M12.5 0h3l3.8 13h-3z" fill="${ribbonB}" opacity=".7"/><circle cx="20" cy="30" r="14" fill="url(#${g})"/><circle cx="20" cy="30" r="10.5" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.2"/><path d="M20 22.5l2.3 4.7 5.1.6-3.8 3.5 1 5-4.6-2.6-4.6 2.6 1-5-3.8-3.5 5.1-.6z" fill="${world ? '#8a5a0b' : '#5f6b7a'}" opacity=".85"/></svg>`;
+  }
+
+  window.DUGOUT_ART = { trophySvg, leagueBadgeSvg, medalSvg, flag, CUPS, continental, secondTier, regionalCup, LEAGUE_ART };
 })();
