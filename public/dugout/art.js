@@ -26,10 +26,30 @@
     MEX1: { a: '#0a2a1f', b: '#c8a24b', mark: 'MX', trophy: 'classic' },
     KSA1: { a: '#0b5d3b', b: '#c9a227', mark: 'SPL', trophy: 'tall' },
     JPN1: { a: '#d7000f', b: '#ffffff', mark: 'J1', trophy: 'classic' },
+    ENG4: { a: '#5b2b82', b: '#f1f1f1', mark: 'L2', trophy: 'classic' },
+    GER3: { a: '#1f2937', b: '#facc15', mark: '3L', trophy: 'classic' },
+    AUT1: { a: '#c8102e', b: '#ffffff', mark: 'ÖBL', trophy: 'tall' },
+    SUI1: { a: '#e30613', b: '#ffffff', mark: 'SSL', trophy: 'classic' },
+    DEN1: { a: '#0b3d91', b: '#e4002b', mark: 'SL', trophy: 'classic' },
+    NOR1: { a: '#002868', b: '#ef2b2d', mark: 'ES', trophy: 'tall' },
+    SWE1: { a: '#005b99', b: '#fecc02', mark: 'AS', trophy: 'classic' },
+    POL1: { a: '#1d2b4f', b: '#dc143c', mark: 'EK', trophy: 'plate' },
+    CRO1: { a: '#171796', b: '#ff0000', mark: 'HNL', trophy: 'classic' },
+    SRB1: { a: '#0c4076', b: '#c6363c', mark: 'SSL', trophy: 'classic' },
+    UKR1: { a: '#0057b7', b: '#ffd700', mark: 'UPL', trophy: 'tall' },
+    KOR1: { a: '#0f1e5a', b: '#e4002b', mark: 'K1', trophy: 'tall' },
+    AUS1: { a: '#1a1a2e', b: '#f2c230', mark: 'AL', trophy: 'plate' },
+    EGY1: { a: '#9b111e', b: '#f4c430', mark: 'EPL', trophy: 'classic' },
+    MAR1: { a: '#006233', b: '#c1272d', mark: 'BP', trophy: 'classic' },
+    COL1: { a: '#003893', b: '#fcd116', mark: 'COL', trophy: 'classic' },
+    URU1: { a: '#3e7ec4', b: '#fcd116', mark: 'URU', trophy: 'classic' },
+    CHI1: { a: '#0039a6', b: '#d52b1e', mark: 'CHI', trophy: 'classic' },
+    ECU1: { a: '#1d3b8b', b: '#ffdd00', mark: 'LP', trophy: 'tall' },
   };
   // Real competition names (text only), keyed by country.
-  const CUPS = { ENG: 'FA Cup', ESP: 'Copa del Rey', ITA: 'Coppa Italia', GER: 'DFB-Pokal', FRA: 'Coupe de France', POR: 'Taça de Portugal', NED: 'KNVB Cup', TUR: 'Turkish Cup', SCO: 'Scottish Cup', BEL: 'Belgian Cup', GRE: 'Greek Cup', USA: 'US Open Cup', BRA: 'Copa do Brasil', ARG: 'Copa Argentina', MEX: 'Copa MX', KSA: "King's Cup", JPN: "Emperor's Cup" };
-  const SOUTH = ['BRA', 'ARG'];
+  const CUPS = { ENG: 'FA Cup', ESP: 'Copa del Rey', ITA: 'Coppa Italia', GER: 'DFB-Pokal', FRA: 'Coupe de France', POR: 'Taça de Portugal', NED: 'KNVB Cup', TUR: 'Turkish Cup', SCO: 'Scottish Cup', BEL: 'Belgian Cup', GRE: 'Greek Cup', USA: 'US Open Cup', BRA: 'Copa do Brasil', ARG: 'Copa Argentina', MEX: 'Copa MX', KSA: "King's Cup", JPN: "Emperor's Cup", AUT: 'ÖFB Cup', SUI: 'Swiss Cup', DEN: 'Danish Cup', NOR: 'Norwegian Cup', SWE: 'Svenska Cupen', POL: 'Polish Cup', CRO: 'Croatian Cup', SRB: 'Serbian Cup', UKR: 'Ukrainian Cup', KOR: 'Korea Cup', AUS: 'Australia Cup', EGY: 'Egypt Cup', MAR: 'Throne Cup', COL: 'Copa Colombia', URU: 'Copa AUF Uruguay', CHI: 'Copa Chile', ECU: 'Copa Ecuador' };
+  const SOUTH = ['BRA', 'ARG', 'COL', 'URU', 'CHI', 'ECU'];
+  const isSouth = c => SOUTH.includes(c);
   const continental = c => SOUTH.includes(c) ? 'Copa Libertadores' : 'Champions League';
   const secondTier = c => SOUTH.includes(c) ? 'Copa Sudamericana' : 'Europa League';
 
@@ -96,5 +116,5 @@
     return `<svg class="medal-svg" viewBox="0 0 40 48" width="${size}" height="${size * 1.2}" aria-hidden="true"><defs>${metal(g, world ? 'gold' : 'silver')}</defs><path d="M10 0h9l4 14h-9z" fill="${ribbonA}"/><path d="M30 0h-9l-4 14h9z" fill="${ribbonB}"/><path d="M12.5 0h3l3.8 13h-3z" fill="${ribbonB}" opacity=".7"/><circle cx="20" cy="30" r="14" fill="url(#${g})"/><circle cx="20" cy="30" r="10.5" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.2"/><path d="M20 22.5l2.3 4.7 5.1.6-3.8 3.5 1 5-4.6-2.6-4.6 2.6 1-5-3.8-3.5 5.1-.6z" fill="${world ? '#8a5a0b' : '#5f6b7a'}" opacity=".85"/></svg>`;
   }
 
-  window.DUGOUT_ART = { trophySvg, leagueBadgeSvg, medalSvg, flag, CUPS, continental, secondTier, regionalCup, confedOf, CONFED, LEAGUE_ART };
+  window.DUGOUT_ART = { trophySvg, leagueBadgeSvg, medalSvg, flag, CUPS, continental, secondTier, regionalCup, confedOf, CONFED, isSouth, LEAGUE_ART };
 })();
