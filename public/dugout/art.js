@@ -86,6 +86,7 @@
   const CONFED = { uefa: ['ENG', 'ESP', 'FRA', 'GER', 'POR', 'NED', 'BEL', 'ITA', 'CRO', 'SUI', 'DEN', 'TUR', 'AUT', 'NOR', 'SCO', 'WAL', 'IRL', 'GRE', 'POL', 'SRB', 'SWE', 'UKR'], conmebol: ['ARG', 'BRA', 'URU', 'COL', 'ECU', 'CHI'], caf: ['MAR', 'SEN', 'NGA', 'EGY', 'GHA', 'CIV'], afc: ['JPN', 'KOR', 'KSA', 'IRQ', 'AUS'], concacaf: ['USA', 'MEX', 'CAN'] };
   const REGIONAL = { uefa: 'European Championship', conmebol: 'Copa América', caf: 'Africa Cup of Nations', afc: 'Asian Cup', concacaf: 'Gold Cup' };
   const regionalCup = code => REGIONAL[Object.keys(CONFED).find(k => CONFED[k].includes(code))] || 'Nations Cup';
+  const confedOf = code => Object.keys(CONFED).find(k => CONFED[k].includes(code)) || 'uefa';
 
   // Medals for individual awards: gold for world awards, silver-blue for league and international ones.
   function medalSvg(kind, size = 24) {
@@ -95,5 +96,5 @@
     return `<svg class="medal-svg" viewBox="0 0 40 48" width="${size}" height="${size * 1.2}" aria-hidden="true"><defs>${metal(g, world ? 'gold' : 'silver')}</defs><path d="M10 0h9l4 14h-9z" fill="${ribbonA}"/><path d="M30 0h-9l-4 14h9z" fill="${ribbonB}"/><path d="M12.5 0h3l3.8 13h-3z" fill="${ribbonB}" opacity=".7"/><circle cx="20" cy="30" r="14" fill="url(#${g})"/><circle cx="20" cy="30" r="10.5" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.2"/><path d="M20 22.5l2.3 4.7 5.1.6-3.8 3.5 1 5-4.6-2.6-4.6 2.6 1-5-3.8-3.5 5.1-.6z" fill="${world ? '#8a5a0b' : '#5f6b7a'}" opacity=".85"/></svg>`;
   }
 
-  window.DUGOUT_ART = { trophySvg, leagueBadgeSvg, medalSvg, flag, CUPS, continental, secondTier, regionalCup, LEAGUE_ART };
+  window.DUGOUT_ART = { trophySvg, leagueBadgeSvg, medalSvg, flag, CUPS, continental, secondTier, regionalCup, confedOf, CONFED, LEAGUE_ART };
 })();
