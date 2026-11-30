@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#070b14">
+  <meta name="theme-color" content="#0a0f1e">
   <meta name="description" content="Build an FM26/FM27-style tactic with separate in and out of possession shapes and roles, then get it rated: forward movement, partnerships, responsibilities, passing lanes, risk and transition.">
   <title>Tactic Rater FM27 (WIP) — ZaidTacticsBoard</title>
   <link rel="icon" type="image/png" href="../ZTBLogo.png">
@@ -14,56 +14,71 @@
 </head>
 <body>
   <div class="wip-ribbon" role="note"><b>WORK IN PROGRESS</b><span>This tool is still being built. Scores, roles and feedback may change, and bugs are expected.</span></div>
-  <div class="wrap">
-    <header class="top">
-      <a class="brand" href="../" aria-label="Back to ZaidTacticsBoard">
-        <img src="../ZTBLogo.png" alt="" width="34" height="34">
-        <div><small>ZAIDTACTICSBOARD</small><h1>TACTIC <span>RATER</span> <em class="wip">WIP · FM27</em></h1></div>
-      </a>
-      <nav>
-        <button class="text-button" id="help-open" type="button">How it rates</button>
-        <a class="text-button" href="../#board">Tactics board</a>
-      </nav>
-    </header>
 
-    <p class="banner"><b class="banner-title">⚠ Work in progress, not a finished tool.</b> Roles, positions, behaviour tags and instructions follow FM26/FM27. Sports Interactive does not publish its match engine maths, so every score is a transparent estimate built on the FM24-era Rate My Tactic method. <button class="link" id="help-open-2" type="button">How it rates</button></p>
+  <header class="topnav">
+    <a class="brand" href="../" aria-label="Back to ZaidTacticsBoard">
+      <img src="../ZTBLogo.png" alt="" width="30" height="30">
+      <span class="brand-text"><small>ZAIDTACTICSBOARD</small><b>Tactic Rater <em class="wip">WIP · FM27</em></b></span>
+    </a>
+    <nav>
+      <button class="nav-btn" id="help-open" type="button">How it rates</button>
+      <a class="nav-btn" href="../#board">Tactics board</a>
+    </nav>
+  </header>
 
-    <!-- FM27-style top bar: tactic slot, style, mentality -->
-    <section class="slotbar" aria-label="Tactic">
-      <div class="slot-id"><span class="slot-num">1</span><div class="slot-text"><input id="t-name" maxlength="40" autocomplete="off" aria-label="Tactic name"><small id="t-shape"></small></div></div>
-      <label class="field"><span>Tactical Style</span><select id="t-style"></select></label>
-      <label class="field"><span>Mentality</span><select id="t-mentality"></select></label>
-      <label class="field"><span>Strength vs opponent</span><select id="t-strength"></select></label>
-      <div class="slot-summary" id="t-summary" aria-live="polite"></div>
-    </section>
+  <main class="wrap">
+    <p class="crumbs">Match Day <span>›</span> Tactics Planner</p>
 
-    <div class="screen-tabs" role="tablist" aria-label="Tactics screen">
-      <button role="tab" data-screen="shape" class="on">Team Shape</button>
-      <button role="tab" data-screen="instructions">Team Instructions</button>
-    </div>
-
-    <section class="screen" id="screen-shape">
-      <aside class="panel squad" id="squad" aria-label="Positions and roles"></aside>
-      <div class="panel shape-centre">
-        <div class="view-tabs" role="tablist" aria-label="Team shape view">
-          <button role="tab" data-view="combined">Combined</button>
-          <button role="tab" data-view="ip" class="on">In Possession</button>
-          <button role="tab" data-view="oop">Out of Possession</button>
-          <button role="tab" data-view="both">Both</button>
+    <!-- FM27-style Tactics Planner card -->
+    <section class="planner" aria-label="Tactics planner">
+      <div class="planner-head">
+        <div class="head-row">
+          <div class="slot-id">
+            <span class="slot-num">1</span>
+            <div class="slot-text"><input id="t-name" maxlength="40" autocomplete="off" aria-label="Tactic name"><small id="t-shape"></small></div>
+          </div>
+          <label class="hsel"><select id="t-style" aria-label="Tactical style"></select><span>Style</span></label>
+          <label class="hsel"><select id="t-mentality" aria-label="Mentality"></select><span>Mentality</span></label>
+          <label class="hsel"><select id="t-strength" aria-label="Strength against the opponent"></select><span>vs opponent</span></label>
+          <div class="head-meters" id="t-meters"></div>
         </div>
-        <div class="pitches" id="pitches"></div>
+        <div class="head-row tabs-row">
+          <div class="screen-tabs" role="tablist" aria-label="Tactics screen">
+            <button role="tab" data-screen="shape" class="on">Team Shape</button>
+            <button role="tab" data-screen="instructions">Team Instructions</button>
+          </div>
+          <button class="hbtn" type="button" id="jump-report"></button>
+        </div>
       </div>
-      <aside class="panel rolecard" id="rolecard" aria-label="Role details"></aside>
+
+      <div class="planner-body">
+        <section class="screen screen-shape" id="screen-shape">
+          <div class="pitch-panel" id="pitch-panel">
+            <div class="view-tabs" role="tablist" aria-label="Team shape view">
+              <button role="tab" data-view="combined">Combined</button>
+              <button role="tab" data-view="ip" class="on">In Possession</button>
+              <button role="tab" data-view="oop">Out of Possession</button>
+              <button role="tab" data-view="both">Both</button>
+            </div>
+            <div class="pitches" id="pitches"></div>
+          </div>
+          <div class="table-panel">
+            <div class="table-head"><span class="pill-btn">Selection info</span><span class="hint">Pick a row or a player on the pitch to see their roles.</span></div>
+            <div class="sel-table" id="squad" role="table" aria-label="Positions and roles"></div>
+            <div class="rolecard" id="rolecard" aria-label="Role details"></div>
+          </div>
+        </section>
+
+        <section class="screen screen-ti" id="screen-instructions" hidden>
+          <div class="pitch-panel visualiser" id="visualiser" aria-label="Visualiser"></div>
+          <div class="ti-centre" id="ti-centre"></div>
+          <aside class="ti-overview" id="ti-overview" aria-label="Instruction overview"></aside>
+        </section>
+      </div>
     </section>
 
-    <section class="screen" id="screen-instructions" hidden>
-      <aside class="panel visualiser" id="visualiser" aria-label="Visualiser"></aside>
-      <div class="panel ti-centre" id="ti-centre"></div>
-      <aside class="panel ti-overview" id="ti-overview" aria-label="Instruction overview"></aside>
-    </section>
-
-    <h2 class="section-title">Tactic analysis</h2>
-    <section class="analysis" id="analysis" aria-label="Tactic analysis"></section>
+    <!-- Report -->
+    <section class="report" id="report" aria-label="Tactic report"></section>
 
     <div class="actions bottom-actions">
       <button class="btn" id="share" type="button">Copy share link</button>
@@ -72,22 +87,24 @@
       <span class="note" id="action-note" aria-live="polite"></span>
     </div>
 
+    <p class="disclaimer"><b>⚠ Work in progress, not a finished tool.</b> Roles, positions, behaviour tags and instructions follow FM26/FM27, and the layout follows the in-game Tactics Planner. Sports Interactive does not publish its match engine maths, so every score is a transparent estimate built on the FM24-era Rate My Tactic method.</p>
+
     <footer class="foot">
       <span>Not affiliated with or endorsed by Sports Interactive or SEGA. Football Manager is their trademark. Role data checked against the FM Sidekick role database and FM27 guides; behaviour values are this tool's own model.</span>
       <small class="inspiration">Inspired by <a href="https://ratemytactic.web.app/en" target="_blank" rel="noopener noreferrer">Rate My Tactic</a>, which built on the guides at <a href="https://www.guidetofm.com" target="_blank" rel="noopener noreferrer">guidetofm.com</a> and <a href="https://www.guidetofootball.com" target="_blank" rel="noopener noreferrer">guidetofootball.com</a>.</small>
     </footer>
-  </div>
+  </main>
 
   <dialog id="help">
     <h3>How the rating works</h3>
     <p>Each player has a slot and a role in each phase. The rater works out where that player actually ends up (an Inside Wing-Back moves into midfield, a False Nine drops to the AM line, a Tracking Winger drops deeper) and what job the role does there.</p>
     <ol>
-      <li><b>Forward movement.</b> Penetration counts players getting forward, solidity counts players staying behind the ball, support counts players around the ball. Wide players count double for their own flank. Colours show how far each score sits above its target, in half-point steps.</li>
-      <li><b>Positional responsibilities.</b> Each zone needs certain jobs done in each phase. A role performs a job (counts 1) or contributes (counts ½). Jobs covered only by roles doing them atypically get a caveat.</li>
-      <li><b>Partnerships.</b> Nearby players are paired and typed as direct, overlapping or interchanging, with a risk level. Central attack and the flanks need partnerships that penetrate space; central midfield needs one that retains solidity. Some types suit some playing styles better than others.</li>
-      <li><b>Relative risk.</b> Every instruction, the mentality and some roles add high-risk or low-risk points, in and out of possession. The right total depends on how strong you are compared with the opponent.</li>
+      <li><b>Attacking movement.</b> Penetration counts players getting forward, solidity counts players staying behind the ball, support counts players around the ball. Wide players count double for their own flank.</li>
+      <li><b>Jobs covered.</b> Each zone needs certain jobs done in each phase. A role performs a job (counts 1) or contributes (counts ½). Jobs covered only by roles doing them atypically get a caveat.</li>
+      <li><b>Partnerships.</b> Nearby players are paired and typed as direct, overlapping or interchanging, with a risk level. Central attack and the flanks need partnerships that get in behind; central midfield needs one that keeps the team solid. Some types suit some playing styles better than others.</li>
+      <li><b>Risk.</b> Every instruction, the mentality and some roles add high-risk or low-risk points, in and out of possession. The right total depends on how strong you are compared with the opponent.</li>
       <li><b>Transition.</b> Attacking and defensive transition settings are checked against your partnerships and risk, and the distance each player travels between the two shapes is measured.</li>
-      <li><b>Defensive shape and passing lanes.</b> Pressing, bodies behind the ball, counter threat and flank tracking out of possession; passing options, triangles and line-breaking lanes in possession.</li>
+      <li><b>Defending and passing lanes.</b> Pressing, bodies behind the ball, counter threat and flank cover without the ball; passing options, triangles and line-breaking lanes with it.</li>
       <li><b>Stars.</b> Five stars only when there are no warnings, as in Rate My Tactic. Otherwise the stars follow the overall mark.</li>
     </ol>
     <p class="muted">In FM27 each player also gets role stars from attributes and positional familiarity. This tool rates the tactic, not players, so it does not show those.</p>

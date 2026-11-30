@@ -16,7 +16,8 @@ The rating method and its sections:
 
 - **Roles:** duties are gone. Every player has an In Possession role and an Out of Possession role, each with its own position. Role names, positions, behaviour tags, locked instructions and key attributes were checked against the FM Sidekick role database (FM26 data) and FM27 guides.
 - **Instructions:** the FM26/FM27 team instructions, grouped by phase (Overview, Build-Up, Progression, Final Third; Overview, High Press, Mid Block, Low Block), plus FM27's box-attacking player instructions.
-- **Layout:** a slot bar with Tactical Style and Mentality, a Team Shape screen with Combined / In Possession / Out of Possession / Both views, and a Team Instructions screen with a Visualiser, instruction tiles and an Overview list.
+- **Layout:** follows the official FM26/FM27 Tactics Planner screenshots on footballmanager.com, with the colours taken from those images. It has a green header with the tactic slot, Style and Mentality, Intensity and Complexity meters, and Team Shape / Team Instructions tabs. Team Shape has a green pitch panel with Combined / In Possession / Out of Possession / Both views and a selection table with position-coloured role pills. Team Instructions has a Visualiser split into thirds, instruction tiles and an Overview with Select buttons. Midfield's blue pill colour is a guess, because none of the screenshots shows a midfield-row pill.
+- **Report:** a plain-English report replaces the dense panels. It has the grade and six part scores, a "Start here" list of the three biggest issues, each with a button that opens the screen where it can be fixed, and tabbed detail sections.
 - **New analysis:** responsibilities out of possession, defensive shape, the distance each player travels between the two shapes, passing lanes (options, triangles, line-breaking lanes), Tactical Complexity and intensity.
 
 ## Limits
