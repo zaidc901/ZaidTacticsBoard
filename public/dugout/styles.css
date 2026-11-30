@@ -305,6 +305,19 @@ nav { display: flex; gap: 4px; }
 @keyframes deal { from { opacity: 0; transform: translateY(18px) scale(.94) rotate(-2deg); } to { opacity: 1; transform: none; } }
 .ctable td.stack .gold-text { text-shadow: 0 0 10px #fcd34d88; }
 
+/* Tournament run */
+.memo-tour .stamp { color: #047857; border-color: #047857; }
+.tour { list-style: none; margin: 10px 0 8px; padding: 0; display: grid; gap: 5px; }
+.tm { display: grid; grid-template-columns: 92px auto 44px auto minmax(0, 1fr) auto; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 10px; background: #fff; box-shadow: 0 1px 0 #0000000d, inset 4px 0 0 #94a3b8; font-size: 13px; animation: deal .35s ease backwards; }
+.tm.w { box-shadow: 0 1px 0 #0000000d, inset 4px 0 0 #10b981; } .tm.l { box-shadow: 0 1px 0 #0000000d, inset 4px 0 0 #ef4444; } .tm.d { box-shadow: 0 1px 0 #0000000d, inset 4px 0 0 #94a3b8; } .tm.q { box-shadow: 0 0 0 2px #f59e0b, inset 4px 0 0 #f59e0b; }
+.tm-round { font-size: 10px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--paper-muted); }
+.tm b { text-align: center; font: 900 15px var(--display); font-variant-numeric: tabular-nums; }
+.tm-opp { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm em { font-style: normal; font-size: 11px; font-weight: 900; }
+.tm.w em { color: #047857; } .tm.l em { color: #b91c1c; } .tm.d em { color: #475569; } .tm.q em { color: #a16207; }
+.tour-good { background: linear-gradient(90deg, #a16207, #ca8a04); } .tour-gold { background: linear-gradient(90deg, #047857, #059669); } .tour-bad { background: #334155; }
+.tour-fired { margin-top: 8px; font-size: 13px; font-weight: 800; color: #b91c1c; text-align: center; }
+
 /* Mini-games */
 .minigame .memo-title .shield { margin-top: 2px; }
 .mg-bar { position: relative; height: 34px; margin: 14px 4px 12px; border-radius: 10px; background: linear-gradient(90deg, #fecaca, #fee2e2 50%, #fecaca); box-shadow: inset 0 0 0 1px #0001; cursor: pointer; }
@@ -461,6 +474,8 @@ dialog b { color: var(--ink); }
   .ctable td.stack { font-size: 10px; }
   .ctable td { padding: 0 3px; font-size: 12px; }
   .ctable .tag { display: none; }
+  .ctable .tag.nt-tag { display: inline-block; }
+  .tm { grid-template-columns: 70px auto 38px auto minmax(0, 1fr); font-size: 12px; } .tm em { display: none; }
   .sum-hero { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 18px; }
   .sum-hero .pills { justify-content: center; }
   .sum-badges { grid-auto-flow: column; align-items: center; }
