@@ -86,6 +86,19 @@ A manager career simulator in `public/dugout/` (served at `https://zaidtacticsbo
 - **Difficulty:** the typical career peaks around REP 73–77, roughly one in seven random careers wins nothing, and world class happens in roughly 4–15% depending on how well you play. The knobs live in the `BAL` block in `game.js`; see `docs/dugout-review.md`.
 - **Tests:** `node --test tests/dugout/game.test.cjs` simulates thousands of careers headlessly and checks data integrity and difficulty targets.
 
+## Tactic Rater (work in progress)
+
+**Status: WIP.** A Football Manager 27 tactic analyser in `public/tactic-rater/` (served at `https://zaidtacticsboard.com/tactic-rater/`). The page carries a WIP ribbon and the home card is tagged "WIP · FM27". Scores, role data and feedback are still being tuned.
+
+It is inspired by [Rate My Tactic](https://ratemytactic.web.app/en) (FM24) and credited in the page footer. It rebuilds that method for FM26/FM27, where duties are gone and every player has an In Possession and an Out of Possession role. See `docs/tactic-rater-review.md` for what was kept and what was changed.
+
+- **Screen (laid out like FM26/FM27):** a slot bar with tactic name, Tactical Style and Mentality; a Team Shape screen with a positions list holding IP and OOP role dropdowns, Combined / In Possession / Out of Possession / Both pitch views, and a role card (tags, description, locked player instructions, key attributes, FM27 box-attacking instructions); a Team Instructions screen with a Visualiser split into thirds, instruction tiles per phase and an Overview list.
+- **Role data:** 38 IP and 35 OOP roles. Names, positions, behaviour tags, locked instructions and key attributes were checked against the FM Sidekick role database (FM26 data) and FM27 guides.
+- **Analysis:** forward movement scores with half-point colour bands, positional responsibilities in both phases with atypical caveats, partnerships (direct, overlapping, interchanging) checked against each zone's aim and the playing style, relative risk, transition consistency, defensive shape, passing lanes, intensity, Tactical Complexity, an overall mark, and stars (five only when there are no warnings).
+- **Caveat:** Sports Interactive does not publish its match engine maths, so behaviour values and targets in `data.js` and `engine.js` are this tool's own model.
+- **Sharing:** state is saved in localStorage; "Copy share link" encodes the tactic in the URL hash. "Open shape on Tactics Board" uses the same `ztb:dugout-handoff` key as The Dugout.
+- **Tests:** `node --test tests/tactic-rater/engine.test.cjs`.
+
 ## Usage Guide
 
 1. Use the right inspector to edit the pitch, squads, preset teams, selected players, scenes, and exports. You can also switch to a bottom menu or hide it.

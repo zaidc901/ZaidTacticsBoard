@@ -997,6 +997,12 @@ input[type='color'] { min-height: 2.25rem; border-radius: .75rem; border: 1px so
 .home-tag.is-live { border-color: #bfe3d3; background: #ecf8f2; color: #17664f; }
 .home-tag.is-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #22a06b; box-shadow: 0 0 0 3px #22a06b33; animation: home-live 2s ease-in-out infinite; }
 .studio-home-dark .home-tag.is-live { border-color: #2c5a49; background: #18302a; color: #8fd6b6; }
+.home-tag.is-wip { border-color: #f2d48a; background: #fff6dc; color: #8a5a00; font-weight: 800; letter-spacing: .04em; }
+.studio-home-dark .home-tag.is-wip { border-color: #6b5418; background: #2e2610; color: #f6cf6b; }
+.home-wip-inline { font-size: .6em; font-weight: 700; color: #a06a00; vertical-align: middle; }
+.studio-home-dark .home-wip-inline { color: #f6cf6b; }
+.home-icon-rater { color: #9a3b6a; background: #fbeff5; }
+.studio-home-dark .home-icon-rater { color: #f0a6c8; }
 @keyframes home-live { 50% { box-shadow: 0 0 0 5px #22a06b11; } }
 .home-project-card { position: relative; transition: border-color .18s, box-shadow .18s, transform .18s; }
 .home-project-card:hover { border-color: color-mix(in srgb, var(--home-accent) 45%, var(--home-border)); box-shadow: 0 12px 30px #1b2b3312; transform: translateY(-2px); }

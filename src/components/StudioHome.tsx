@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, BarChart3, CalendarDays, Gamepad2, Layers3, Medal, Moon, MoveUpRight, Palette, PenTool, Play, Shirt, Sun, Timer, Trophy, Video } from 'lucide-react';
+import { ArrowDown, ArrowRight, BarChart3, CalendarDays, Gamepad2, Gauge, Layers3, Medal, Moon, MoveUpRight, Palette, PenTool, Play, Shirt, Sun, Timer, Trophy, Video } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useStudioTheme } from '../hooks/useStudioTheme';
 
@@ -248,11 +248,17 @@ export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonaliz
             <p>Draw passes, runs and player spotlights on your clips, freeze key moments, and export.</p>
             <button type="button" className="home-project-link" onClick={onOpenVideo}>Open the video editor <ArrowRight size={16} /></button>
           </article>
+          <article className="home-project-card">
+            <div className="home-project-top"><span className="home-project-icon home-icon-rater"><Gauge size={21} /></span><span className="home-tag is-wip">WIP · FM27</span></div>
+            <h3>Tactic Rater <span className="home-wip-inline">(work in progress)</span></h3>
+            <p>Build a Football Manager 27 tactic with in and out of possession roles, then get it rated. Still being built, so expect rough edges and changing scores.</p>
+            <a className="home-project-link" href="/tactic-rater/">Try the WIP rater <ArrowRight size={16} /></a>
+          </article>
         </div>
       </section>
       <footer className="home-footer">
         <span>ZaidTacticsBoard · Made for the way you see football.</span>
-        <nav aria-label="Footer"><button type="button" onClick={onOpenBoard}>Board</button><button type="button" onClick={onOpenStats}>Stats</button><button type="button" onClick={onOpenVideo}>Video</button><a href="/stretfordgauntlet/">Gauntlet</a><a href="/dugout/">Dugout</a></nav>
+        <nav aria-label="Footer"><button type="button" onClick={onOpenBoard}>Board</button><button type="button" onClick={onOpenStats}>Stats</button><button type="button" onClick={onOpenVideo}>Video</button><a href="/stretfordgauntlet/">Gauntlet</a><a href="/dugout/">Dugout</a><a href="/tactic-rater/">Tactic Rater (WIP)</a></nav>
       </footer>
     </main>
   </div>;
