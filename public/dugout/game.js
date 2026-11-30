@@ -548,6 +548,13 @@
     S.job = { clubId, role, trust: 62 + bg.trust - (c.q > S.mgr.rep + 4 ? 8 : 0) + (has('motivator') ? 6 : 0) - (has('disciplinarian') ? 5 : 0), sacked: false, seasons: 0 };
   }
   // Pure state change for a decision. Returns { flash, skip, retired }.
+  // Small effects from the new-job mini-games (trust, REP, squad).
+  function applyBonus(e) {
+    if (e.rep) { S.mgr.rep = clamp(S.mgr.rep + e.rep, 20, 99); S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep); }
+    if (e.trust && S.job) S.job.trust = clamp(S.job.trust + e.trust, 0, 100);
+    if (e.q && S.job) setClub(S.job.clubId, { q: clamp(club(S.job.clubId).q + e.q, 35, 95) });
+    save();
+  }
   // Final result from the shootout: 0 = won, 1 = lost.
   function winFinal(f) {
     const t = { type: f.type, name: f.name, league: f.league, country: f.country, nation: f.nation, clubId: f.type === 'world' ? null : f.clubId, age: f.age };
@@ -786,7 +793,7 @@
   function renderDesk() {
     const p = S.pending; const box = $('#desk'); box.innerHTML = '';
     if (S.done || p.kind === 'end') {
-      box.append(h('article', { class: 'memo memo-end' }, h('header', {}, h('span', { class: 'stamp' }, 'Full time'), h('small', {}, 'Age ' + S.mgr.age)), h('h3', {}, 'Your career has come to an end'), h('p', { class: 'dtext' }, 'Time to see what you leave behind.'), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: showSummary }, 'View summary'), h('button', { class: 'btn ghost', onclick: replay }, 'Play again'), h('button', { class: 'btn ghost', onclick: shareCareer }, 'Share'))));
+      box.append(h('article', { class: 'memo memo-end' }, h('header', {}, h('span', { class: 'stamp' }, 'Full time'), h('small', {}, 'Age ' + S.mgr.age)), h('h3', {}, 'Your career has come to an end'), h('p', { class: 'dtext' }, 'Time to see what you leave behind.'), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: showSummary }, 'View summary'), h('button', { class: 'btn ghost', onclick: restart }, 'Play again'), h('button', { class: 'btn ghost', onclick: shareCareer }, 'Share'))));
       return;
     }
     if (p.kind === 'final') { box.append(shootoutEl(p.final)); return; }
@@ -830,10 +837,12 @@
     if (busy) return; busy = true; hurry = false;
     const buttons = [...document.querySelectorAll('#desk .option')];
     buttons.forEach((b, j) => { b.disabled = true; b.classList.toggle('chosen', j === i); b.classList.toggle('faded', j !== i); });
+    const card = S.pending && S.pending.cards ? S.pending.cards[i] : null;
     const { flash, retired, skip } = applyChoice(i);
     if (flash) $('#desk .memo').append(h('div', { class: 'verdict' }, h('small', {}, 'Outcome'), h('b', {}, flash)));
     if (retired) { save(); await wait(400); busy = false; renderAll(); return; }
     renderCard();
+    if (card && card.type === 'head' && !skip) { await wait(reduceMotion ? 50 : 300); await playMinigame(club(card.clubId)); renderCard(); }
     await wait(reduceMotion ? 150 : flash ? 1100 : 380);
     if (skip) { save(); busy = false; renderAll(); return; }
     const lbl = $('#now-label');
@@ -848,9 +857,13 @@
     await tween(before, after, 1500);
     floatDelta(after.rep - before.rep);
     revealNew(had, hadAwards);
-    if (row.cups.length) celebrate(row.cups);
+    if (row.cups.length) { celebrate(row.cups); confetti(); }
+    if (row.won.includes('league')) slam('Champions', 'gold');
+    else if (row.tags.includes('sacked')) slam('Sacked', 'bad');
+    else if (row.tags.includes('down')) slam('Relegated', 'bad');
+    else if (row.tags.includes('up')) slam('Promoted', 'good');
     const tierAfter = tier(after.rep);
-    if (tierAfter !== tierBefore && after.rep > before.rep) setTimeout(() => showToast('▲', 'Reputation up', tierName(after.rep) + ' manager'), 300);
+    if (tierAfter !== tierBefore && after.rep > before.rep) { setTimeout(() => showToast('▲', 'Reputation up', tierName(after.rep) + ' manager'), 300); const b = $('#mcard .rep-badge'); if (b) b.classList.add('shine'); }
     await wait(reduceMotion ? 0 : row.won.length ? 1100 : 450);
     $('#desk').classList.remove('dim'); $('#shapes').classList.remove('dim');
     renderDesk(); renderShapes(); renderCard(); floatDelta(0); hideSkipHint();
@@ -880,6 +893,82 @@
       el.textContent = ordinal(size);
       const frame = now => { const x = clamp((now - t0) / ms, 0, 1); if (hurry || x >= 1) { el.textContent = ordinal(pos); el.classList.add('landed'); return; } const e = 1 - Math.pow(1 - x, 3); el.textContent = ordinal(Math.max(pos, Math.round(size - (size - pos) * e))); requestAnimationFrame(frame); };
       requestAnimationFrame(frame);
+    });
+  }
+
+  // ---------- Effects ----------
+  function confetti(n = 70) {
+    if (reduceMotion) return;
+    const box = h('div', { class: 'confetti', 'aria-hidden': 'true' });
+    const cols = ['#fcd34d', '#5eead4', '#60a5fa', '#f87171', '#a78bfa', '#ffffff', '#34d399'];
+    for (let k = 0; k < n; k++) box.append(h('i', { style: `left:${rnd() * 100}%;background:${pick(cols)};animation-delay:${rnd() * 0.35}s;animation-duration:${1.6 + rnd() * 1.2}s;--dx:${(rnd() - 0.5) * 160}px;--rot:${rnd() * 720 - 360}deg;width:${6 + rnd() * 6}px;height:${8 + rnd() * 8}px` }));
+    document.body.append(box); setTimeout(() => box.remove(), 3200);
+  }
+  function slam(text, kind) {
+    if (reduceMotion) { showToast(kind === 'bad' ? '✖' : '★', 'Season', text); return; }
+    const el = h('div', { class: 'slam ' + kind, 'aria-hidden': 'true' }, text);
+    document.body.append(el); setTimeout(() => el.remove(), 1500);
+  }
+
+  // ---------- New-job mini-games ----------
+  // One quick, single-tap game each time you take charge of a new club.
+  function playMinigame(c) {
+    return new Promise(resolve => {
+      const kind = pick(['negotiate', 'press', 'signing']);
+      const box = $('#desk');
+      const memo = h('article', { class: 'memo minigame memo-offer' });
+      const result = h('div', { class: 'mg-result' });
+      const finish = async (title, e, good) => {
+        applyBonus(e);
+        const bits = [e.trust ? `Board trust ${e.trust > 0 ? '+' : ''}${e.trust}` : '', e.rep ? `REP ${e.rep > 0 ? '+' : ''}${e.rep}` : '', e.q ? `Squad ${e.q > 0 ? '+' : ''}${e.q}` : ''].filter(Boolean).join(' · ') || 'No change';
+        result.replaceChildren(h('div', { class: 'verdict ' + (good ? 'mg-good' : good === false ? 'mg-bad' : '') }, h('small', {}, title), h('b', {}, bits)));
+        if (good) confetti(30);
+        await wait(reduceMotion ? 300 : 1300);
+        resolve();
+      };
+      const head = (stamp, title, text) => [h('header', {}, h('span', { class: 'stamp' }, stamp), h('small', {}, c.name)), h('div', { class: 'memo-title' }, shield(c, 40), h('div', {}, h('h3', {}, title), h('p', { class: 'dtext' }, text)))];
+      if (kind === 'negotiate') {
+        const center = 0.2 + rnd() * 0.6, sweet = 0.07, okw = 0.2;
+        const bar = h('div', { class: 'mg-bar', style: `--ok-l:${(center - okw) * 100}%;--ok-w:${okw * 200}%;--sw-l:${(center - sweet) * 100}%;--sw-w:${sweet * 200}%` }, h('span', { class: 'mg-ok' }), h('span', { class: 'mg-sweet' }), h('i', { class: 'mg-needle' }));
+        const needle = bar.querySelector('.mg-needle');
+        let x = 0, dir = 1, last = performance.now(), stopped = false;
+        const frame = now => { if (stopped) return; const dt = (now - last) / 1000; last = now; x += dir * dt * 1.15; if (x > 1) { x = 1; dir = -1; } if (x < 0) { x = 0; dir = 1; } needle.style.left = x * 100 + '%'; requestAnimationFrame(frame); };
+        requestAnimationFrame(frame);
+        const stop = () => {
+          if (stopped) return; stopped = true; btn.disabled = true;
+          const d = Math.abs(x - center);
+          if (d <= sweet) finish('Dream contract', { trust: 10, rep: 1 }, true);
+          else if (d <= okw) finish('Solid deal', { trust: 4 }, null);
+          else finish('Talks got tense', { trust: -6 }, false);
+        };
+        const btn = h('button', { class: 'btn', type: 'button', onclick: stop }, 'Shake hands');
+        bar.addEventListener('click', stop);
+        memo.append(...head('Contract talks', 'Negotiate your contract', 'Stop the needle in the green. Gold is a dream deal.'), bar, h('div', { class: 'actions center' }, btn), result);
+      } else if (kind === 'press') {
+        const qs = ['Can you win the league here?', 'What do you say to the doubters?', 'Why this club, why now?', 'Will you change the style?'];
+        const opts = [
+          { label: '"We are here to win everything."', hint: 'Bold · 50% REP +2 / trust −6', run: () => rnd() < 0.5 ? finish('The fans love it', { rep: 2 }, true) : finish('The board winces', { trust: -6 }, false) },
+          { label: '"One game at a time. Hard work first."', hint: 'Humble · trust +5', run: () => finish('Board approves', { trust: 5 }, null) },
+          { label: '"Ask me again in May." (wink)', hint: 'Charm · REP +1', run: () => finish('Room laughs, clip goes viral', { rep: 1 }, true) },
+        ];
+        let answered = false;
+        const timer = h('div', { class: 'mg-timer' }, h('i'));
+        const buttons = opts.map(o => h('button', { type: 'button', class: 'option event-opt', onclick: () => { if (answered) return; answered = true; buttons.forEach(b => { b.disabled = true; }); timer.classList.add('done'); o.run(); } }, h('div', { class: 'opt-main' }, h('b', {}, o.label), h('div', { class: 'outs' }, h('i', {}, o.hint)))));
+        memo.append(...head('Press conference', 'Your unveiling', `“${pick(qs)}” Answer before the clock runs out.`), timer, h('div', { class: 'options' }, buttons), result);
+        setTimeout(() => { if (!answered) { answered = true; buttons.forEach(b => { b.disabled = true; }); finish('Lost for words', { trust: -3 }, false); } }, reduceMotion ? 8000 : 5200);
+      } else {
+        const pos = ['ST', 'CAM', 'CB', 'LW', 'CM', 'GK', 'RB'];
+        const deals = [{ t: 'Superstar', q: 4, good: true }, { t: 'Solid pro', q: 2, good: null }, { t: 'Flop', q: 0, trust: -4, good: false }].sort(() => rnd() - 0.5);
+        const names = deals.map(() => `${String.fromCharCode(65 + Math.floor(rnd() * 26))}. ${pick(SURNAMES)} · ${pick(pos)}`);
+        let picked = false;
+        const cards = deals.map((d, k) => h('button', { type: 'button', class: 'mg-card', onclick: () => {
+          if (picked) return; picked = true;
+          cards.forEach((el, j) => { el.disabled = true; el.classList.add('flipped', deals[j].good ? 'star' : deals[j].good === false ? 'flop' : 'solid'); if (j === k) el.classList.add('mine'); });
+          setTimeout(() => finish(d.t + ' signed', { q: d.q, trust: d.trust || 0 }, d.good), reduceMotion ? 50 : 700);
+        } }, h('span', { class: 'mg-back' }, '?'), h('span', { class: 'mg-front' }, h('b', {}, deals[k].t), h('small', {}, names[k]), h('em', {}, deals[k].q ? `Squad +${deals[k].q}` : 'Squad +0'))));
+        memo.append(...head('Deadline day', 'Your marquee signing', 'The chairman found money for one player. Pick a file.'), h('div', { class: 'mg-cards' }, cards), result);
+      }
+      box.replaceChildren(memo);
     });
   }
 
@@ -941,7 +1030,7 @@
     memo.append(h('div', { class: 'verdict so-result ' + (won ? 'good' : 'bad') }, h('small', {}, won ? 'Champions' : 'Runners-up'), h('b', {}, won ? `You win the ${f.name}!` : 'Heartbreak on penalties.')));
     const before = snapshot(); const had = S.trophies.length; const hadAwards = S.awards.length;
     applyChoice(won ? 0 : 1); save();
-    if (won) celebrate([{ type: f.type, name: f.name, league: f.league, country: f.country }]);
+    if (won) { celebrate([{ type: f.type, name: f.name, league: f.league, country: f.country }]); confetti(); }
     await wait(reduceMotion ? 100 : 900);
     renderCard(before, had, hadAwards); renderTable(); renderReport();
     await tween(before, snapshot(), 800);
@@ -1001,7 +1090,7 @@
       h('div', { class: 'board-handoff' }, miniPitch(m.formation, best ? best.p : '#e2e8f0', best ? best.s : '#0b1220'),
         h('div', {}, h('small', { class: 'eyebrow' }, 'ZaidTacticsBoard'), h('h3', {}, 'Take your system to the board'),
           h('p', { class: 'muted' }, `Opens the tactics board with ${best ? best.name : 'your side'} lined up in your ${m.formation}.`),
-          h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: replay }, 'Play again'), h('button', { class: 'btn ghost', onclick: () => openBoard(best) }, 'Open on Tactics Board ↗'), h('button', { class: 'btn ghost', id: 'copy-career', onclick: shareCareer }, 'Share career'), h('button', { class: 'btn ghost', onclick: restart }, 'Change setup')))),
+          h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: restart }, 'Play again'), h('button', { class: 'btn ghost', onclick: () => openBoard(best) }, 'Open on Tactics Board ↗'), h('button', { class: 'btn ghost', id: 'copy-career', onclick: shareCareer }, 'Share career')))),
     );
   }
   function bestClub() {
@@ -1031,8 +1120,7 @@
     store.set(HANDOFF_KEY, { formation: S.mgr.formation, teamName: c ? c.name : fullName() + ' XI', shortName: c ? c.short.slice(0, 3) : 'MGR', primary: c ? c.p : '#2563eb', secondary: c ? c.s : '#ffffff', manager: fullName(), at: Date.now() });
     window.location.href = '../#board';
   }
-  function restart() { store.del(SAVE_KEY); S = null; renderStart(); show('s-start'); }
-  function replay() { store.del(SAVE_KEY); S = null; quickStart(); }
+  function restart() { store.del(SAVE_KEY); S = null; renderQuick(); renderStart(); show('s-start'); }
 
   // ---------- Wire up ----------
   document.addEventListener('DOMContentLoaded', () => {
@@ -1045,10 +1133,10 @@
     $('#resume-drop').addEventListener('click', () => { store.del(SAVE_KEY); renderStart(); });
     $('#help-open').addEventListener('click', () => $('#help').showModal());
     $('#help-close').addEventListener('click', () => $('#help').close());
-    document.addEventListener('pointerdown', e => { if (busy && !e.target.closest('.shootout')) hurry = true; });
+    document.addEventListener('pointerdown', e => { if (busy && !e.target.closest('.shootout, .minigame')) hurry = true; });
     renderQuick(); renderStart();
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { get state() { return S; }, newCareer, changeFormation, applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { get state() { return S; }, newCareer, changeFormation, playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();
