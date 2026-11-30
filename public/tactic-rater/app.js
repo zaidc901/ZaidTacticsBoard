@@ -56,17 +56,18 @@
   function load() {
     var m = location.hash.match(/^#t=(.+)$/);
     if (m) { var s = decode(m[1]); if (valid(s)) return normalise(s); }
-    try { var raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); if (valid(raw)) return normalise(raw); } catch (e) { /* storage blocked */ }
+    // No saving between visits: every fresh open starts from the default template.
+    // Clear what older versions of this page stored.
+    try { localStorage.removeItem(STORE_KEY); } catch (e) { /* storage blocked */ }
     return normalise(E.createState('gegenpress'));
   }
-  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage blocked */ } }
 
   /* ---------- helpers ---------- */
   function player(id) { return state.players.filter(function (p) { return p.id === id; })[0]; }
   function nm(id) { var p = player(id); return p ? p.name : '?'; }
   var yOf = function (row) { return 92 - row * 14.4; };
   function note(msg) { $('action-note').textContent = msg; clearTimeout(note.t); note.t = setTimeout(function () { $('action-note').textContent = ''; }, 3500); }
-  function changed() { save(); render(); }
+  function changed() { render(); }
   function starsHTML(n) {
     var out = '';
     for (var i = 1; i <= 5; i++) out += n >= i ? '★' : n >= i - 0.5 ? '<span class="half">★</span>' : '<span class="off">★</span>';
@@ -485,7 +486,7 @@
 
   /* ---------- events ---------- */
   function bind() {
-    $('t-name').addEventListener('input', function (e) { state.name = e.target.value.slice(0, 40); save(); });
+    $('t-name').addEventListener('input', function (e) { state.name = e.target.value.slice(0, 40); });
     $('t-name').addEventListener('change', render);
     $('t-style').addEventListener('change', function (e) {
       var keep = state.name;
@@ -540,7 +541,7 @@
     document.addEventListener('input', function (e) {
       var id = e.target.dataset && e.target.dataset.name;
       if (id) {
-        player(id).name = e.target.value.slice(0, 24); save();
+        player(id).name = e.target.value.slice(0, 24);
         document.querySelectorAll('[data-player="' + id + '"] .pname').forEach(function (n) { n.textContent = player(id).name; });
       }
     });
