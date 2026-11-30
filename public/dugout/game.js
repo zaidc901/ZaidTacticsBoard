@@ -20,12 +20,14 @@
     cupMax: 0.13, cupSlope: 0.13,
     cont: [[92, 0.15], [88, 0.07], [83, 0.025], [0, 0.006]], contSmall: [0.03, 0.008],
     shield: [0.12, 0.04],
-    expGain: 0.5,        // steady REP from experience every season in charge, like a player's rating rising with age
+    expGain: 0.38,        // steady REP from experience every season in charge, like a player's rating rising with age
     perfGain: 0.42, youngGain: 0.45,
     trophyRep: { league: 3.5, leagueSmall: 1.8, cup: 0.8, continental: 5, shield: 1.8 },
     titleRace: 0.74,      // chance a side that tops the table on paper actually holds on for the title
     hireAbove: 6, reach: [6, 14], reachChance: 0.45,
     ntChance: 0.3, ntSwitch: 0.15, ntRep: 50,
+    moneyChance: 0.18,   // a big-money offer from a rich league joins the window
+    caretakerChance: 0.3, // an assistant gets the call when the boss is sacked
     finalBoost: 2,       // finals reached vs trophies previously won outright; penalties decide the rest
     cupShootout: 0.4,    // share of domestic cup finals you take the penalties in (big finals always)
     autoFinal: 0.5,      // chance to win a second final in the same stretch, which is settled without a shootout
@@ -144,7 +146,7 @@
   const fitLabel = f => f >= 4 ? ['Perfect fit', 'good'] : f >= 2.5 ? ['Good fit', 'good'] : f >= 0.5 ? ['Workable', ''] : ['Poor fit', 'bad'];
   function wage() {
     const c = S.job ? club(S.job.clubId) : null; const base = 0.06 * Math.exp((S.mgr.rep - 40) / 9.5);
-    return c ? base * (0.6 + (c.q - 40) / 60) * (S.job.role === 'assistant' ? 0.35 : 1) : base * 0.2;
+    return c ? base * (0.6 + (c.q - 40) / 60) * (S.job.role === 'assistant' ? 0.35 : 1) * (S.job.pay || 1) : base * 0.2;
   }
 
   function newCareer(spec) {
@@ -165,6 +167,8 @@
       flags: {}, sackCount: 0, promotions: 0, countries: [], newAch: [], careerAch: [], startedAt: Date.now(),
     };
     S.goals = pickGoals();
+    S.origin = spec.origin || pickOrigin();
+    if (S.origin === 'legend') { S.mgr.rep += 6; S.mgr.peak = S.mgr.rep; }
     S.pending = firstOffers();
     save();
   }
@@ -173,7 +177,7 @@
   function candidateClubs(lo, hi, exclude) {
     const nationLeagues = Object.entries(D.LEAGUES).filter(([, L]) => L.c === S.mgr.nation).map(([k]) => k);
     return D.CLUBS.map(c => club(c.id)).filter(c => c.id !== exclude && c.q >= lo && c.q <= hi)
-      .map(c => ({ c, w: (nationLeagues.includes(c.league) ? 1.15 : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * (0.4 + rnd()) }))
+      .map(c => ({ c, w: (nationLeagues.includes(c.league) ? 1.15 : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * ((S.seen || []).includes(c.id) ? 0.3 : 1) * (0.4 + rnd()) }))
       .sort((a, b) => b.w - a.w).map(x => x.c);
   }
   function pickClubs(n, lo, hi, exclude, taken = []) {
@@ -189,12 +193,45 @@
     }
     return out;
   }
+  // Every career starts differently.
+  const ORIGINS = { standard: 3, legend: 1, abroad: 1, academy: 1, caretaker: 1 };
+  function pickOrigin() { const list = Object.entries(ORIGINS).flatMap(([k, w]) => Array(w).fill(k)); return pick(list); }
+  const remember = p => { S.seen = [...(S.seen || []), ...p.cards.filter(c => c.clubId).map(c => c.clubId)].slice(-14); return p; };
   function firstOffers() {
-    const r = S.mgr.rep;
+    const r = S.mgr.rep; const o = S.origin || 'standard';
     const big = pick(D.CLUBS.filter(c => c.q >= 82));
+    const home = D.CLUBS.filter(c => D.LEAGUES[c.league].c === S.mgr.nation);
+    if (o === 'legend') {
+      const old = pick(home.filter(c => c.q >= r + 2 && c.q <= r + 14)) || pickClubs(1, r + 2, r + 14, null)[0];
+      const other = pickClubs(1, r - 4, r + 8, null, [old.id, big.id])[0];
+      return remember({ kind: 'first', stamp: 'Homecoming', title: 'A club legend returns', text: 'You were a hero here as a player. The fans want you in the dugout.', cards: [{ type: 'head', clubId: old.id, tag: '❤ Your old club', trust: 78 }, { type: 'head', clubId: other.id }, { type: 'assistant', clubId: big.id }] });
+    }
+    if (o === 'abroad') {
+      const countries = [...new Set(D.CLUBS.filter(c => c.q >= r - 8 && c.q <= r + 12).map(c => D.LEAGUES[c.league].c))].filter(k => k !== S.mgr.nation);
+      const k = pick(countries); const local = D.CLUBS.filter(c => D.LEAGUES[c.league].c === k).sort(() => rnd() - 0.5);
+      const heads = local.filter(c => c.q >= r - 8 && c.q <= r + 12).slice(0, 2); const top = local.sort((a, b) => b.q - a.q)[0];
+      const cards = heads.map(c => ({ type: 'head', clubId: c.id })); if (top && !heads.includes(top)) cards.push({ type: 'assistant', clubId: top.id });
+      if (cards.length >= 2) return remember({ kind: 'first', stamp: 'Abroad', title: `Calls from ${nationBy(k) ? nationBy(k).name : k}`, text: 'Your agent only has offers from one country. Time to pack a suitcase.', cards });
+    }
+    if (o === 'academy') {
+      const staff = pick(D.CLUBS.filter(c => c.q >= 66 && c.q <= 80 && (home.includes(c) || rnd() < 0.3))) || pick(D.CLUBS.filter(c => c.q >= 66 && c.q <= 80));
+      const heads = pickClubs(2, r - 8, r + 4, null, [staff.id]);
+      return remember({ kind: 'first', stamp: 'Academy', title: 'Promoted from the academy', text: 'Years coaching the kids paid off. The first team wants you on the staff, or you can go it alone.', cards: [{ type: 'assistant', clubId: staff.id, tag: '🎓 Academy graduate' }, ...heads.map(c => ({ type: 'head', clubId: c.id }))] });
+    }
+    if (o === 'caretaker') {
+      const crisis = pickClubs(1, r + 8, r + 18, null, [big.id])[0];
+      const heads = pickClubs(2, r - 4, r + 6, null, [crisis.id, big.id]);
+      return remember({ kind: 'first', stamp: 'Crisis call', title: 'Thrown in at the deep end', text: 'A big club in a crisis needs someone, anyone, right now. The board will not be patient.', cards: [{ type: 'head', clubId: crisis.id, tag: '🚨 Caretaker', trust: 40 }, ...heads.map(c => ({ type: 'head', clubId: c.id }))] });
+    }
     const heads = pickClubs(2, r - 4, r + 8, null, [big.id]);
-    return { kind: 'first', stamp: 'First offers', title: 'The phone is ringing', text: 'Your coaching badges are framed on the wall. Three clubs want to talk.',
-      cards: [...heads.map(c => ({ type: 'head', clubId: c.id })), { type: 'assistant', clubId: big.id }] };
+    return remember({ kind: 'first', stamp: 'First offers', title: 'The phone is ringing', text: 'Your coaching badges are framed on the wall. Three clubs want to talk.',
+      cards: [...heads.map(c => ({ type: 'head', clubId: c.id })), { type: 'assistant', clubId: big.id }] });
+  }
+  // Rich leagues sometimes come calling with a huge contract.
+  const MONEY = ['KSA1', 'USA1', 'JPN1', 'MEX1', 'EGY1', 'KOR1', 'AUS1'];
+  function moneyOffer(r, taken) {
+    const pool = D.CLUBS.map(c => club(c.id)).filter(c => MONEY.includes(c.league) && c.q >= r - 20 && c.q <= r + 10 && !taken.includes(c.id) && D.LEAGUES[c.league].c !== S.mgr.nation);
+    const c = pick(pool); return c ? { type: 'head', clubId: c.id, tag: '💰 Big money', pay: 3 } : null;
   }
   function windowOffers(kind) {
     const r = S.mgr.rep; const cur = S.job && S.job.clubId; const cards = [];
@@ -206,8 +243,9 @@
     const clubs = [...pickClubs(reach ? 1 : 2, lo, hi, cur, taken), ...(reach ? [reach] : [])];
     clubs.filter(Boolean).forEach(c => { cards.push({ type: 'head', clubId: c.id }); if (!taken.includes(c.id)) taken.push(c.id); });
     const extra = () => pickClubs(1, lo - 8, hi, cur, taken)[0];
+    if (kind !== 'sacked' && S.mgr.age < 64 && rnd() < BAL.moneyChance) { const m = moneyOffer(r, taken); if (m) { cards.unshift(m); taken.push(m.clubId); } }
     if (S.mgr.age >= RETIRE_AGE || (kind === 'sacked' && S.mgr.age >= 60 && r < 45)) cards.push({ type: 'retire' });
-    else if (cur && !out && S.job.role === 'head') cards.push({ type: 'stay', clubId: cur });
+    else if (cur && !out && (S.job.role === 'head' || (kind === 'graduate' && (S.job.asstCycles || 0) < 3))) cards.push({ type: 'stay', clubId: cur });
     else { const c = extra(); if (c) cards.push({ type: 'head', clubId: c.id }); }
     if (kind === 'window' && cur && S.job.role === 'head' && S.mgr.age >= RETIRE_AGE) cards.splice(1, 0, { type: 'stay', clubId: cur });
     if (out && S.mgr.age < MAX_AGE - 4) cards.push({ type: 'sabbatical' });
@@ -215,11 +253,11 @@
       sacked: ['Clear your desk', 'The board has run out of patience. Your agent is already working the phones.', 'Dismissed'],
       expired: ['Contract not renewed', 'The club thanked you for your service and moved on. What next?', 'Contract'],
       resigned: ['You walked away', 'Head held high. A few clubs liked how you handled it.', 'Free agent'],
-      graduate: ['Ready for the hot seat', 'Your apprenticeship is over. Clubs want you in charge.', 'Offers'],
+      graduate: ['Ready for the hot seat?', 'Clubs want you in charge. Or stay on the staff and keep learning from the best.', 'Offers'],
       return: ['Back on the market', 'A year studying the game has refreshed your reputation.', 'Offers'],
       window: ['Interest from elsewhere', 'Your work got noticed. Take a new challenge or stay put.', 'Offers'],
     };
-    return { kind, title: titles[kind][0], text: titles[kind][1], stamp: titles[kind][2], cards: cards.slice(0, 4) };
+    return remember({ kind, title: titles[kind][0], text: titles[kind][1], stamp: titles[kind][2], cards: cards.slice(0, 5) });
   }
   function eventDecision() {
     if (S.job && S.job.role === 'head' && S.job.trust < 28 && !S.job.ultimatum && rnd() < 0.8) return { kind: 'event', stamp: 'Board memo', event: D.ULTIMATUM };
@@ -281,7 +319,7 @@
       S.cycleFinal = { ...t, clubId: c.id, opp: oppOf(), leagueWon: rank === 1 };
     };
     const domesticOpp = () => { const o = pick(D.CLUBS.filter(x => D.LEAGUES[x.league].c === L.c && x.id !== c.id)) || pick(D.CLUBS); return { name: o.name, short: o.short, p: o.p, s: o.s }; };
-    const continentalOpp = () => { const south = ['BRA', 'ARG'].includes(L.c); const ok = x => { const XL = D.LEAGUES[x.league]; return x.id !== c.id && x.q >= 76 && (XL.top || XL.cont) && ['BRA', 'ARG'].includes(XL.c) === south && XL.c !== L.c; }; const o = pick(D.CLUBS.filter(ok)) || pick(D.CLUBS.filter(x => x.q >= 80)); return { name: o.name, short: o.short, p: o.p, s: o.s }; };
+    const continentalOpp = () => { const south = A.isSouth(L.c); const ok = x => { const XL = D.LEAGUES[x.league]; return x.id !== c.id && x.q >= (south ? 62 : 74) && (XL.top || XL.cont) && A.isSouth(XL.c) === south && XL.c !== L.c; }; const o = pick(D.CLUBS.filter(ok)) || pick(D.CLUBS.filter(x => x.q >= 80)); return { name: o.name, short: o.short, p: o.p, s: o.s }; };
     if (rank === 1) won.push({ type: 'league', name: L.name, league: c.league });
     let games = L.games + 2 + Math.floor(rnd() * 4);
     if (rnd() < clamp(0.004 + (eff - mid) / (L.hi - L.lo) * BAL.cupSlope, 0.004, BAL.cupMax) * big * BAL.finalBoost) { final({ type: 'cup', name: A.CUPS[L.c] || 'Domestic cup', league: c.league }, domesticOpp); games += 2; }
@@ -328,7 +366,7 @@
     // Reputation & board trust
     const perf = (exp - rank) / (L.size - 1) * 12;
     let dRep;
-    if (assistant) dRep = 2.6 * bg.learn * clamp((99 - S.mgr.rep) / 32, 0.08, 1);
+    if (assistant) dRep = 1.9 * bg.learn * clamp((62 - S.mgr.rep) / 14, 0, 1); // learning on the staff tops out
     else {
       const room = clamp((99 - S.mgr.rep) / 32, 0.08, 1);
       let gain = BAL.expGain * bg.learn + (perf > 0 ? perf * BAL.perfGain * bg.learn : 0) + (S.mgr.age < 50 ? BAL.youngGain * bg.learn : 0);
@@ -572,14 +610,23 @@
     }
     if (S.mgr.age >= MAX_AGE) return { kind: 'end' };
     if (S.job.sacked) return windowOffers('sacked');
-    if (S.job.role === 'assistant') return windowOffers('graduate');
+    if (S.job.caretaker) {
+      S.job.caretaker = false;
+      const last = S.rows[S.rows.length - 1];
+      if (!(last && last.won.length)) { const p = windowOffers('expired'); p.title = 'Caretaker spell over'; p.text = 'You steadied the ship. The board has hired a permanent manager, but your stock has risen.'; return p; }
+    }
+    if (S.job.role === 'assistant') {
+      S.job.asstCycles = (S.job.asstCycles || 0) + 1;
+      if (!S.flags.caretaker && rnd() < BAL.caretakerChance) { S.flags.caretaker = true; const c = club(S.job.clubId); return { kind: 'event', stamp: 'Boardroom', event: { id: 'caretaker', img: '📋', title: `${c.name} sack the manager`, text: 'The board turns to you. Take charge of the giant for now, or stay loyal and keep learning.', a: { label: 'Become caretaker', outs: [{ p: 1, e: { caretaker: 1 }, t: `You are in charge of ${c.name}` }] }, b: { label: 'Stay loyal', outs: [{ p: 1, e: { rep: 1 }, t: 'Respected, REP +1' }] } } }; }
+      return windowOffers('graduate');
+    }
     if (S.job.trust < 32 && rnd() < 0.5) return windowOffers('expired');
     if (S.lastWasEvent || rnd() < 0.62) { S.lastWasEvent = false; return windowOffers('window'); }
     S.lastWasEvent = true; return eventDecision();
   }
-  function startJob(clubId, role) {
+  function startJob(clubId, role, card = {}) {
     const c = club(clubId); const bg = D.BACKGROUNDS[S.mgr.bg];
-    S.job = { clubId, role, trust: 62 + bg.trust - (c.q > S.mgr.rep + 4 ? 8 : 0) + (has('motivator') ? 6 : 0) - (has('disciplinarian') ? 5 : 0), sacked: false, seasons: 0 };
+    S.job = { clubId, role, trust: card.trust || (62 + bg.trust - (c.q > S.mgr.rep + 4 ? 8 : 0) + (has('motivator') ? 6 : 0) - (has('disciplinarian') ? 5 : 0)), sacked: false, seasons: 0, pay: card.pay || 1 };
   }
   // Pure state change for a decision. Returns { flash, skip, retired }.
   // Small effects from the new-job mini-games (trust, REP, squad).
@@ -632,6 +679,7 @@
       if (e.formation && p.newShape) { S.mgr.formation = p.newShape; if (S.mgr.shapes[S.mgr.shapes.length - 1] !== p.newShape) S.mgr.shapes.push(p.newShape); }
       if (e.nt) { S.nt = { code: p.ntCode, seasons: 0, tournaments: 0, since: S.mgr.age }; if (!S.ntOrder.includes(p.ntCode)) S.ntOrder.push(p.ntCode); }
       if (e.ultimatum && S.job) S.job.ultimatum = true;
+      if (e.caretaker && S.job) { S.job.role = 'head'; S.job.trust = 42; S.job.seasons = 0; S.job.caretaker = true; }
       if (p.event.id === 'nt' && i === 1) S.ntDeclined = 2;
       if (e.resign) { S.pending = windowOffers('resigned'); S.lastWasEvent = false; return { flash: out.t, skip: true }; }
       return { flash: out.t };
@@ -640,7 +688,7 @@
     if (card.type === 'retire') { S.done = true; S.pending = { kind: 'end' }; finishCareer(); return { retired: true }; }
     if (card.type === 'sabbatical') { S.job = null; return {}; }
     if (card.type === 'stay') S.job.trust = clamp(S.job.trust + 6, 0, 100);
-    else startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head');
+    else startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card);
     return {};
   }
   function advance() {
@@ -855,14 +903,15 @@
     if (card.type === 'retire') return h('button', { class: 'option tile-opt special', onclick: () => choose(i) }, h('span', { class: 'big-ico' }, '🪑'), h('small', {}, 'Walk away'), h('b', {}, 'Retire'), h('span', { class: 'muted' }, 'End your career'));
     if (card.type === 'sabbatical') return h('button', { class: 'option tile-opt special', onclick: () => choose(i) }, h('span', { class: 'big-ico' }, '🌴'), h('small', {}, 'One year out'), h('b', {}, 'Sabbatical'), h('span', { class: 'muted' }, 'Rebuild your REP'));
     const c = club(card.clubId); const L = league(c);
-    const verb = { head: 'Take charge of', assistant: 'Assistant at', stay: 'Stay at' }[card.type];
+    const asst = card.type === 'assistant' || (card.type === 'stay' && S.job && S.job.role === 'assistant');
+    const verb = card.type === 'stay' && asst ? 'Stay on the staff at' : { head: 'Take charge of', assistant: 'Assistant at', stay: 'Stay at' }[card.type];
     const [fl, fc] = fitLabel(fitOf(c));
-    const dream = card.type === 'head' && c.q >= 85;
-    return h('button', { class: 'option tile-opt' + (card.type === 'stay' ? ' stay' : '') + (dream ? ' dream' : ''), style: `--club:${c.p};--club2:${c.s}`, onclick: () => choose(i) },
-      dream ? h('span', { class: 'dream-tag' }, '★ Dream job') : null,
+    const dream = card.type === 'head' && c.q >= 85 && !card.tag;
+    return h('button', { class: 'option tile-opt' + (card.type === 'stay' ? ' stay' : '') + (dream ? ' dream' : '') + (card.tag ? ' tagged' : ''), style: `--club:${c.p};--club2:${c.s}`, onclick: () => choose(i) },
+      dream ? h('span', { class: 'dream-tag' }, '★ Dream job') : card.tag ? h('span', { class: 'dream-tag special-tag' }, card.tag) : null,
       shield(c, 50), h('small', {}, verb), h('b', {}, c.name), h('span', { class: 'lg-line' }, leagueEl(c.league, 18), h('span', {}, L.name), h('span', { class: 'flag' }, A.flag(L.c))),
-      card.type === 'assistant'
-        ? h('div', { class: 'outs' }, h('i', { class: 'good' }, 'Learn fast'), h('i', {}, 'No trophies'))
+      asst
+        ? h('div', { class: 'outs' }, h('i', { class: 'good' }, 'Learn fast'), h('i', {}, 'No trophies'), card.type === 'stay' ? h('i', {}, 'Caretaker chance') : null)
         : h('div', { class: 'outs' }, h('i', {}, 'Squad ' + Math.round(c.q)), h('i', { class: fc }, fl), h('i', { class: 'goal' }, expectationLabel(c))));
   }
 

@@ -191,3 +191,25 @@ test('national team jobs come along and tournaments tell a consistent story', ()
   assert.ok(offered / 300 > 0.5, 'most careers get a national team offer: ' + offered);
   assert.ok(tourneys > 300, 'tournaments are played');
 });
+
+test('careers vary: many different clubs, starts, big-money offers and assistant paths', () => {
+  const { G, D } = load();
+  const firstClubs = new Set(), offered = new Set(), origins = new Set(); let money = 0, caretaker = 0, asstStay = 0;
+  for (let n = 0; n < 200; n++) {
+    G.newCareer({ pace: 'normal', phil: 'press', nation: 'ENG' });
+    origins.add(G.state.origin);
+    G.state.pending.cards.forEach(c => c.clubId && firstClubs.add(c.clubId));
+    for (let steps = 0; !G.state.done && steps < 90; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) { p.cards.forEach(c => { if (c.clubId) offered.add(c.clubId); if (c.pay) money += 1; if (c.type === 'stay' && G.state.job && G.state.job.role === 'assistant') asstStay += 1; }); const a = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = a[n % a.length]; }
+      else if (p.kind === 'event') { if (p.event.id === 'caretaker') caretaker += 1; i = n % 2; }
+      else if (p.kind === 'final') i = n % 2;
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+  }
+  assert.ok(D.CLUBS.length >= 500, 'plenty of clubs');
+  assert.ok(firstClubs.size > 150, 'first offers vary: ' + firstClubs.size);
+  assert.ok(offered.size > 280, 'offers cover much of the world: ' + offered.size);
+  assert.equal(origins.size, 5, 'all five career starts appear');
+  assert.ok(money > 20 && caretaker > 5 && asstStay > 10, JSON.stringify({ money, caretaker, asstStay }));
+});
