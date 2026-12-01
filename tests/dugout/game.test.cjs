@@ -75,7 +75,7 @@ test('1,500 careers across paces, backgrounds and nations finish without errors'
     const s = playCareer(G, { pace: paces[n % 3], bg: bgs[n % 4], phil: phils[n % 5], nation: nations[n % 7] }, n % 2 === 0);
     assert.ok(s.done);
     assert.ok(s.mgr.rep >= 20 && s.mgr.rep <= 99);
-    assert.ok(s.mgr.age <= 70);
+    assert.ok(s.mgr.age <= 75);
     assert.equal(s.totals.P, s.totals.W + s.totals.D + s.totals.L);
   }
 });
@@ -107,7 +107,7 @@ test('difficulty: a good career is earned, a world-class one is rare', () => {
   assert.ok(share(stats.random, x => x.peak >= 75) > 0.06 && share(stats.best, x => x.peak >= 75) > 0.03, 'good careers stay reachable: ' + JSON.stringify({ best75: share(stats.best, x => x.peak >= 75), random75: share(stats.random, x => x.peak >= 75) }));
 });
 
-test('a normal-pace career from 40 to 70 takes about fifteen decisions', () => {
+test('a normal-pace career from 40 to 75 takes about seventeen decisions', () => {
   const { G, D } = load();
   const phils = Object.keys(D.PHILOSOPHIES);
   let decisions = 0; const N = 300;
@@ -117,7 +117,7 @@ test('a normal-pace career from 40 to 70 takes about fifteen decisions', () => {
     decisions += steps;
   }
   const avg = decisions / N;
-  assert.ok(avg >= 12 && avg <= 18, `average decisions ${avg.toFixed(1)}`);
+  assert.ok(avg >= 13 && avg <= 22, `average decisions ${avg.toFixed(1)}`);
 });
 
 test('every season records a league position and points; awards and national teams stay valid', () => {
@@ -235,4 +235,25 @@ test('careers peak in the 50s and fade late; league awards go to champions or to
   assert.ok(late / N < 0.1, 'few careers peak after 65: ' + late);
   assert.ok(prime / N > 0.4, 'most careers peak in their 50s: ' + prime);
   assert.ok(champ > others * 2, 'champions win most league awards');
+});
+
+test('careers run to 75 unless you retire, and late health events can force you out', () => {
+  const { G, D } = load();
+  const reasons = {}; let maxAge = 0; const seen = new Set();
+  for (let n = 0; n < 400; n++) {
+    G.newCareer({ pace: 'normal', phil: 'direct', nation: 'ESP' });
+    for (let steps = 0; !G.state.done && steps < 120; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.kind === 'event') { seen.add(p.event.id); i = p.stamp === 'Medical' ? 1 : n % 2; }
+      else if (p.kind === 'final') i = n % 2;
+      else { const a = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = a[(n + steps) % a.length]; }
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+    reasons[G.state.endReason] = (reasons[G.state.endReason] || 0) + 1; maxAge = Math.max(maxAge, G.state.mgr.age);
+    assert.ok(G.state.mgr.age <= 75);
+  }
+  assert.equal(maxAge, 75, 'careers can reach 75');
+  assert.ok(reasons.forced > 40 && reasons.age > 100, JSON.stringify(reasons));
+  assert.ok(!reasons.undefined, 'every career records how it ended');
+  assert.ok(D.EVENTS.length >= 50 && seen.size >= 45, 'events vary: ' + seen.size);
 });
