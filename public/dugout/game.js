@@ -20,14 +20,16 @@
     cupMax: 0.13, cupSlope: 0.13,
     cont: [[92, 0.15], [88, 0.07], [83, 0.025], [0, 0.006]], contSmall: [0.03, 0.008],
     shield: [0.12, 0.04],
-    expGain: 0.38,        // steady REP from experience every season in charge, like a player's rating rising with age
-    perfGain: 0.42, youngGain: 0.45,
+    expGain: 0.72,        // steady REP from experience every season in charge, like a player's rating rising with age
+    perfGain: 0.5, youngGain: 0.75,
     trophyRep: { league: 3.5, leagueSmall: 1.8, cup: 0.8, continental: 5, shield: 1.8 },
     titleRace: 0.74,      // chance a side that tops the table on paper actually holds on for the title
     hireAbove: 6, reach: [6, 14], reachChance: 0.45,
     ntChance: 0.3, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
-    caretakerChance: 0.3, // an assistant gets the call when the boss is sacked
+    caretakerChance: 0.3,
+    expEnd: 58, touchAge: 59, touchLoss: 0.5, fadeAge: 59, fade: 0.6, // career arc: growth slows by 60, then the game moves on
+    awardChamp: 0.75, awardOver: 0.3, // an assistant gets the call when the boss is sacked
     finalBoost: 2,       // finals reached vs trophies previously won outright; penalties decide the rest
     cupShootout: 0.4,    // share of domestic cup finals you take the penalties in (big finals always)
     autoFinal: 0.5,      // chance to win a second final in the same stretch, which is settled without a shootout
@@ -302,7 +304,7 @@
     let mgrBonus = 0;
     if (!assistant) {
       // -1.5 baseline: fit and trait bonuses are relative, so an average manager at an average fit doesn't overperform.
-      mgrBonus = BAL.baseline + (S.mgr.rep - 60) * BAL.repWeight + fitOf(c) + S.form + (bg.edge ? 1 : 0) + (has('tactician') ? 0.6 : 0);
+      mgrBonus = BAL.baseline + (S.mgr.rep - 60) * BAL.repWeight + fitOf(c) + S.form + (bg.edge ? 1 : 0) + (has('tactician') ? 0.6 : 0) - Math.max(0, S.mgr.age - BAL.touchAge) * BAL.touchLoss;
       if (has('firefighter') && exp > L.size * 0.6) mgrBonus += 2;
       if (coherence(S.mgr.phil, S.mgr.tactics) === 3) mgrBonus += 0.3;
     }
@@ -369,7 +371,8 @@
     if (assistant) dRep = 1.9 * bg.learn * clamp((62 - S.mgr.rep) / 14, 0, 1); // learning on the staff tops out
     else {
       const room = clamp((99 - S.mgr.rep) / 32, 0.08, 1);
-      let gain = BAL.expGain * bg.learn + (perf > 0 ? perf * BAL.perfGain * bg.learn : 0) + (S.mgr.age < 50 ? BAL.youngGain * bg.learn : 0);
+      const prime = clamp((BAL.expEnd - S.mgr.age) / 10, 0, 1); // experience stops adding REP around 60
+      let gain = BAL.expGain * bg.learn * prime + (perf > 0 ? perf * BAL.perfGain * bg.learn : 0) + (S.mgr.age < 52 ? BAL.youngGain * bg.learn : 0);
       won.forEach(t => { const tr = BAL.trophyRep; gain += { league: L.top ? tr.league : tr.leagueSmall, cup: tr.cup, continental: tr.continental, shield: tr.shield }[t.type]; });
       if (tags.includes('up')) gain += 2;
       if (L.top && S.mgr.rep < 70) gain += 0.5;
@@ -378,7 +381,7 @@
       if (has('loyalist') && job.seasons >= 6) gain += 0.3;
       dRep = gain * room + (perf < 0 ? perf * 0.5 : 0) - (tags.includes('down') ? 4 : 0) - (c.q >= L.hi - 4 && rank > 3 ? 2 : 0);
     }
-    if (S.mgr.age >= 66) dRep -= 0.6;
+    if (S.mgr.age >= BAL.fadeAge) dRep -= BAL.fade * (1 + (S.mgr.age - BAL.fadeAge) / 5); // the game moves on
     S.mgr.rep = clamp(Math.round((S.mgr.rep + dRep) * 10) / 10, 20, 99);
     S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep);
     let sacked = false; const awards = [];
@@ -391,8 +394,11 @@
       job.trust = clamp(job.trust, 0, 100);
       if (job.trust < 14) sacked = true;
       // League award for the champion or a club that hugely outperformed; a world award for the very best.
-      if ((rank === 1 && rnd() < 0.45) || (rank <= exp - 7 && rnd() < 0.35)) awards.push({ kind: 'league', name: L.name + ' Manager of the Year', league: c.league });
-      if ((types.includes('continental') && rnd() < 0.5) || (L.top && rank === 1 && S.mgr.rep >= 80 && rnd() < 0.15)) awards.push({ kind: 'world', name: 'World Manager of the Year' });
+      // Champions usually win it; otherwise only a promoted side or a top-four overachiever.
+      if ((rank === 1 && rnd() < BAL.awardChamp) || (rank > 1 && (tags.includes('up') || rank <= 4) && rank <= exp - 5 && rnd() < BAL.awardOver)) awards.push({ kind: 'league', name: L.name + ' Manager of the Year', league: c.league });
+      // World award: the European champions' manager most years, rarely anyone else.
+      const euro = types.includes('continental') && !A.isSouth(L.c);
+      if ((euro && rnd() < (rank === 1 ? 0.7 : 0.45)) || (types.includes('continental') && !euro && rnd() < 0.1) || (L.top && rank === 1 && S.mgr.rep >= 82 && rnd() < 0.08)) awards.push({ kind: 'world', name: 'World Manager of the Year' });
       awards.forEach(a => { S.awards.push({ ...a, age: S.mgr.age, clubId: c.id }); S.mgr.rep = clamp(S.mgr.rep + (a.kind === 'world' ? 1.5 : 0.5) * clamp((99 - S.mgr.rep) / 32, 0.15, 1), 20, 99); });
       S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep);
     }
@@ -645,6 +651,7 @@
     if (f.type === 'world') {
       S.trophies.push(t); S.mgr.rep = clamp(S.mgr.rep + 6 * room, 20, 99);
       const aw = { kind: 'intl', name: 'International Manager of the Year', age: f.age, nation: f.nation }; S.awards.push(aw); if (row) { row.awards.push(aw); row.ntStage = f.name + ': Winners'; }
+      if (f.name === 'World Cup' && rnd() < 0.4) { const wa = { kind: 'world', name: 'World Manager of the Year', age: f.age }; S.awards.push(wa); if (row) row.awards.push(wa); }
       S.ntTotals.best = 'Winners'; const tour = row && (row.tourneys || []).find(x => x.name === f.name && x.code === f.nation); if (tour) { tour.stage = 'Winners'; const fm = tour.path.find(m => m.round === 'Final'); if (fm) fm.r = 'W'; }
       const st = S.ntStints[f.nation]; if (st) { st.best = 'Winners'; st.titles += 1; }
     } else {

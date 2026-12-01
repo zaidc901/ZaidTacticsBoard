@@ -213,3 +213,26 @@ test('careers vary: many different clubs, starts, big-money offers and assistant
   assert.equal(origins.size, 5, 'all five career starts appear');
   assert.ok(money > 20 && caretaker > 5 && asstStay > 10, JSON.stringify({ money, caretaker, asstStay }));
 });
+
+test('careers peak in the 50s and fade late; league awards go to champions or top-four overachievers', () => {
+  const { G } = load();
+  let late = 0, prime = 0, champ = 0, others = 0; const N = 400;
+  for (let n = 0; n < N; n++) {
+    G.newCareer({ pace: 'normal', phil: 'press', nation: 'ENG' });
+    for (let steps = 0; !G.state.done && steps < 90; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) { const a = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = a[Math.floor(Math.random() * a.length)]; }
+      else i = Math.random() < 0.5 ? 0 : 1;
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+    let best = 0, at = 40;
+    G.state.rows.forEach(r => {
+      if ((r.repEnd || 0) > best) { best = r.repEnd; at = r.age; }
+      (r.awards || []).filter(a => a.kind === 'league').forEach(() => { const top = Math.min(...r.table.map(x => x.pos)); assert.ok(top <= 4, 'league award needs a top-four finish'); if (top === 1) champ += 1; else others += 1; });
+    });
+    if (at >= 65) late += 1; if (at >= 50 && at < 60) prime += 1;
+  }
+  assert.ok(late / N < 0.1, 'few careers peak after 65: ' + late);
+  assert.ok(prime / N > 0.4, 'most careers peak in their 50s: ' + prime);
+  assert.ok(champ > others * 2, 'champions win most league awards');
+});
