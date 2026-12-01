@@ -9,7 +9,7 @@
   const HANDOFF_KEY = 'ztb:dugout-handoff';
   const BOARD_SESSION_KEY = 'tactical-studio-session-v5';
   const PACE = { intense: { k: 1, note: 'One season per decision. Every twist of the story.' }, normal: { k: 2, note: 'Two seasons per decision. The balanced way to play.' }, express: { k: 3, note: 'Three seasons per decision. A career over a coffee.' } };
-  const START_AGE = 40, MAX_AGE = 70, RETIRE_AGE = 64;
+  const START_AGE = 40, MAX_AGE = 75, RETIRE_AGE = 60;
   // Difficulty knobs. Tuned so a good career is earned and a world-class one is rare (see docs/dugout-review.md).
   const BAL = {
     titleEdge: 3.6,      // how far above the league's best squad you must play to finish top
@@ -28,6 +28,7 @@
     ntChance: 0.3, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
     caretakerChance: 0.3,
+    healthAge: 64, healthChance: 0.08, healthStep: 0.025, // late-career health and family events
     expEnd: 58, touchAge: 59, touchLoss: 0.5, fadeAge: 59, fade: 0.6, // career arc: growth slows by 60, then the game moves on
     awardChamp: 0.75, awardOver: 0.3, // an assistant gets the call when the boss is sacked
     finalBoost: 2,       // finals reached vs trophies previously won outright; penalties decide the rest
@@ -265,11 +266,33 @@
     if (S.job && S.job.role === 'head' && S.job.trust < 28 && !S.job.ultimatum && rnd() < 0.8) return { kind: 'event', stamp: 'Board memo', event: D.ULTIMATUM };
     const ntOffer = S.nt && S.ntDeclined <= 0 && rnd() < BAL.ntSwitch ? nationalOffer() : null;
     if (ntOffer) return ntOffer;
-    const pool = D.EVENTS.filter(e => !S.usedEvents.slice(-10).includes(e.id) && (!e.minAge || S.mgr.age >= e.minAge));
-    const ev = pick(pool.length ? pool : D.EVENTS);
+    const c = S.job ? club(S.job.clubId) : null; const L = c ? league(c) : null;
+    const fits = e => {
+      if (!e.when || !c) return !e.when;
+      return { big: c.q >= 78, small: c.q <= 64, abroad: L.c !== S.mgr.nation, nt: !!S.nt, lower: !!L.up, top: !!L.top }[e.when];
+    };
+    const pool = D.EVENTS.filter(e => !S.usedEvents.slice(-20).includes(e.id) && (!e.minAge || S.mgr.age >= e.minAge) && fits(e));
+    // Situational events are favoured when they apply, so careers feel like they are happening somewhere.
+    const weighted = pool.flatMap(e => (e.when ? [e, e] : [e]));
+    const ev = pick(weighted.length ? weighted : D.EVENTS);
     S.usedEvents.push(ev.id);
-    return { kind: 'event', stamp: 'Dressing room', event: ev, newShape: ev.shape ? pick(Object.keys(D.FORMATIONS).filter(f => f !== S.mgr.formation)) : null };
+    return { kind: 'event', stamp: ev.stamp || 'Dressing room', event: ev, newShape: ev.shape ? pick(Object.keys(D.FORMATIONS).filter(f => f !== S.mgr.formation)) : null };
   }
+  // Late-career health and family moments. Pushing on can end a career on the spot.
+  function healthEvent() {
+    const age = S.mgr.age; const risk = clamp(0.15 + (age - BAL.healthAge) * 0.035, 0.15, 0.55);
+    const pct = Math.round(risk * 100);
+    const options = [
+      { id: 'doctor', img: '🩺', title: "Doctor's orders", text: `At ${age}, your heart specialist wants you to stop. You feel fine. Mostly.`, a: { label: 'Retire on your terms', outs: [{ p: 1, e: { retire: 1 }, t: 'You bow out to a standing ovation' }] }, b: { label: 'Ignore the doctors', outs: [{ p: 1 - risk, e: { form: 1 }, t: 'Back on the touchline, +1 form' }, { p: risk, e: { retire: 1, forced: 1 }, t: 'A health scare forces you to retire' }] } },
+      { id: 'family', img: '🏡', title: 'Your family want you home', text: 'Grandchildren, holidays, a garden. They think you have given football enough.', a: { label: 'Hang up the clipboard', outs: [{ p: 1, e: { retire: 1 }, t: 'You retire to spend time with family' }] }, b: { label: 'One more season', outs: [{ p: 1 - risk / 2, e: { trust: 2 }, t: 'They understand, for now' }, { p: risk / 2, e: { retire: 1, forced: 1 }, t: 'Family crisis ends your career' }] } },
+      { id: 'collapse', img: '🚑', title: 'Touchline collapse', text: 'You collapsed during a match. The hospital says rest. The club says take your time.', a: { label: 'Step away for good', outs: [{ p: 1, e: { retire: 1 }, t: 'You retire, grateful to be well' }] }, b: { label: 'Return against advice', outs: [{ p: 1 - risk * 1.4, e: { rep: 1 }, t: 'A heroic comeback, +1 REP' }, { p: risk * 1.4, e: { retire: 1, forced: 1 }, t: 'Your body says no. Forced retirement' }] } },
+    ];
+    const pickable = options.filter(x => x.id !== 'collapse' || age >= 68);
+    const ev = pick(pickable);
+    ev.b.outs.forEach(x => { x.p = Math.round(x.p * 100) / 100; }); const sum = ev.b.outs.reduce((a, x) => a + x.p, 0); ev.b.outs[0].p = Math.round((ev.b.outs[0].p + 1 - sum) * 100) / 100;
+    return { kind: 'event', stamp: 'Medical', event: ev, risk: pct };
+  }
+
   // Any country can call. Strong nations want a strong reputation; your own country leans your way.
   function nationalOffer() {
     const r = S.mgr.rep; const cur = S.nt && nationBy(S.nt.code);
@@ -616,6 +639,7 @@
     }
     if (S.mgr.age >= MAX_AGE) return { kind: 'end' };
     if (S.job.sacked) return windowOffers('sacked');
+    if (S.mgr.age >= BAL.healthAge && rnd() < BAL.healthChance + (S.mgr.age - BAL.healthAge) * BAL.healthStep) return healthEvent();
     if (S.job.caretaker) {
       S.job.caretaker = false;
       const last = S.rows[S.rows.length - 1];
@@ -670,7 +694,7 @@
       if (won) winFinal(p.final); else { const row = S.rows[p.final.rowIndex]; if (row) row.runnerUp = (row.runnerUp || []).concat(p.final.name); }
       S.pending = S.after || nextDecision(); S.after = null;
       S.newGoals = checkGoals(); S.newAch = checkAchievements();
-      if (S.pending.kind === 'end') { S.done = true; finishCareer(); return { retired: true, won }; }
+      if (S.pending.kind === 'end') { S.done = true; S.endReason = S.endReason || 'age'; S.endText = S.endText || `The final whistle at ${S.mgr.age}.`; finishCareer(); return { retired: true, won }; }
       return { skip: true, won };
     }
     if (p.kind === 'event') {
@@ -688,11 +712,12 @@
       if (e.ultimatum && S.job) S.job.ultimatum = true;
       if (e.caretaker && S.job) { S.job.role = 'head'; S.job.trust = 42; S.job.seasons = 0; S.job.caretaker = true; }
       if (p.event.id === 'nt' && i === 1) S.ntDeclined = 2;
+      if (e.retire) { S.done = true; S.pending = { kind: 'end' }; S.endReason = (e.forced ? 'forced' : 'chose'); S.endText = out.t; finishCareer(); return { flash: out.t, retired: true, forced: !!e.forced }; }
       if (e.resign) { S.pending = windowOffers('resigned'); S.lastWasEvent = false; return { flash: out.t, skip: true }; }
       return { flash: out.t };
     }
     const card = p.cards[i];
-    if (card.type === 'retire') { S.done = true; S.pending = { kind: 'end' }; finishCareer(); return { retired: true }; }
+    if (card.type === 'retire') { S.done = true; S.pending = { kind: 'end' }; S.endReason = 'chose'; S.endText = `You retired at ${S.mgr.age}.`; finishCareer(); return { retired: true }; }
     if (card.type === 'sabbatical') { S.job = null; return {}; }
     if (card.type === 'stay') S.job.trust = clamp(S.job.trust + 6, 0, 100);
     else startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card);
@@ -705,7 +730,7 @@
     if (S.finalQ && S.finalQ.length) { S.after = S.pending; S.pending = { kind: 'final', final: S.finalQ.shift() }; S.finalQ = []; }
     S.newGoals = checkGoals();
     S.newAch = checkAchievements();
-    if (S.pending.kind === 'end') { S.done = true; finishCareer(); }
+    if (S.pending.kind === 'end') { S.done = true; S.endReason = S.endReason || 'age'; S.endText = S.endText || `The final whistle at ${S.mgr.age}.`; finishCareer(); }
     return row;
   }
 
@@ -883,7 +908,7 @@
   function renderDesk() {
     const p = S.pending; const box = $('#desk'); box.innerHTML = '';
     if (S.done || p.kind === 'end') {
-      box.append(h('article', { class: 'memo memo-end' }, h('header', {}, h('span', { class: 'stamp' }, 'Full time'), h('small', {}, 'Age ' + S.mgr.age)), h('h3', {}, 'Your career has come to an end'), h('p', { class: 'dtext' }, 'Time to see what you leave behind.'), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: showSummary }, 'View summary'), h('button', { class: 'btn ghost', onclick: restart }, 'Play again'), h('button', { class: 'btn ghost', onclick: shareCareer }, 'Share'))));
+      box.append(h('article', { class: 'memo memo-end' }, h('header', {}, h('span', { class: 'stamp' }, 'Full time'), h('small', {}, 'Age ' + S.mgr.age)), h('h3', {}, S.endReason === 'forced' ? 'Forced to retire' : S.endReason === 'chose' ? 'You hung up the clipboard' : 'Your career has come to an end'), h('p', { class: 'dtext' }, (S.endText ? S.endText + ' ' : '') + 'Time to see what you leave behind.'), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: showSummary }, 'View summary'), h('button', { class: 'btn ghost', onclick: restart }, 'Play again'), h('button', { class: 'btn ghost', onclick: shareCareer }, 'Share'))));
       return;
     }
     if (p.kind === 'final') { box.append(shootoutEl(p.final)); return; }
@@ -931,7 +956,7 @@
     const card = S.pending && S.pending.cards ? S.pending.cards[i] : null;
     const { flash, retired, skip } = applyChoice(i);
     if (flash) $('#desk .memo').append(h('div', { class: 'verdict' }, h('small', {}, 'Outcome'), h('b', {}, flash)));
-    if (retired) { save(); await wait(400); busy = false; renderAll(); return; }
+    if (retired) { save(); await wait(flash ? 1300 : 400); slam(S.endReason === 'forced' ? 'Forced out' : 'Retired', S.endReason === 'forced' ? 'bad' : 'gold'); busy = false; renderAll(); return; }
     renderCard();
     if (card && card.type === 'head' && !skip) { await wait(reduceMotion ? 50 : 300); await playMinigame(club(card.clubId)); renderCard(); }
     await wait(reduceMotion ? 150 : flash ? 1100 : 380);
