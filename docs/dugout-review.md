@@ -51,9 +51,11 @@ Measured over 800 simulated careers per strategy at normal pace. "World class" m
 
 | Strategy | Decisions | Countries | Median peak REP | Avg trophies | No trophies | Peak 85+ | World class | REP 98+ |
 |---|---|---|---|---|---|---|---|---|
-| Random choices | 15 | 4.9 | 73 | 3.3 | 15% | 9% | 4.3% | 0% |
-| Always the biggest club | 15 | 4.5 | 73 | 4.9 | 13% | 17% | 11.6% | 0% |
-| Smart (quality, fit, stability) | 15 | 4.0 | 77 | 5.7 | 11% | 24% | 15.3% | 0% |
+| Random choices | 17 | 5.8 | 76 | 3.8 | 14% | 9% | 3.7% | 0% |
+| Always the biggest club | 17 | 4.1 | 76 | 5.6 | 11% | 14% | 7.3% | 0% |
+| Smart (quality, fit, stability) | 17 | 3.6 | 76 | 5.6 | 8% | 15% | 8.4% | 0% |
+
+Career arc (random play): 66% of careers peak between 50 and 59, 26% at 60–64 and 1% after 65. Experience stops adding REP around 58, managers lose a little touch from 59, and REP fades through the 60s (`expEnd`, `touchAge`, `touchLoss`, `fadeAge`, `fade`).
 
 A good career is now within reach of most players, while trophies and world class still have to be earned, which matches the reference: ratings climb quickly, silverware does not.
 
