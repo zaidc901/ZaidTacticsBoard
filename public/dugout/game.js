@@ -12,22 +12,24 @@
   const START_AGE = 40, MAX_AGE = 75, RETIRE_AGE = 60;
   // Difficulty knobs. Tuned so a good career is earned and a world-class one is rare (see docs/dugout-review.md).
   const BAL = {
-    titleEdge: 3.6,      // how far above the league's best squad you must play to finish top
+    titleEdge: 4.2,      // how far above the league's best squad you must play to finish top
     noise: 4.6,          // season-to-season randomness in match strength
     repWeight: 0.1,      // how much your REP lifts a squad
     baseline: -1,        // fit and trait bonuses are relative to an average manager
     styleFit: 2,         // bonus when the squad was built for your philosophy
-    cupMax: 0.13, cupSlope: 0.13,
-    cont: [[92, 0.15], [88, 0.07], [83, 0.025], [0, 0.006]], contSmall: [0.03, 0.008],
-    shield: [0.12, 0.04],
-    expGain: 0.72,        // steady REP from experience every season in charge, like a player's rating rising with age
-    perfGain: 0.5, youngGain: 0.75,
-    trophyRep: { league: 3.5, leagueSmall: 1.8, cup: 0.8, continental: 5, shield: 1.8 },
-    titleRace: 0.74,      // chance a side that tops the table on paper actually holds on for the title
-    hireAbove: 6, reach: [6, 14], reachChance: 0.45,
+    cupMax: 0.075, cupSlope: 0.09,
+    cont: [[92, 0.13], [88, 0.06], [83, 0.02], [0, 0.005]], contSmall: [0.03, 0.008],
+    shield: [0.09, 0.03],
+    expGain: 0.76,        // steady REP from experience every season in charge, like a player's rating rising with age
+    perfGain: 0.55, youngGain: 0.75,
+    trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
+    titleRace: 0.7,      // chance a side that tops the table on paper actually holds on for the title
+    hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     ntChance: 0.3, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
     caretakerChance: 0.3,
+    giantQ: 85, giantWeight: 0.45, giantGap: 9, // how often the very biggest clubs come calling
+    regionalTop: 86, smallLeagueEdge: 0.8, // regional tournaments and titles outside the top five leagues
     styleEvent: 0.14,    // events that offer a new style of play
     healthAge: 64, healthChance: 0.08, healthStep: 0.025, // late-career health and family events
     expEnd: 58, touchAge: 59, touchLoss: 0.5, fadeAge: 59, fade: 0.6, // career arc: growth slows by 60, then the game moves on
@@ -138,7 +140,7 @@
   const has = t => S.mgr.traits.includes(t);
   const lastName = () => S.mgr.last;
 
-  function expectedRank(c) { const L = league(c); const frac = clamp((L.hi + BAL.titleEdge - c.q) / (L.hi - L.lo), 0, 1); return 1 + frac * (L.size - 1); }
+  function expectedRank(c) { const L = league(c); const frac = clamp((L.hi + BAL.titleEdge + (L.top ? 0 : BAL.smallLeagueEdge) - c.q) / (L.hi - L.lo), 0, 1); return 1 + frac * (L.size - 1); }
   function expectationLabel(c) {
     const L = league(c); const r = Math.round(expectedRank(c));
     if (r <= 1.5) return 'Win the league'; if (r <= 4) return 'Top four'; if (L.up && r <= 6) return 'Promotion push';
@@ -205,7 +207,7 @@
     const homeK = homeCountries(); const early = S.mgr.age < 48;
     const nationLeagues = Object.entries(D.LEAGUES).filter(([, L]) => homeK.includes(L.c)).map(([k]) => k);
     return D.CLUBS.map(c => club(c.id)).filter(c => c.id !== exclude && c.q >= lo && c.q <= hi)
-      .map(c => ({ c, w: (nationLeagues.includes(c.league) ? (early ? 1.8 : 1.15) : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * ((S.seen || []).includes(c.id) ? 0.3 : 1) * (0.4 + rnd()) }))
+      .map(c => ({ c, w: (nationLeagues.includes(c.league) ? (early ? 1.8 : 1.15) : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * ((S.seen || []).includes(c.id) ? 0.3 : 1) * (c.q >= BAL.giantQ ? BAL.giantWeight : 1) * (0.4 + rnd()) }))
       .sort((a, b) => b.w - a.w).map(x => x.c);
   }
   function pickClubs(n, lo, hi, exclude, taken = []) {
@@ -291,7 +293,8 @@
     const out = ['sacked', 'expired', 'resigned'].includes(kind);
     const lo = kind === 'sacked' ? r - 22 : r - 12, hi = kind === 'sacked' ? r : kind === 'return' ? r + BAL.hireAbove + 2 : r + BAL.hireAbove;
     const taken = cur && !out ? [cur] : [];
-    const reach = kind !== 'sacked' && rnd() < (kind === 'return' ? 0.5 : BAL.reachChance) ? pickClubs(1, r + BAL.reach[0], r + BAL.reach[1], cur, taken)[0] : null;
+    let reach = kind !== 'sacked' && rnd() < (kind === 'return' ? 0.5 : BAL.reachChance) ? pickClubs(1, r + BAL.reach[0], r + BAL.reach[1], cur, taken)[0] : null;
+    if (reach && reach.q >= BAL.giantQ && r < reach.q - BAL.giantGap) reach = null; // giants only call managers close to their level
     if (reach) taken.push(reach.id);
     const clubs = [...pickClubs(reach ? 1 : 2, lo, hi, cur, taken), ...(reach ? [reach] : [])];
     clubs.filter(Boolean).forEach(c => { cards.push({ type: 'head', clubId: c.id }); if (!taken.includes(c.id)) taken.push(c.id); });
@@ -400,7 +403,8 @@
     }
     const sd = BAL.noise + (S.mgr.tactics.line - 1) * 0.6;
     const eff = c.q + mgrBonus + gauss() * sd;
-    let rank = clamp(Math.round(1 + clamp((L.hi + BAL.titleEdge - eff) / (L.hi - L.lo), 0, 1.08) * (L.size - 1)), 1, L.size);
+    const edge = BAL.titleEdge + (L.top ? 0 : BAL.smallLeagueEdge);
+    let rank = clamp(Math.round(1 + clamp((L.hi + edge - eff) / (L.hi - L.lo), 0, 1.08) * (L.size - 1)), 1, L.size);
     if (rank === 1 && rnd() > BAL.titleRace) rank = 2; // pipped on the final day
     const winPct = clamp(0.74 - (rank - 1) / (L.size - 1) * 0.56 + gauss() * 0.03, 0.12, 0.86);
     const mid = (L.lo + L.hi) / 2; const big = has('biggame') && !assistant ? 1.35 : 1;
@@ -507,7 +511,7 @@
       // Regional tournaments are judged against the region's best side, not the world's.
       const field = world ? D.NATIONS : D.NATIONS.filter(x => A.confedOf(x.code) === A.confedOf(nat.code));
       const topQ = Math.max(...field.map(x => x.q));
-      const rel = world ? nat.q : nat.q + (90 - topQ);
+      const rel = world ? nat.q : nat.q + (BAL.regionalTop - topQ) - (field.length < 6 ? 3 : 0); // small regions are no shortcut
       const score = rel + (S.mgr.rep - 65) * 0.18 + (has('biggame') ? 1.5 : 0) + gauss() * 5;
       const stages = [[91, 'Final'], [87, 'Semi-final'], [82, 'Quarter-final'], [75, 'Round of 16'], [-99, 'Group stage']];
       rec.stage = stages.find(([t]) => score >= t)[1];

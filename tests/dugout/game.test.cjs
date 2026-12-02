@@ -100,7 +100,7 @@ test('difficulty: a good career is earned, a world-class one is rare', () => {
   assert.ok(share(stats.best, x => x.worldClass) < 0.18, 'best-club world-class share');
   assert.ok(share(stats.random, x => x.trophies === 0) > 0.08, 'trophyless careers still happen');
   assert.ok(share([...stats.random, ...stats.best], x => x.peak >= 98) < 0.01, 'REP 99 is near impossible');
-  assert.ok(median(stats.random) >= 66 && median(stats.random) <= 80, `median random peak ${median(stats.random)}`);
+  assert.ok(median(stats.random) >= 60 && median(stats.random) <= 76, `median random peak ${median(stats.random)}`);
   // Careers travel: offers come from several countries at once.
   assert.ok(share(stats.random, x => x.countries >= 3) > 0.5, 'careers travel abroad');
   // Overreaching for the biggest job is punished by sackings, but a good career must stay within reach.
@@ -289,4 +289,23 @@ test('career titles are specific and true', () => {
     if (t === 'One-Hit Wonder') assert.equal(s.trophies.length, 1);
     if (s.careerAch.length) assert.ok(s.careerAch.every(id => s.achAt && s.achAt[id] && Number.isFinite(s.achAt[id].season)), 'achievements record their season');
   }
+});
+
+test('good careers are earned: few trophy hauls, giants rarely call', () => {
+  const { G, D } = load();
+  let hauls = 0, empty = 0, giantOffers = 0, offers = 0; const N = 400;
+  for (let n = 0; n < N; n++) {
+    G.newCareer({ pace: 'normal', phil: 'press', nation: ['ENG', 'ESP', 'ITA', 'GER'][n % 4] });
+    for (let steps = 0; !G.state.done && steps < 120; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) { p.cards.forEach(c => { if (c.clubId) { offers += 1; if (G.club(c.clubId).q >= 85) giantOffers += 1; } }); const a = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = a[Math.floor(Math.random() * a.length)]; }
+      else i = Math.random() < 0.5 ? 0 : 1;
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+    if (G.state.trophies.length >= 5) hauls += 1; if (!G.state.trophies.length) empty += 1;
+  }
+  assert.ok(D.CLUBS.length >= 650, 'deep club list');
+  assert.ok(hauls / N < 0.25, 'five-trophy careers are uncommon: ' + hauls);
+  assert.ok(empty / N > 0.1, 'some careers win nothing: ' + empty);
+  assert.ok(giantOffers / offers < 0.03, 'giants are a small share of offers');
 });

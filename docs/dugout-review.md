@@ -49,11 +49,13 @@ What it shows:
 
 Measured over 800 simulated careers per strategy at normal pace. "World class" means peak REP 88+ plus a top-five-league title or a Champions Cup.
 
-| Strategy | Decisions | Countries | Median peak REP | Avg trophies | No trophies | Peak 85+ | World class | REP 98+ |
-|---|---|---|---|---|---|---|---|---|
-| Random choices | 17 | 5.8 | 76 | 3.8 | 14% | 9% | 3.7% | 0% |
-| Always the biggest club | 17 | 4.1 | 76 | 5.6 | 11% | 14% | 7.3% | 0% |
-| Smart (quality, fit, stability) | 17 | 3.6 | 76 | 5.6 | 8% | 15% | 8.4% | 0% |
+| Strategy | Median peak REP | Avg trophies | No trophies | 5+ trophies | Major trophy | Peak 85+ | World class |
+|---|---|---|---|---|---|---|---|
+| Random choices | 68 | 2.0 | 29% | 12% | 12% | 2% | 1% |
+| Always the biggest club | 69 | 2.7 | 29% | 19% | 22% | 4% | 2% |
+| Smart (quality, fit, stability) | 70 | 2.4 | 32% | 17% | 23% | 4% | 1% |
+
+"Major trophy" means the Champions League or Libertadores, a top-five league title, or an international tournament. Compared with the Copero sample (two of four careers won nothing, one won major honours), most careers are modest, a big haul is uncommon and world class is rare. Titles outside the top five leagues need a little more dominance (`smallLeagueEdge`), regional tournaments are judged against a strong regional bar (`regionalTop`), and clubs with a squad of 85+ are down-weighted in offers and only call managers within `giantGap` REP of their level.
 
 Career arc (random play): 66% of careers peak between 50 and 59, 26% at 60–64 and 1% after 65. Experience stops adding REP around 58, managers lose a little touch from 59, and REP fades through the 60s (`expEnd`, `touchAge`, `touchLoss`, `fadeAge`, `fade`).
 

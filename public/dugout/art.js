@@ -45,16 +45,21 @@
     URU1: { a: '#3e7ec4', b: '#fcd116', mark: 'URU', trophy: 'classic' },
     CHI1: { a: '#0039a6', b: '#d52b1e', mark: 'CHI', trophy: 'classic' },
     ECU1: { a: '#1d3b8b', b: '#ffdd00', mark: 'LP', trophy: 'tall' },
+    ESP3: { a: '#7b2d26', b: '#f4c430', mark: '1RF', trophy: 'classic' },
+    ITA3: { a: '#0b4ea2', b: '#a7f3d0', mark: 'SC', trophy: 'classic' },
+    FRA3: { a: '#1e3a8a', b: '#f87171', mark: 'NAT', trophy: 'classic' },
+    BRA2: { a: '#14532d', b: '#fde047', mark: 'SB', trophy: 'classic' },
+    CZE1: { a: '#11457e', b: '#d7141a', mark: 'CZE', trophy: 'classic' },
   };
   // Real competition names (text only), keyed by country.
-  const CUPS = { ENG: 'FA Cup', ESP: 'Copa del Rey', ITA: 'Coppa Italia', GER: 'DFB-Pokal', FRA: 'Coupe de France', POR: 'Taça de Portugal', NED: 'KNVB Cup', TUR: 'Turkish Cup', SCO: 'Scottish Cup', BEL: 'Belgian Cup', GRE: 'Greek Cup', USA: 'US Open Cup', BRA: 'Copa do Brasil', ARG: 'Copa Argentina', MEX: 'Copa MX', KSA: "King's Cup", JPN: "Emperor's Cup", AUT: 'ÖFB Cup', SUI: 'Swiss Cup', DEN: 'Danish Cup', NOR: 'Norwegian Cup', SWE: 'Svenska Cupen', POL: 'Polish Cup', CRO: 'Croatian Cup', SRB: 'Serbian Cup', UKR: 'Ukrainian Cup', KOR: 'Korea Cup', AUS: 'Australia Cup', EGY: 'Egypt Cup', MAR: 'Throne Cup', COL: 'Copa Colombia', URU: 'Copa AUF Uruguay', CHI: 'Copa Chile', ECU: 'Copa Ecuador' };
+  const CUPS = { ENG: 'FA Cup', ESP: 'Copa del Rey', ITA: 'Coppa Italia', GER: 'DFB-Pokal', FRA: 'Coupe de France', POR: 'Taça de Portugal', NED: 'KNVB Cup', TUR: 'Turkish Cup', SCO: 'Scottish Cup', BEL: 'Belgian Cup', GRE: 'Greek Cup', USA: 'US Open Cup', BRA: 'Copa do Brasil', ARG: 'Copa Argentina', MEX: 'Copa MX', KSA: "King's Cup", JPN: "Emperor's Cup", AUT: 'ÖFB Cup', SUI: 'Swiss Cup', DEN: 'Danish Cup', NOR: 'Norwegian Cup', SWE: 'Svenska Cupen', POL: 'Polish Cup', CRO: 'Croatian Cup', SRB: 'Serbian Cup', UKR: 'Ukrainian Cup', KOR: 'Korea Cup', AUS: 'Australia Cup', EGY: 'Egypt Cup', MAR: 'Throne Cup', COL: 'Copa Colombia', URU: 'Copa AUF Uruguay', CHI: 'Copa Chile', ECU: 'Copa Ecuador', CZE: 'MOL Cup' };
   const SOUTH = ['BRA', 'ARG', 'COL', 'URU', 'CHI', 'ECU'];
   const isSouth = c => SOUTH.includes(c);
   const continental = c => SOUTH.includes(c) ? 'Copa Libertadores' : 'Champions League';
   const secondTier = c => SOUTH.includes(c) ? 'Copa Sudamericana' : 'Europa League';
 
   // Country flags as emoji (subdivision flags for the home nations).
-  const ISO = { ARG: 'AR', FRA: 'FR', ESP: 'ES', BRA: 'BR', POR: 'PT', GER: 'DE', NED: 'NL', BEL: 'BE', ITA: 'IT', CRO: 'HR', URU: 'UY', COL: 'CO', MAR: 'MA', USA: 'US', MEX: 'MX', JPN: 'JP', SUI: 'CH', DEN: 'DK', SEN: 'SN', TUR: 'TR', AUT: 'AT', KOR: 'KR', NOR: 'NO', IRL: 'IE', NGA: 'NG', EGY: 'EG', KSA: 'SA', IRQ: 'IQ', AUS: 'AU', CAN: 'CA', ECU: 'EC', CHI: 'CL', GRE: 'GR', POL: 'PL', SRB: 'RS', SWE: 'SE', UKR: 'UA', GHA: 'GH', CIV: 'CI' };
+  const ISO = { ARG: 'AR', FRA: 'FR', ESP: 'ES', BRA: 'BR', POR: 'PT', GER: 'DE', NED: 'NL', BEL: 'BE', ITA: 'IT', CRO: 'HR', URU: 'UY', COL: 'CO', MAR: 'MA', USA: 'US', MEX: 'MX', JPN: 'JP', SUI: 'CH', DEN: 'DK', SEN: 'SN', TUR: 'TR', AUT: 'AT', KOR: 'KR', NOR: 'NO', IRL: 'IE', NGA: 'NG', EGY: 'EG', KSA: 'SA', IRQ: 'IQ', AUS: 'AU', CAN: 'CA', ECU: 'EC', CHI: 'CL', GRE: 'GR', POL: 'PL', SRB: 'RS', SWE: 'SE', UKR: 'UA', GHA: 'GH', CIV: 'CI', CZE: 'CZ' };
   const SUB = { ENG: 'gbeng', SCO: 'gbsct', WAL: 'gbwls' };
   function flag(code) {
     if (SUB[code]) return String.fromCodePoint(0x1F3F4, ...[...SUB[code]].map(ch => 0xE0000 + ch.charCodeAt(0)), 0xE007F);
@@ -103,7 +108,7 @@
   }
 
   // National-team tournaments by confederation (real names, text only).
-  const CONFED = { uefa: ['ENG', 'ESP', 'FRA', 'GER', 'POR', 'NED', 'BEL', 'ITA', 'CRO', 'SUI', 'DEN', 'TUR', 'AUT', 'NOR', 'SCO', 'WAL', 'IRL', 'GRE', 'POL', 'SRB', 'SWE', 'UKR'], conmebol: ['ARG', 'BRA', 'URU', 'COL', 'ECU', 'CHI'], caf: ['MAR', 'SEN', 'NGA', 'EGY', 'GHA', 'CIV'], afc: ['JPN', 'KOR', 'KSA', 'IRQ', 'AUS'], concacaf: ['USA', 'MEX', 'CAN'] };
+  const CONFED = { uefa: ['ENG', 'ESP', 'FRA', 'GER', 'POR', 'NED', 'BEL', 'ITA', 'CRO', 'SUI', 'DEN', 'TUR', 'AUT', 'NOR', 'SCO', 'WAL', 'IRL', 'GRE', 'POL', 'SRB', 'SWE', 'UKR', 'CZE'], conmebol: ['ARG', 'BRA', 'URU', 'COL', 'ECU', 'CHI'], caf: ['MAR', 'SEN', 'NGA', 'EGY', 'GHA', 'CIV'], afc: ['JPN', 'KOR', 'KSA', 'IRQ', 'AUS'], concacaf: ['USA', 'MEX', 'CAN'] };
   const REGIONAL = { uefa: 'European Championship', conmebol: 'Copa América', caf: 'Africa Cup of Nations', afc: 'Asian Cup', concacaf: 'Gold Cup' };
   const regionalCup = code => REGIONAL[Object.keys(CONFED).find(k => CONFED[k].includes(code))] || 'Nations Cup';
   const confedOf = code => Object.keys(CONFED).find(k => CONFED[k].includes(code)) || 'uefa';
