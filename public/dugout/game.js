@@ -624,7 +624,7 @@
     const before = Math.round(S.mgr.rep);
     S.mgr.rep = clamp(S.mgr.rep + 1.6 * bg.learn * clamp((99 - S.mgr.rep) / 32, 0.1, 1), 20, 99);
     S.mgr.age += 1;
-    const row = { age: startAge, sabbatical: true, rep: before, repEnd: Math.round(S.mgr.rep), P: 0, W: 0, D: 0, L: 0, won: [], tags: [], seasons: 1 };
+    const row = { age: startAge, sabbatical: true, rep: before, repEnd: Math.round(S.mgr.rep), P: 0, W: 0, D: 0, L: 0, won: [], cups: [], awards: [], table: [], tags: [], seasons: 1 };
     row.headline = pick([`${lastName()} spotted studying training sessions across Europe`, `${lastName()} takes a year out to recharge`, `Sabbatical: ${lastName()} writes a coaching book`]);
     S.rows.push(row);
     return row;
@@ -806,7 +806,7 @@
   function winFinal(f) {
     const t = { type: f.type, name: f.name, league: f.league, country: f.country, nation: f.nation, clubId: f.type === 'world' ? null : f.clubId, age: f.age };
     const row = S.rows[f.rowIndex];
-    if (row) { row.won.push(f.type); row.cups.push(t); }
+    if (row) { row.cups = row.cups || []; row.awards = row.awards || []; row.won.push(f.type); row.cups.push(t); }
     const room = clamp((99 - S.mgr.rep) / 32, 0.15, 1);
     if (f.type === 'world') {
       S.trophies.push(t); addRep(f.name === 'World Cup' ? BAL.repEvent.worldCup : BAL.repEvent.regional);
@@ -1112,7 +1112,7 @@
     await tween(before, after, 1500);
     floatDelta(after.rep - before.rep);
     revealNew(had, hadAwards);
-    if (row.cups.length) { celebrate(row.cups); confetti(); }
+    if ((row.cups || []).length) { celebrate(row.cups); confetti(); }
     if (row.won.includes('league')) slam('Champions', 'gold');
     else if (row.tags.includes('sacked')) slam('Sacked', 'bad');
     else if (row.tags.includes('down')) slam('Relegated', 'bad');
