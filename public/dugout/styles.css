@@ -171,6 +171,7 @@ nav { display: flex; gap: 4px; }
 .mc-side small { font-size: 9px; font-weight: 800; letter-spacing: .14em; color: var(--dim); text-transform: uppercase; }
 .mc-side b { font: 900 22px var(--display); font-variant-numeric: tabular-nums; }
 .mc-side b.wage { font-size: 15px; color: var(--good); }
+.mc-side b.peak { font-size: 15px; color: var(--gold); }
 .mc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .mc-stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .mc-stats.six { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 14px; border-radius: 16px; background: var(--panel2); border: 1px solid var(--line); }
@@ -474,7 +475,7 @@ dialog b { color: var(--ink); }
   .two { grid-template-columns: 1fr; }
   .mcard { padding: 12px; gap: 10px; }
   .mc-top { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
-  .mc-side { grid-column: 1 / -1; grid-template-columns: repeat(4, auto); justify-content: start; text-align: left; gap: 2px 8px; }
+  .mc-side { grid-column: 1 / -1; grid-template-columns: repeat(6, auto); justify-content: start; text-align: left; gap: 2px 8px; }
   .mc-side b { font-size: 16px; }
   .rep-badge { width: 64px; height: 72px; } .rep-badge b { font-size: 32px; }
   .mc-name { font-size: 20px; }

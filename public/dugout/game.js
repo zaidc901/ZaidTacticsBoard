@@ -12,27 +12,31 @@
   const START_AGE = 40, MAX_AGE = 75, RETIRE_AGE = 60;
   // Difficulty knobs. Tuned so a good career is earned and a world-class one is rare (see docs/dugout-review.md).
   const BAL = {
-    titleEdge: 4.2,      // how far above the league's best squad you must play to finish top
+    titleEdge: 5.2,      // how far above the league's best squad you must play to finish top
     noise: 4.6,          // season-to-season randomness in match strength
     repWeight: 0.1,      // how much your REP lifts a squad
     baseline: -1,        // fit and trait bonuses are relative to an average manager
     styleFit: 2,         // bonus when the squad was built for your philosophy
-    cupMax: 0.075, cupSlope: 0.09,
-    cont: [[92, 0.13], [88, 0.06], [83, 0.02], [0, 0.005]], contSmall: [0.03, 0.008],
+    cupMax: 0.09, cupSlope: 0.15,
+    cont: [[92, 0.11], [88, 0.05], [83, 0.016], [0, 0.004]], contSmall: [0.03, 0.008],
     shield: [0.09, 0.03],
-    expGain: 0.76,        // steady REP from experience every season in charge, like a player's rating rising with age
-    perfGain: 0.55, youngGain: 0.75,
+    expGain: 1.9,        // steady REP from experience every season in charge, like a player's rating rising with age
+    perfGain: 0.55, youngGain: 1.0,
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
     titleRace: 0.7,      // chance a side that tops the table on paper actually holds on for the title
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     ntChance: 0.3, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
     caretakerChance: 0.3,
-    giantQ: 85, giantWeight: 0.45, giantGap: 9, // how often the very biggest clubs come calling
-    regionalTop: 86, smallLeagueEdge: 0.8, // regional tournaments and titles outside the top five leagues
+    giantQ: 85, giantWeight: 0.45, giantGap: 6, // how often the very biggest clubs come calling
+    regionalTop: 86, smallLeagueEdge: 0.4, // regional tournaments and titles outside the top five leagues
+    // Reactive REP: what each big moment is worth before league prestige and the soft cap near the top.
+    repEvent: { topTitle: 6, title: 4, cup: 2, continental: 7, libertadores: 5, shield: 3, worldCup: 10, regional: 5, promotion: 3, relegation: 6, bigClubFlop: 3, sacked: 4 },
+    repSwing: 0.7, repCap: 52, repEasy: 72, repFloor: 25,
+    pressureFrom: 72, missCost: 5, sackBar: 20, // big-club patience: trust cost per place below target, and a higher sacking bar
     styleEvent: 0.14,    // events that offer a new style of play
     healthAge: 64, healthChance: 0.08, healthStep: 0.025, // late-career health and family events
-    expEnd: 58, touchAge: 59, touchLoss: 0.5, fadeAge: 59, fade: 0.6, // career arc: growth slows by 60, then the game moves on
+    expEnd: 58, touchAge: 59, touchLoss: 0.35, fadeAge: 59, fade: 0.3, // career arc: growth slows by 60, then the game moves on
     awardChamp: 0.75, awardOver: 0.3, // an assistant gets the call when the boss is sacked
     finalBoost: 2,       // finals reached vs trophies previously won outright; penalties decide the rest
     cupShootout: 0.4,    // share of domestic cup finals you take the penalties in (big finals always)
@@ -140,6 +144,13 @@
   const has = t => S.mgr.traits.includes(t);
   const lastName = () => S.mgr.last;
 
+  // How much a league's results count for your reputation (the top five near 1, League Two about a quarter).
+  const prestige = L => clamp((L.hi - 40) / 50, 0.25, 1.05);
+  // Gains get harder only near the very top, so a true legend can still reach the 90s.
+  const softGain = x => (x > 0 && S.mgr.rep > BAL.repEasy ? x * clamp((99 - S.mgr.rep) / BAL.repCap, 0.1, 1) : x);
+  const addRep = x => { S.mgr.rep = clamp(S.mgr.rep + softGain(x), 20, 99); S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep); };
+  // A country's top flight: the national cup is judged against it, not your own division.
+  const topFlight = country => Object.values(D.LEAGUES).filter(x => x.c === country && !x.up).sort((a, b) => b.hi - a.hi)[0];
   function expectedRank(c) { const L = league(c); const frac = clamp((L.hi + BAL.titleEdge + (L.top ? 0 : BAL.smallLeagueEdge) - c.q) / (L.hi - L.lo), 0, 1); return 1 + frac * (L.size - 1); }
   function expectationLabel(c) {
     const L = league(c); const r = Math.round(expectedRank(c));
@@ -414,11 +425,18 @@
       if (assistant || S.cycleFinal || (t.type === 'cup' && rnd() > BAL.cupShootout)) { if (rnd() < BAL.autoFinal) won.push(t); return; }
       S.cycleFinal = { ...t, clubId: c.id, opp: oppOf(), leagueWon: rank === 1 };
     };
-    const domesticOpp = () => { const o = pick(D.CLUBS.filter(x => D.LEAGUES[x.league].c === L.c && x.id !== c.id)) || pick(D.CLUBS); return { name: o.name, short: o.short, p: o.p, s: o.s }; };
+    // Cup finals are usually against one of the country's stronger sides.
+    const domesticOpp = () => {
+      const pool = D.CLUBS.map(x => club(x.id)).filter(x => D.LEAGUES[x.league].c === L.c && x.id !== c.id);
+      const weights = pool.map(x => Math.pow(Math.max(1, x.q - 45), 3)); let roll = rnd() * weights.reduce((a, b) => a + b, 0);
+      const o = pool.find((x, k) => (roll -= weights[k]) <= 0) || pool[0] || pick(D.CLUBS);
+      return { name: o.name, short: o.short, p: o.p, s: o.s };
+    };
+    const TF = topFlight(L.c) || L; const cupMid = (TF.lo + TF.hi) / 2;
     const continentalOpp = () => { const south = A.isSouth(L.c); const ok = x => { const XL = D.LEAGUES[x.league]; return x.id !== c.id && x.q >= (south ? 62 : 74) && (XL.top || XL.cont) && A.isSouth(XL.c) === south && XL.c !== L.c; }; const o = pick(D.CLUBS.filter(ok)) || pick(D.CLUBS.filter(x => x.q >= 80)); return { name: o.name, short: o.short, p: o.p, s: o.s }; };
     if (rank === 1) won.push({ type: 'league', name: L.name, league: c.league });
     let games = L.games + 2 + Math.floor(rnd() * 4);
-    if (rnd() < clamp(0.004 + (eff - mid) / (L.hi - L.lo) * BAL.cupSlope, 0.004, BAL.cupMax) * big * BAL.finalBoost) { final({ type: 'cup', name: A.CUPS[L.c] || 'Domestic cup', league: c.league }, domesticOpp); games += 2; }
+    if (rnd() < clamp(0.0005 + (eff - cupMid) / (TF.hi - TF.lo) * BAL.cupSlope, 0.0005, BAL.cupMax) * big * BAL.finalBoost) { final({ type: 'cup', name: A.CUPS[L.c] || 'Domestic cup', league: c.league }, domesticOpp); games += 2; }
     const lastRank = c.lastRank || Math.round(expectedRank(c));
     if ((L.top && lastRank <= 4) || (L.cont && lastRank <= 2)) {
       games += 6 + Math.floor(rnd() * 7);
@@ -461,39 +479,45 @@
 
     // Reputation & board trust
     const perf = (exp - rank) / (L.size - 1) * 12;
+    // REP reacts to what happens: big moments move it a lot, in both directions, scaled by the league's prestige.
     let dRep;
     if (assistant) dRep = 1.9 * bg.learn * clamp((62 - S.mgr.rep) / 14, 0, 1); // learning on the staff tops out
     else {
-      const room = clamp((99 - S.mgr.rep) / 32, 0.08, 1);
-      const prime = clamp((BAL.expEnd - S.mgr.age) / 10, 0, 1); // experience stops adding REP around 60
-      let gain = BAL.expGain * bg.learn * prime + (perf > 0 ? perf * BAL.perfGain * bg.learn : 0) + (S.mgr.age < 52 ? BAL.youngGain * bg.learn : 0);
-      won.forEach(t => { const tr = BAL.trophyRep; gain += { league: L.top ? tr.league : tr.leagueSmall, cup: tr.cup, continental: tr.continental, shield: tr.shield }[t.type]; });
-      if (tags.includes('up')) gain += 2;
-      if (L.top && S.mgr.rep < 70) gain += 0.5;
-      if (S.mgr.rep > L.hi + 6) gain *= 0.25;
-      if (has('media')) gain *= 1.15;
-      if (has('loyalist') && job.seasons >= 6) gain += 0.3;
-      dRep = gain * room + (perf < 0 ? perf * 0.5 : 0) - (tags.includes('down') ? 4 : 0) - (c.q >= L.hi - 4 && rank > 3 ? 2 : 0);
+      const P = prestige(L); const prime = clamp((BAL.expEnd - S.mgr.age) / 10, 0, 1);
+      const R = BAL.repEvent;
+      let up = BAL.expGain * bg.learn * prime + (S.mgr.age < 52 ? BAL.youngGain * bg.learn : 0);
+      let down = 0;
+      const swing = perf * BAL.repSwing * P; if (swing > 0) up += swing * bg.learn; else down += swing;
+      won.forEach(t => { up += { league: L.top ? R.topTitle : R.title * P, cup: R.cup * P, continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: R.shield }[t.type]; });
+      if (tags.includes('up')) up += R.promotion * Math.max(P, 0.5);
+      if (tags.includes('down')) down -= R.relegation;
+      if (c.q >= L.hi - 4 && rank > 3) down -= R.bigClubFlop; // giants expect to be near the top
+      if (S.mgr.rep > L.hi + 6) up *= 0.4;                     // a big name dominating a small league earns little
+      if (has('media')) up *= 1.15;
+      if (has('loyalist') && job.seasons >= 6) up += 0.3;
+      dRep = softGain(up) + down;
     }
     if (S.mgr.age >= BAL.fadeAge) dRep -= BAL.fade * (1 + (S.mgr.age - BAL.fadeAge) / 5); // the game moves on
-    S.mgr.rep = clamp(Math.round((S.mgr.rep + dRep) * 10) / 10, 20, 99);
+    S.mgr.rep = clamp(Math.round((S.mgr.rep + dRep) * 10) / 10, Math.max(20, S.mgr.peak - BAL.repFloor), 99); // a big name never falls all the way
     S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep);
     let sacked = false; const awards = [];
     if (!assistant) {
-      job.trust += perf * 5 + won.reduce((a, t) => a + ({ league: 28, cup: 10, continental: 32, shield: 14 }[t.type]), 0) + (tags.includes('up') ? 25 : 0) - (tags.includes('down') ? 45 : 0) - (c.q >= 84 && rank > exp + 1 ? 10 : 0) + (has('loyalist') && job.seasons >= 2 ? 4 : 0);
+      // Big clubs expect results: bad seasons cost far more trust and the sack comes sooner.
+      const pressure = clamp((c.q - BAL.pressureFrom) / 12, 0, 1.3); const miss = rank - exp;
+      job.trust += perf * 5 * (perf < 0 ? 1 + pressure : 1) + won.reduce((a, t) => a + ({ league: 28, cup: 10, continental: 32, shield: 14 }[t.type]), 0) + (tags.includes('up') ? 25 : 0) - (tags.includes('down') ? 45 : 0) - (miss > 1 ? miss * BAL.missCost * pressure : 0) + (has('loyalist') && job.seasons >= 2 ? 4 : 0);
       if (job.ultimatum) {
         job.ultimatum = false;
         if (rank <= exp + 0.5 || won.length) { job.trust = Math.max(job.trust, 38); tags.push('saved'); } else sacked = true;
       }
       job.trust = clamp(job.trust, 0, 100);
-      if (job.trust < 14) sacked = true;
+      if (job.trust < 14 + BAL.sackBar * pressure) sacked = true;
       // League award for the champion or a club that hugely outperformed; a world award for the very best.
       // Champions usually win it; otherwise only a promoted side or a top-four overachiever.
       if ((rank === 1 && rnd() < BAL.awardChamp) || (rank > 1 && (tags.includes('up') || rank <= 4) && rank <= exp - 5 && rnd() < BAL.awardOver)) awards.push({ kind: 'league', name: L.name + ' Manager of the Year', league: c.league });
       // World award: the European champions' manager most years, rarely anyone else.
       const euro = types.includes('continental') && !A.isSouth(L.c);
       if ((euro && rnd() < (rank === 1 ? 0.7 : 0.45)) || (types.includes('continental') && !euro && rnd() < 0.1) || (L.top && rank === 1 && S.mgr.rep >= 82 && rnd() < 0.08)) awards.push({ kind: 'world', name: 'World Manager of the Year' });
-      awards.forEach(a => { S.awards.push({ ...a, age: S.mgr.age, clubId: c.id }); S.mgr.rep = clamp(S.mgr.rep + (a.kind === 'world' ? 1.5 : 0.5) * clamp((99 - S.mgr.rep) / 32, 0.15, 1), 20, 99); });
+      awards.forEach(a => { S.awards.push({ ...a, age: S.mgr.age, clubId: c.id }); addRep(a.kind === 'world' ? 2.5 : 1); });
       S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep);
     }
     job.seasons = (job.seasons || 0) + 1;
@@ -528,7 +552,7 @@
         if (!S.cycleFinal) { S.cycleFinal = { type: 'world', name: rec.tournament, nation: nat.code, opp: { name: opp.name, short: opp.code, p: '#e7edf7', s: '#5b6b85', flag: opp.code } }; }
         else if (rnd() < BAL.autoFinal) rec.stage = 'Winners';
       }
-      if (rec.stage === 'Winners') { rec.won = true; S.mgr.rep = clamp(S.mgr.rep + 6 * clamp((99 - S.mgr.rep) / 32, 0.15, 1), 20, 99); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: S.mgr.age, nation: nat.code }); rec.award = true; }
+      if (rec.stage === 'Winners') { rec.won = true; addRep(rec.tournament === 'World Cup' ? BAL.repEvent.worldCup : BAL.repEvent.regional); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: S.mgr.age, nation: nat.code }); rec.award = true; }
       if ((rec.stage === 'Group stage' && rel >= 80 && rnd() < 0.5) || (rec.stage === 'Round of 16' && rel >= 88 && rnd() < 0.4)) rec.fired = true;
       rec.path = tournamentPath(nat, field, rec.stage);
       const fin = rec.path.find(m => m.round === 'Final');
@@ -576,7 +600,7 @@
       r.awards.forEach(a => row.awards.push(a));
       if (S.nt) { const n = simulateNationalSeason(); row.nt = n.code; if (n.path) (row.tourneys = row.tourneys || []).push({ name: n.tournament, code: n.code, stage: n.stage, path: n.path, age: S.mgr.age }); if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + n.stage; if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
       S.mgr.age += 1;
-      if (r.sacked) { row.tags.push('sacked'); job.sacked = true; S.sackCount += 1; break; }
+      if (r.sacked) { row.tags.push('sacked'); job.sacked = true; S.sackCount += 1; S.mgr.rep = clamp(S.mgr.rep - BAL.repEvent.sacked, Math.max(20, S.mgr.peak - BAL.repFloor), 99); break; }
       if (S.mgr.age >= MAX_AGE) break;
     }
     S.form = 0;
@@ -785,14 +809,15 @@
     if (row) { row.won.push(f.type); row.cups.push(t); }
     const room = clamp((99 - S.mgr.rep) / 32, 0.15, 1);
     if (f.type === 'world') {
-      S.trophies.push(t); S.mgr.rep = clamp(S.mgr.rep + 6 * room, 20, 99);
+      S.trophies.push(t); addRep(f.name === 'World Cup' ? BAL.repEvent.worldCup : BAL.repEvent.regional);
       const aw = { kind: 'intl', name: 'International Manager of the Year', age: f.age, nation: f.nation }; S.awards.push(aw); if (row) { row.awards.push(aw); row.ntStage = f.name + ': Winners'; }
       if (f.name === 'World Cup' && rnd() < 0.4) { const wa = { kind: 'world', name: 'World Manager of the Year', age: f.age }; S.awards.push(wa); if (row) row.awards.push(wa); }
       S.ntTotals.best = 'Winners'; const tour = row && (row.tourneys || []).find(x => x.name === f.name && x.code === f.nation); if (tour) { tour.stage = 'Winners'; const fm = tour.path.find(m => m.round === 'Final'); if (fm) fm.r = 'W'; }
       const st = S.ntStints[f.nation]; if (st) { st.best = 'Winners'; st.titles += 1; }
     } else {
       S.trophies.push(t);
-      S.mgr.rep = clamp(S.mgr.rep + (f.type === 'continental' ? BAL.trophyRep.continental : BAL.trophyRep.cup) * room, 20, 99);
+      const FL = f.clubId ? D.LEAGUES[club(f.clubId).league] : null;
+      addRep(f.type === 'continental' ? (A.isSouth(f.country) ? BAL.repEvent.libertadores : BAL.repEvent.continental) : BAL.repEvent.cup * (FL ? prestige(FL) : 1));
       if (S.job && S.job.clubId === f.clubId && S.job.role === 'head') S.job.trust = clamp(S.job.trust + (f.type === 'continental' ? 32 : 10), 0, 100);
       if (f.leagueWon && f.type === 'cup') S.flags.double = true;
     }
@@ -939,7 +964,7 @@
           h('b', { class: 'mc-name' }, fullName()),
           h('div', { class: 'mc-club' }, c ? shield(c, 22) : null, h('span', {}, c ? c.name : roleName()), c ? leagueEl(c.league, 16) : null, c ? h('small', {}, roleName()) : null),
           S.nt ? h('div', { class: 'mc-club mc-nt' }, h('span', { class: 'flag' }, A.flag(S.nt.code)), h('span', {}, nationBy(S.nt.code).name), h('small', {}, 'Next: ' + (S.nt.tournaments % 2 === 0 ? 'World Cup' : A.regionalCup(S.nt.code)))) : null),
-        h('div', { class: 'mc-side' }, h('small', {}, 'Age'), h('b', { 'data-k': 'age' }, FMT.age(v.age)), h('small', {}, 'Wage'), h('b', { 'data-k': 'wage', class: 'wage' }, FMT.wage(v.wage)))),
+        h('div', { class: 'mc-side' }, h('small', {}, 'Age'), h('b', { 'data-k': 'age' }, FMT.age(v.age)), h('small', {}, 'Peak'), h('b', { class: 'peak', title: 'Highest REP of your career' }, String(Math.round(m.peak))), h('small', {}, 'Wage'), h('b', { 'data-k': 'wage', class: 'wage' }, FMT.wage(v.wage)))),
       h('div', { class: 'mc-stats' }, statEl('games', 'Games', FMT.games(v.games)), statEl('wins', 'Wins', FMT.wins(v.wins)), statEl('winp', 'Win %', winPct(v)),
         S.job && S.job.role === 'head' && !S.done
           ? h('div', { class: 'stat trust' }, h('small', {}, 'Board'), h('div', { class: 'meter', title: `Board trust ${Math.round(S.job.trust)}%` }, h('i', { style: `width:${Math.round(S.job.trust)}%`, class: S.job.trust < 30 ? 'low' : S.job.trust > 70 ? 'high' : '' })), h('span', { class: 'goal' }, expectationLabel(c)))
