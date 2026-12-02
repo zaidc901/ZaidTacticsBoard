@@ -338,7 +338,7 @@ test('no finals after a sacking, later staff jobs appear, and formations change 
     for (let steps = 0; !G.state.done && steps < 120; steps++) {
       const p = G.state.pending; let i = 0;
       if (p.kind === 'final') { if (G.state.job && G.state.job.sacked && p.final.type !== 'world') finalsAfterSack += 1; i = n % 2; }
-      else if (p.cards) { if (p.cards.some(c => c.tag === '🎓 Back on the staff')) lateAsst += 1; const a = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = a[(n + steps) % a.length]; }
+      else if (p.cards) { if (p.cards.some(c => c.tag === '🎓 Back on the staff')) { lateAsst += 1; assert.ok(['sacked', 'expired', 'resigned', 'return'].includes(p.kind), 'staff jobs are only offered when out of work, not in a ' + p.kind + ' window'); } const a = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = a[(n + steps) % a.length]; }
       else i = (n + steps) % 2;
       const r = G.applyChoice(i); if (r.retired) break;
       if (!r.skip) { const row = G.advance(); if (row.tags.includes('lastchance')) { lastChance += 1; assert.equal(G.state.pending.kind, 'final', 'a last-chance season goes straight to the final'); } }
@@ -350,4 +350,22 @@ test('no finals after a sacking, later staff jobs appear, and formations change 
   assert.ok(spreads.filter(v => v > 0.8).length > 60, 'the formation choice matters for most squads');
   const affair = D.EVENTS.find(e => e.id === 'affair');
   assert.ok(affair.a.outs.some(o => o.e.sack) && affair.a.outs.some(o => o.e.trust >= 20), 'the affair either pays off big or gets you sacked');
+});
+
+test('simple mode resolves finals on its own and still produces complete careers', () => {
+  const { G } = load();
+  let finals = 0, trophies = 0;
+  for (let n = 0; n < 300; n++) {
+    G.newCareer({ k: n % 2 ? 1 : 2, mode: 'simple', phil: 'press', nation: 'ESP' });
+    assert.equal(G.state.mode, 'simple'); assert.equal(G.state.k, n % 2 ? 1 : 2);
+    for (let steps = 0; !G.state.done && steps < 200; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.kind === 'final') finals += 1;
+      if (p.cards) { const a = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = a[(n + steps) % a.length]; } else i = (n + steps) % 2;
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+    assert.ok(G.state.done); trophies += G.state.trophies.length;
+  }
+  assert.equal(finals, 0, 'no interactive finals in simple mode');
+  assert.ok(trophies > 200, 'trophies are still won in simple mode: ' + trophies);
 });

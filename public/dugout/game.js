@@ -36,7 +36,7 @@
     pressureFrom: 72, missCost: 5, sackBar: 20, // big-club patience: trust cost per place below target, and a higher sacking bar
     rivalNoise: 4.2, mgrScale: 0.4,     // how much each rival's season swings around its squad quality
     shapeWeight: 0.34, formWeight: 0.5, // formation fit with the squad's strongest unit, and form from events
-    asstReturn: 0.22,    // chance a big club offers a staff job to an older or struggling manager
+    asstReturn: 0.4,     // chance a big club offers a staff job to an older or struggling manager
     talkFinal: 0.5,      // share of finals decided by a team talk instead of a shootout
     interviewQ: 80, interviewChance: 0.65, // big jobs sometimes start with an interview
     styleEvent: 0.14,    // events that offer a new style of play
@@ -76,7 +76,8 @@
   const money = m => m >= 1 ? '€' + (m >= 10 ? Math.round(m) : m.toFixed(1)) + 'M' : '€' + Math.round(m * 1000) + 'K';
   const tier = rep => rep >= 80 ? 'gold' : rep >= 65 ? 'silver' : 'bronze';
   const tierName = rep => ({ gold: 'Elite', silver: 'Established', bronze: 'Up-and-coming' })[tier(rep)];
-  let hurry = false; // set by a tap during the season animation to fast-forward it
+  let hurry = false;
+  let revealing = false; // true while a season's results are being revealed (keeps spoilers hidden) // set by a tap during the season animation to fast-forward it
   const wait = ms => new Promise(r => setTimeout(r, hurry ? Math.min(ms, 40) : ms));
   const trophyName = type => ({ league: 'League titles', cup: 'Domestic cups', continental: 'Champions Cups', shield: 'Continental Shields', world: 'International' }[type]);
 
@@ -221,7 +222,7 @@
     const startAge = clamp(spec.age || START_AGE, 30, 45);
     const rep = bg.rep;
     S = {
-      v: 2, pace: spec.pace || 'normal', k: PACE[spec.pace || 'normal'].k,
+      v: 2, pace: spec.pace || 'normal', k: spec.k || PACE[spec.pace || 'normal'].k, mode: spec.mode === 'simple' ? 'simple' : 'intense',
       mgr: {
         first: spec.first || '', last: spec.last || spec.name || 'Manager', nick: spec.nick || '', nation: spec.nation || 'ENG',
         phil: spec.phil || 'possession', formation: spec.formation || '4-3-3', bg: spec.bg || 'journeyman',
@@ -359,7 +360,8 @@
     const extra = () => pickClubs(1, lo - 8, hi, cur, taken)[0];
     if (kind !== 'sacked' && S.mgr.age < 64 && rnd() < BAL.moneyChance) { const m = moneyOffer(r, taken); if (m) { cards.unshift(m); taken.push(m.clubId); } }
     // Later in a career, a struggling or older manager can take a staff job at a big club, like at the start.
-    if (kind !== 'graduate' && S.mgr.age >= 48 && S.mgr.age < MAX_AGE - 3 && (S.mgr.age >= 58 || S.mgr.rep < S.mgr.peak - 8 || kind === 'sacked') && rnd() < BAL.asstReturn) {
+    // Only when out of work: nobody offers a staff job to a manager who has one.
+    if ((out || kind === 'return') && S.mgr.age >= 48 && S.mgr.age < MAX_AGE - 3 && (S.mgr.age >= 58 || S.mgr.rep < S.mgr.peak - 8 || kind === 'sacked') && rnd() < BAL.asstReturn) {
       const big = pick(D.CLUBS.filter(x => x.q >= Math.max(76, r + 4) && x.q <= r + 26 && !taken.includes(x.id)));
       if (big) { cards.push({ type: 'assistant', clubId: big.id, tag: '🎓 Back on the staff' }); taken.push(big.id); }
     }
@@ -475,7 +477,7 @@
     const won = [];
     // A final is played out as a penalty shootout by the player (one per stretch of seasons).
     const final = (t, oppOf) => {
-      if (assistant || S.cycleFinal || (t.type === 'cup' && rnd() > BAL.cupShootout)) { if (rnd() < BAL.autoFinal) won.push(t); return; }
+      if (assistant || S.cycleFinal || S.mode === 'simple' || (t.type === 'cup' && rnd() > BAL.cupShootout)) { if (rnd() < BAL.autoFinal) won.push(t); return; }
       S.cycleFinal = { ...t, clubId: c.id, opp: oppOf(), leagueWon: rank === 1, myQ: c.q, mode: rnd() < BAL.talkFinal ? 'talk' : 'pens' };
     };
     // Cup finals are usually against one of the country's stronger sides.
@@ -605,7 +607,7 @@
       if (rec.stage === 'Final') {
         // Reaching the final: the player takes the penalties unless a club final is already waiting.
         const opp = pick(D.NATIONS.filter(x => x.code !== nat.code && x.q >= 80)) || pick(D.NATIONS);
-        if (!S.cycleFinal) { S.cycleFinal = { type: 'world', name: rec.tournament, nation: nat.code, myQ: nat.q, mode: rnd() < BAL.talkFinal ? 'talk' : 'pens', opp: { name: opp.name, short: opp.code, p: '#e7edf7', s: '#5b6b85', flag: opp.code, q: opp.q } }; }
+        if (!S.cycleFinal && S.mode !== 'simple') { S.cycleFinal = { type: 'world', name: rec.tournament, nation: nat.code, myQ: nat.q, mode: rnd() < BAL.talkFinal ? 'talk' : 'pens', opp: { name: opp.name, short: opp.code, p: '#e7edf7', s: '#5b6b85', flag: opp.code, q: opp.q } }; }
         else if (rnd() < BAL.autoFinal) rec.stage = 'Winners';
       }
       if (rec.stage === 'Winners') { rec.won = true; addRep(rec.tournament === 'World Cup' ? BAL.repEvent.worldCup : BAL.repEvent.regional); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: S.mgr.age, nation: nat.code }); rec.award = true; }
@@ -950,10 +952,7 @@
   function show(id) { screens.forEach(s => $('#' + s).classList.toggle('on', s === id)); window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }); }
 
   // ---------- Start ----------
-  let pace = 'normal';
   function renderStart() {
-    document.querySelectorAll('#pace button').forEach(b => { b.classList.toggle('on', b.dataset.pace === pace); b.setAttribute('aria-pressed', String(b.dataset.pace === pace)); });
-    $('#pace-note').textContent = PACE[pace].note;
     $('#hero-portrait').innerHTML = portraitSvg(randomLook(), '#1e3a8a');
     const saved = store.get(SAVE_KEY);
     $('#resume').hidden = !(saved && !saved.done && saved.v === 2);
@@ -973,7 +972,13 @@
   // formation are dealt at random; the formation can be changed during the career.
   const QUICK_KEY = 'dugout:quick-v1';
   const SURNAMES = ['Moreno', 'Keller', 'Okafor', 'Lindqvist', 'Haddad', 'Ferraro', 'Novak', 'Brennan', 'Sato', 'Duarte', 'Varga', 'Mensah', 'Castell', 'Aziz', 'Holt', 'Ribeiro', 'Kowalski', 'Arteta', 'Dumont', 'Petrov'];
-  const quick = Object.assign({ name: '', nation: 'ENG', phil: 'possession' }, store.get(QUICK_KEY) || {});
+  const quick = Object.assign({ name: '', nation: 'random', phil: 'possession', mode: 'intense', k: 2, look: null }, store.get(QUICK_KEY) || {});
+  if (!quick.k) quick.k = quick.pace === 'intense' ? 1 : 2;
+  let previewLook = quick.look || randomLook();
+  const MODES = {
+    intense: ['Intense', 'Every big moment played out: interviews, team talks, penalty shootouts, tournaments, phone calls and scenes.'],
+    simple: ['Simple', 'A quick sim. Decisions and results only; finals and tournaments resolve on their own.'],
+  };
   if (quick.pace && PACE[quick.pace]) pace = quick.pace;
   function boardFormation() {
     try {
@@ -984,11 +989,26 @@
   }
   function renderQuick() {
     const sel = $('#q-nation');
-    if (!sel.options.length) [...D.NATIONS].sort((a, b) => a.name.localeCompare(b.name)).forEach(n => sel.append(h('option', { value: n.code }, n.name)));
+    if (!sel.options.length) { sel.append(h('option', { value: 'random' }, '🎲 Random')); [...D.NATIONS].sort((a, b) => a.name.localeCompare(b.name)).forEach(n => sel.append(h('option', { value: n.code }, n.name))); }
+    const modes = $('#q-mode'); modes.replaceChildren(...Object.entries(MODES).map(([k, [name, desc]]) => h('button', { type: 'button', class: 'mode-card' + (quick.mode === k ? ' on' : ''), 'aria-pressed': String(quick.mode === k), onclick: () => { quick.mode = k; renderQuick(); } }, h('b', {}, name), h('span', {}, desc))));
+    document.querySelectorAll('#q-k button').forEach(b => { const on = +b.dataset.k === quick.k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    renderLookEditor();
     sel.value = quick.nation; $('#q-name').value = quick.name;
     const box = $('#q-phil'); box.innerHTML = '';
     Object.entries(D.PHILOSOPHIES).forEach(([k, ph]) => box.append(h('button', { type: 'button', class: 'chip' + (quick.phil === k ? ' on' : ''), 'aria-pressed': String(quick.phil === k), onclick: () => { quick.phil = k; renderQuick(); } }, ph.name)));
     $('#q-phil-note').textContent = D.PHILOSOPHIES[quick.phil].desc;
+  }
+  // Optional look editor: random by default, or set every feature yourself.
+  function renderLookEditor() {
+    const box = $('#q-look'); if (!box) return;
+    const L = D.LOOK; const lk = quick.look || previewLook;
+    const set = (k, v) => { quick.look = { ...lk, [k]: v }; previewLook = quick.look; renderLookEditor(); };
+    const sw = (k, colors) => h('div', { class: 'swatches', role: 'group', 'aria-label': k }, colors.map((c, i) => h('button', { type: 'button', class: 'swatch' + (lk[k] === i ? ' on' : ''), style: `--sw:${c}`, 'aria-label': `${k} ${i + 1}`, onclick: () => set(k, i) })));
+    const ch = (k, names) => h('div', { class: 'chips small' }, names.map((nm, i) => h('button', { type: 'button', class: 'chip' + (lk[k] === i ? ' on' : ''), onclick: () => set(k, i) }, nm)));
+    const row = (label, ...els) => h('div', { class: 'look-row' }, h('small', {}, label), ...els);
+    box.replaceChildren(
+      h('div', { class: 'look-preview' }, h('span', { class: 'portrait-wrap lg', html: portraitSvg(lk, '#1e3a8a') }), h('div', {}, h('b', {}, quick.look ? 'Your look' : 'Random each career'), h('button', { type: 'button', class: 'text-button', onclick: () => { quick.look = null; previewLook = randomLook(); renderLookEditor(); } }, '🎲 Randomise'))),
+      row('Skin', sw('skin', L.skin)), row('Hair', ch('hair', L.hair), sw('hairColor', L.hairColor)), row('Facial hair', ch('beard', L.beard)), row('Glasses', ch('glasses', L.glasses)), row('Outfit', ch('outfit', L.outfit), sw('outfitColor', L.outfitColor)));
   }
   function quickStart() {
     const name = quick.name.trim().replace(/\s+/g, ' ');
@@ -997,8 +1017,9 @@
     const traits = []; while (traits.length < 2) { const t = pick(Object.keys(D.TRAITS)); if (!traits.includes(t)) traits.push(t); }
     const phil = D.PHILOSOPHIES[quick.phil] ? quick.phil : 'possession';
     const formation = boardFormation() || pick(D.PHILOSOPHIES[phil].likes);
-    store.set(QUICK_KEY, { name: quick.name, nation: quick.nation, phil, pace });
-    newCareer({ first, last, nation: quick.nation, phil, formation, tactics: { ...D.IDEAL[phil] }, traits, look: randomLook(), bg: 'journeyman', age: START_AGE, pace });
+    store.set(QUICK_KEY, { name: quick.name, nation: quick.nation, phil, mode: quick.mode, k: quick.k, look: quick.look });
+    const nation = quick.nation === 'random' ? pick(D.NATIONS).code : quick.nation;
+    newCareer({ first, last, nation, phil, formation, tactics: { ...D.IDEAL[phil] }, traits, look: quick.look ? { ...quick.look } : randomLook(), bg: 'journeyman', age: START_AGE, k: quick.k, mode: quick.mode, pace: quick.k === 1 ? 'intense' : 'normal' });
     show('s-career'); renderAll();
   }
   // Pure state change, so tests can call it without a page.
@@ -1029,7 +1050,7 @@
     const m = S.mgr; const c = S.job ? club(S.job.clubId) : null; const nat = nationBy(m.nation);
     const box = $('#mcard'); box.innerHTML = '';
     box.style.setProperty('--club', c ? c.p : '#334155');
-    box.append(
+    box.append(...[
       h('div', { class: 'mc-top' },
         h('div', { class: 'rep-badge ' + tier(v.rep) }, h('small', {}, 'REP'), h('b', { 'data-k': 'rep' }, FMT.rep(v.rep))),
         h('div', { class: 'mc-id' },
@@ -1038,14 +1059,14 @@
           h('div', { class: 'mc-club' }, c ? shield(c, 22) : null, h('span', {}, c ? c.name : roleName()), c ? leagueEl(c.league, 16) : null, c ? h('small', {}, roleName()) : null),
           S.nt ? h('div', { class: 'mc-club mc-nt' }, h('span', { class: 'flag' }, A.flag(S.nt.code)), h('span', {}, nationBy(S.nt.code).name), h('small', {}, 'Next: ' + (S.nt.tournaments % 2 === 0 ? 'World Cup' : A.regionalCup(S.nt.code)))) : null),
         h('div', { class: 'mc-side' }, h('small', {}, 'Age'), h('b', { 'data-k': 'age' }, FMT.age(v.age)), h('small', {}, 'Peak'), h('b', { class: 'peak', title: 'Highest REP of your career' }, String(Math.round(m.peak))), h('small', {}, 'Wage'), h('b', { 'data-k': 'wage', class: 'wage' }, FMT.wage(v.wage)))),
-      h('div', { class: 'mc-stats' }, statEl('games', 'Games', FMT.games(v.games)), statEl('wins', 'Wins', FMT.wins(v.wins)), statEl('winp', 'Win %', winPct(v)),
+      h('div', { class: 'mc-stats strip' }, statEl('games', 'Games', FMT.games(v.games)), statEl('wins', 'Wins', FMT.wins(v.wins)), statEl('winp', 'Win %', winPct(v)),
         S.job && S.job.role === 'head' && !S.done
           ? h('div', { class: 'stat trust' }, h('small', {}, 'Board'), h('div', { class: 'meter', title: `Board trust ${Math.round(S.job.trust)}%` }, h('i', { style: `width:${Math.round(S.job.trust)}%`, class: S.job.trust < 30 ? 'low' : S.job.trust > 70 ? 'high' : '' })), h('span', { class: 'goal' }, expectationLabel(c)))
           : h('div', { class: 'stat' }, h('small', {}, 'Clubs'), h('b', {}, String(S.stintOrder.length)))),
       S.job && S.job.role === 'head' && !S.done ? teamEl(club(S.job.clubId)) : null,
-      caseEl(caseUpTo, awardsUpTo),
+      (caseUpTo ?? S.trophies.length) + (awardsUpTo ?? S.awards.length) > 0 ? caseEl(caseUpTo, awardsUpTo) : null,
       goalsEl(),
-    );
+    ].filter(Boolean));
   }
   function goalsEl() {
     if (!S.goals) return null;
@@ -1080,14 +1101,14 @@
     const repCell = h('td', { class: 'rep-cell' }, h('b', {}, String(r.repEnd ?? r.rep)), delta ? h('small', { class: delta > 0 ? 'up' : 'down' }, (delta > 0 ? '+' : '') + delta) : null);
     if (r.sabbatical) return h('tr', { class: 'sab' + (fresh ? ' fresh' : ''), title: r.headline }, h('td', { class: 'age' }, String(r.age)), h('td', {}, h('span', { class: 'cl' }, h('span', { class: 'cl-ico' }, '🌴'), h('span', { class: 'cl-name' }, 'Sabbatical'))), h('td', {}, '–'), h('td', {}, '–'), h('td', {}, '–'), h('td', { class: 'wins' }, '–'), repCell, h('td'));
     const seasons = r.table || [];
-    const posCell = h('td', { class: 'stack' }, seasons.length ? seasons.map(x => h('span', { class: 'roll ' + (x.pos === 1 ? 'gold-text' : x.down ? 'down' : x.up ? 'up' : ''), 'data-pos': x.pos, 'data-size': x.size, title: `${ordinal(x.pos)} of ${x.size} · ${x.W}W ${x.D}D ${x.L}L` }, ordinal(x.pos))) : '–');
+    const posCell = h('td', { class: 'stack pos' }, seasons.length ? seasons.map(x => h('span', { class: 'roll ' + (x.pos === 1 ? 'gold-text' : x.down ? 'down' : x.up ? 'up' : ''), 'data-pos': x.pos, 'data-size': x.size, title: `${ordinal(x.pos)} of ${x.size} · ${x.W}W ${x.D}D ${x.L}L` }, ordinal(x.pos))) : '–');
     const gradeCell = h('td', { class: 'stack grades' }, seasons.length ? seasons.map(x => (x.grade ? h('span', { class: 'grade ' + gradeTone(x.grade), title: `Target ${ordinal(x.target || 0)}` }, x.grade) : h('span', {}, '–'))) : '–');
     const ptsCell = h('td', { class: 'stack' }, seasons.length ? seasons.map(x => h('span', {}, String(x.pts))) : '–');
     const c = club(r.clubId);
     const tags = [...new Set(r.tags)].filter(t => TAGS[t]).map(t => h('span', { class: 'tag ' + TAGS[t][1] }, TAGS[t][0]));
-    return h('tr', { class: (fresh ? 'fresh' : '') + (r.role === 'assistant' ? ' asst' : ''), title: r.headline, style: `--club:${c.p}` },
+    return h('tr', { class: (fresh ? 'fresh' + (revealing ? ' suspense' : '') : '') + (r.role === 'assistant' ? ' asst' : ''), title: revealing && fresh ? '' : r.headline, style: `--club:${c.p}` },
       h('td', { class: 'age' }, String(r.age)),
-      h('td', {}, h('span', { class: 'cl' }, shield(c, 22), h('span', { class: 'cl-name' }, c.name), r.role === 'assistant' ? h('span', { class: 'tag' }, 'Asst') : null, r.nt ? h('span', { class: 'tag nt-tag', title: nationBy(typeof r.nt === 'string' ? r.nt : S.mgr.nation).name + (r.ntStage ? ' · ' + r.ntStage : '') }, typeof r.nt === 'string' ? A.flag(r.nt) : '🌍') : null, ...tags)),
+      h('td', { class: 'clubcell' }, h('span', { class: 'cl' }, shield(c, 22), h('span', { class: 'cl-name' }, c.name), r.role === 'assistant' ? h('span', { class: 'tag' }, 'Asst') : null, r.nt ? h('span', { class: 'tag nt-tag', title: nationBy(typeof r.nt === 'string' ? r.nt : S.mgr.nation).name + (r.ntStage ? ' · ' + r.ntStage : '') }, typeof r.nt === 'string' ? A.flag(r.nt) : '🌍') : null, ...tags)),
       posCell, ptsCell, gradeCell, h('td', { class: 'wins' }, String(r.W)), repCell,
       h('td', { class: 'cups' }, (r.cups || r.won.map(type => ({ type }))).map(t => trophyEl(t, 15)), (r.awards || []).map(a => medalEl(a, 13))));
   }
@@ -1110,7 +1131,7 @@
     box.hidden = false;
     const lines = (r.table || []).map(x => h('div', { class: 'rep-line' }, h('span', { class: 'rep-age' }, 'Age ' + x.age), h('b', {}, ordinal(x.pos)), h('span', { class: 'muted' }, `${x.league || ''} · ${x.pts} pts · target ${ordinal(x.target || 0)}`), x.grade ? h('span', { class: 'grade big ' + gradeTone(x.grade) }, x.grade) : null));
     const lastG = (r.table || []).slice(-1)[0];
-    box.append(h('small', {}, `Season report · age ${r.age}${r.seasons > 1 ? '–' + (r.age + r.seasons - 1) : ''}`), h('p', { class: 'headline' }, r.headline), ...lines, lastG && lastG.grade && !r.sabbatical ? h('p', { class: 'mood ' + gradeTone(lastG.grade) }, boardMood(lastG.grade)) : null);
+    box.append(...[h('small', {}, `Season report · age ${r.age}${r.seasons > 1 ? '–' + (r.age + r.seasons - 1) : ''}`), h('p', { class: 'headline' }, r.headline), ...lines, lastG && lastG.grade && !r.sabbatical ? h('p', { class: 'mood ' + gradeTone(lastG.grade) }, boardMood(lastG.grade)) : null].filter(Boolean));
   }
   function renderShapes() {
     const box = $('#shapes'); box.innerHTML = '';
@@ -1179,7 +1200,7 @@
     buttons.forEach((b, j) => { b.disabled = true; b.classList.toggle('chosen', j === i); b.classList.toggle('faded', j !== i); });
     const card = S.pending && S.pending.cards ? S.pending.cards[i] : null;
     let interviewed = false;
-    if (card && card.type === 'head' && !card.tag && club(card.clubId).q >= BAL.interviewQ && rnd() < BAL.interviewChance) {
+    if (S.mode !== 'simple' && card && card.type === 'head' && !card.tag && club(card.clubId).q >= BAL.interviewQ && rnd() < BAL.interviewChance) {
       await wait(reduceMotion ? 50 : 250);
       const res = await interviewGame(club(card.clubId)); interviewed = true;
       if (res === 'fail') { S.pending.cards.splice(i, 1); save(); busy = false; renderDesk(); showToast('✖', 'Interview', `${club(card.clubId).name} went another way`); return; }
@@ -1191,8 +1212,8 @@
     renderCard();
     if (card && (card.type === 'head' || card.type === 'assistant') && !skip) {
       const c = club(card.clubId);
-      await showScene('signing', `${card.type === 'assistant' ? 'Joining the staff at' : 'Unveiled at'} ${c.name}`, { p: c.p, s: c.s, short: c.short });
-      if (card.type === 'head' && !interviewed) { await playMinigame(c); }
+      await showScene('signing', `${card.type === 'assistant' ? 'Joining the staff at' : 'Unveiled at'} ${c.name}`, { p: c.p, s: c.s, short: c.short, clubId: c.id });
+      if (card.type === 'head' && !interviewed && S.mode !== 'simple') { await playMinigame(c); }
       renderCard();
     }
     await wait(reduceMotion ? 150 : flash ? 1100 : 380);
@@ -1205,8 +1226,8 @@
     const before = snapshot(); const had = S.trophies.length; const hadAwards = S.awards.length; const tierBefore = tier(before.rep);
     const row = advance(); save();
     const after = snapshot();
-    renderCard(before, had, hadAwards); renderTable(true); renderReport(); rollPositions();
-    await tween(before, after, 1500);
+    revealing = true; renderCard(before, had, hadAwards); renderTable(true); const rolled = rollPositions();
+    await tween(before, after, 1500); await rolled; revealing = false; renderReport();
     floatDelta(after.rep - before.rep);
     revealNew(had, hadAwards);
     if ((row.cups || []).length) { celebrate(row.cups); confetti(); }
@@ -1217,11 +1238,11 @@
     const tierAfter = tier(after.rep);
     if (tierAfter !== tierBefore && after.rep > before.rep) { setTimeout(() => showToast('▲', 'Reputation up', tierName(after.rep) + ' manager'), 300); const b = $('#mcard .rep-badge'); if (b) b.classList.add('shine'); }
     await wait(reduceMotion ? 0 : row.won.length ? 1100 : 450);
-    if (row.tourneys && row.tourneys.length) await playTournaments(row);
+    if (row.tourneys && row.tourneys.length && S.mode !== 'simple') await playTournaments(row);
     // Big moments get a scene; ultimatum verdicts get a phone call.
     const rc = row.clubId ? club(row.clubId) : null; const big = (row.cups || []).find(t => t.type === 'continental' || t.type === 'world' || (t.type === 'league' && D.LEAGUES[t.league] && D.LEAGUES[t.league].top));
     if (big && rc) await showScene('parade', `${big.type === 'world' ? nationBy(row.nt).name : rc.name} parade the ${big.name}`, { p: big.type === 'world' ? '#1e3a8a' : rc.p, s: big.type === 'world' ? '#fcd34d' : rc.s, trophy: big });
-    else if ((row.awards || []).length) { const a = row.awards[0]; await showScene('ceremony', a.name, { kind: a.kind }); }
+    else if ((row.awards || []).length) { const a = row.awards[0]; await showScene('ceremony', a.name, { kind: a.kind, label: a.kind === 'world' ? 'World Manager of the Year' : a.kind === 'intl' ? 'International Manager' : 'Manager of the Year' }); }
     if (row.tags.includes('saved')) await phoneCall('extend');
     else if (row.tags.includes('ultfail')) await phoneCall('sack');
     else if (row.tags.includes('sacked') && rc) await showScene('sacked', `Clearing your desk at ${rc.name}`, {});
@@ -1237,7 +1258,7 @@
   }
   function revealNew(had, hadAwards) {
     if (S.trophies.length > had || S.awards.length > hadAwards) {
-      $('#case').replaceWith(caseEl());
+      const old = $('#case'); if (old) old.replaceWith(caseEl()); else { const g = $('#mcard .goals'); const el = caseEl(); if (g) g.before(el); else $('#mcard').append(el); }
       const all = [...document.querySelectorAll('#case .cup')];
       [...all.slice(had, S.trophies.length), ...all.slice(S.trophies.length + hadAwards)].forEach((el, k) => { el.classList.add('pop'); el.style.animationDelay = k * 160 + 'ms'; });
     }
@@ -1246,14 +1267,20 @@
   function showSkipHint() { if (reduceMotion || $('#skip-hint')) return; document.body.append(h('div', { class: 'skip-hint', id: 'skip-hint' }, 'Tap anywhere to skip')); }
   function hideSkipHint() { const el = $('#skip-hint'); if (el) el.remove(); }
   // League positions spin down to the final standing, slot-machine style.
+  // Returns when every position has landed; only then are grades, points and trophies revealed.
   function rollPositions() {
-    if (reduceMotion) return;
-    document.querySelectorAll('#ctable tr.fresh .roll').forEach((el, k) => {
+    const reveal = () => document.querySelectorAll('#ctable tr.suspense').forEach(tr => { tr.classList.remove('suspense'); tr.classList.add('revealed'); });
+    const els = [...document.querySelectorAll('#ctable tr.fresh .roll')];
+    if (reduceMotion || !els.length) { reveal(); return Promise.resolve(); }
+    let left = els.length; let done; const p = new Promise(r => { done = r; });
+    const land = () => { left -= 1; if (left <= 0) { reveal(); done(); } };
+    els.forEach((el, k) => {
       const pos = +el.dataset.pos, size = +el.dataset.size; const t0 = performance.now() + k * 200; const ms = 1100;
       el.textContent = ordinal(size);
-      const frame = now => { const x = clamp((now - t0) / ms, 0, 1); if (hurry || x >= 1) { el.textContent = ordinal(pos); el.classList.add('landed'); return; } const e = 1 - Math.pow(1 - x, 3); el.textContent = ordinal(Math.max(pos, Math.round(size - (size - pos) * e))); requestAnimationFrame(frame); };
+      const frame = now => { const x = clamp((now - t0) / ms, 0, 1); if (hurry || x >= 1) { el.textContent = ordinal(pos); el.classList.add('landed'); land(); return; } const e = 1 - Math.pow(1 - x, 3); el.textContent = ordinal(Math.max(pos, Math.round(size - (size - pos) * e))); requestAnimationFrame(frame); };
       requestAnimationFrame(frame);
     });
+    return p;
   }
 
   // ---------- Effects ----------
@@ -1363,10 +1390,10 @@
     const ur = unitRatings(c); const sb = shapeBonus(c); const [fl, fc] = fitLabel(fitOf(c));
     const tone = v => (v > 0.3 ? 'good' : v < -0.3 ? 'bad' : '');
     return h('div', { class: 'team' },
-      h('div', { class: 'units' }, ur.map(u => h('div', { class: 'unit' }, h('small', {}, u.k.toUpperCase()), h('div', { class: 'ubar' }, h('i', { style: `width:${clamp((u.v - 30) / 69 * 100, 4, 100)}%` })), h('b', {}, String(u.v))))),
+      h('div', { class: 'team-head' }, h('small', {}, 'Your squad'), h('b', {}, `${Math.round(c.q)}`), h('span', { class: 'muted' }, 'overall')),
+      h('div', { class: 'units' }, ur.map(u => h('div', { class: 'unit' }, h('div', { class: 'unit-top' }, h('small', {}, u.k.toUpperCase()), h('b', {}, String(u.v))), h('div', { class: 'ubar' }, h('i', { style: `width:${clamp((u.v - 30) / 69 * 100, 4, 100)}%` }))))),
       h('div', { class: 'team-tags' },
-        (() => { const last = S.rows.slice().reverse().find(x => x.clubId === c.id && x.table && x.table.length); const t = last && last.table[last.table.length - 1]; return t ? h('span', { class: 'tchip', title: 'Your latest league finish here' }, 'Last ', h('b', {}, `${ordinal(t.pos)}${t.grade ? ' · ' + t.grade : ''}`)) : null; })(),
-        h('span', { class: 'tchip', title: 'Squad quality' }, 'Squad ', h('b', {}, String(Math.round(c.q)))),
+        (() => { const last = S.rows.slice(0, revealing ? -1 : undefined).reverse().find(x => x.clubId === c.id && x.table && x.table.length); const t = last && last.table[last.table.length - 1]; return t ? h('span', { class: 'tchip', title: 'Your latest league finish here' }, 'Last ', h('b', {}, `${ordinal(t.pos)}${t.grade ? ' · ' + t.grade : ''}`)) : null; })(),
         h('span', { class: 'tchip ' + tone(S.form), title: 'Form from recent events and team talks. It counts in the next stretch of seasons.' }, 'Form ', h('b', {}, (S.form > 0 ? '+' : '') + S.form)),
         h('span', { class: 'tchip ' + fc, title: 'How well your style of play suits this squad' }, 'Style ', h('b', {}, fl)),
         h('span', { class: 'tchip ' + tone(sb), title: 'How well your formation uses the squad’s strongest unit' }, 'Shape ', h('b', {}, (sb >= 0 ? '+' : '') + sb.toFixed(1)))));
@@ -1374,33 +1401,87 @@
 
   // ---------- Scenes (simple cartoon frames for big moments) ----------
   const place = (svg, x, y, w, hh) => svg.replace(/<svg([^>]*)>/, (m, attrs) => `<svg${attrs.replace(/\s(width|height)="[^"]*"/g, '')} x="${x}" y="${y}" width="${w}" height="${hh}">`);
+  // A full cartoon figure of your manager: feet at (x, y), about 150 units tall before scaling.
+  function figureSvg(x, y, sc, o = {}) {
+    const L = D.LOOK, lk = S.mgr.look; const skin = L.skin[lk.skin], hair = L.hairColor[lk.hairColor], suit = L.outfitColor[lk.outfitColor];
+    const tie = o.tie || '#e11d48'; const pose = o.pose || 'down';
+    const arm = (side, up) => { const sx = side * 21; return up
+      ? `<path d="M${sx} -100 L${sx + side * 12} -146" stroke="${suit}" stroke-width="11" stroke-linecap="round"/><circle cx="${sx + side * 12}" cy="-150" r="6" fill="${skin}"/>`
+      : `<path d="M${sx} -100 L${sx + side * 6} -60" stroke="${suit}" stroke-width="11" stroke-linecap="round"/><circle cx="${sx + side * 6}" cy="-56" r="6" fill="${skin}"/>`; };
+    const arms = pose === 'up' ? arm(-1, true) + arm(1, true) : pose === 'one' ? arm(-1, false) + arm(1, true)
+      : pose === 'box' ? `<path d="M-21 -100 L-16 -70 L-2 -66" stroke="${suit}" stroke-width="11" stroke-linecap="round" fill="none"/><path d="M21 -100 L16 -70 L2 -66" stroke="${suit}" stroke-width="11" stroke-linecap="round" fill="none"/>` : arm(-1, false) + arm(1, false);
+    const bald = lk.hair === 0, long = lk.hair === 5;
+    const hairPath = bald ? '' : `<path d="M-17 -126 C-19 -146 -6 -150 0 -150 C8 -150 19 -146 17 -126 C14 -136 8 -140 0 -140 C-8 -140 -14 -136 -17 -126z" fill="${hair}"/>${long ? `<path d="M-17 -128 C-20 -112 -18 -104 -13 -100 L-13 -126zM17 -128 C20 -112 18 -104 13 -100 L13 -126z" fill="${hair}"/>` : ''}${lk.hair === 4 ? `<circle cx="-12" cy="-140" r="5" fill="${hair}"/><circle cx="12" cy="-140" r="5" fill="${hair}"/><circle cx="0" cy="-146" r="6" fill="${hair}"/>` : ''}`;
+    const beard = lk.beard === 4 ? `<path d="M-14 -122 C-14 -106 -6 -102 0 -102 C6 -102 14 -106 14 -122 C10 -114 -10 -114 -14 -122z" fill="${hair}"/>` : lk.beard === 3 ? `<path d="M-5 -110 L0 -103 L5 -110z" fill="${hair}"/>` : lk.beard === 2 ? `<path d="M-7 -116 Q0 -119 7 -116 Q0 -114 -7 -116z" fill="${hair}"/>` : lk.beard === 1 ? `<path d="M-13 -120 C-12 -108 12 -108 13 -120 C8 -112 -8 -112 -13 -120z" fill="${hair}" opacity=".35"/>` : '';
+    const specs = lk.glasses ? (lk.glasses === 1 ? '<g fill="none" stroke="#111827" stroke-width="1.6"><circle cx="-6" cy="-125" r="4.2"/><circle cx="6" cy="-125" r="4.2"/><path d="M-2 -125h4"/></g>' : '<g fill="none" stroke="#111827" stroke-width="1.6"><rect x="-11" y="-129" width="8" height="7" rx="1.5"/><rect x="3" y="-129" width="8" height="7" rx="1.5"/><path d="M-3 -125h6"/></g>') : '';
+    return `<g transform="translate(${x} ${y}) scale(${sc})">
+      <ellipse cx="0" cy="2" rx="26" ry="5" fill="#000" opacity=".25"/>
+      <path d="M-13 -55 L-12 -4 M13 -55 L12 -4" stroke="#0f172a" stroke-width="11" stroke-linecap="round"/>
+      <ellipse cx="-13" cy="-2" rx="9" ry="4" fill="#020617"/><ellipse cx="13" cy="-2" rx="9" ry="4" fill="#020617"/>
+      <path d="M-24 -100 C-25 -78 -22 -60 -18 -50 L18 -50 C22 -60 25 -78 24 -100 C16 -106 -16 -106 -24 -100z" fill="${suit}"/>
+      <path d="M-7 -104 L0 -90 L7 -104z" fill="#f8fafc"/><path d="M-2 -100 L2 -100 L3 -74 L0 -70 L-3 -74z" fill="${tie}"/>
+      ${arms}
+      <rect x="-5" y="-110" width="10" height="9" fill="${skin}"/>
+      <circle cx="0" cy="-125" r="17" fill="${skin}"/><circle cx="-17" cy="-124" r="3.5" fill="${skin}"/><circle cx="17" cy="-124" r="3.5" fill="${skin}"/>
+      ${hairPath}${beard}
+      <circle cx="-6" cy="-125" r="1.8" fill="#0f172a"/><circle cx="6" cy="-125" r="1.8" fill="#0f172a"/>
+      <path d="${o.sad ? 'M-6 -112 Q0 -116 6 -112' : 'M-6 -115 Q0 -109 6 -115'}" stroke="#7c2d12" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      ${specs}${o.extra || ''}
+    </g>`;
+  }
   function sceneSvg(kind, o) {
-    const p = o.p || '#2563eb', s2 = o.s || '#ffffff';
-    const head = (x, y, w) => place(portraitSvg(S.mgr.look, kind === 'sacked' ? '#475569' : p), x, y, w, w);
+    const p = o.p || '#2563eb', s2 = o.s || '#ffffff'; const n = o.n || 0; const lightBg = lum(p) > 0.6;
+    const grad = (id, a, b, vert = true) => `<linearGradient id="${id}${n}" x1="0" y1="0" x2="${vert ? 0 : 1}" y2="${vert ? 1 : 0}"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
     let body = '';
     if (kind === 'signing') {
-      let logos = ''; for (let r = 0; r < 4; r++) for (let k = 0; k < 9; k++) logos += `<g opacity=".28"><circle cx="${40 + k * 68 + (r % 2) * 34}" cy="${28 + r * 46}" r="13" fill="${s2}"/><text x="${40 + k * 68 + (r % 2) * 34}" y="${32 + r * 46}" font-size="9" font-weight="900" text-anchor="middle" fill="${p}" font-family="system-ui">${o.short || ''}</text></g>`;
-      body = `<rect width="640" height="240" fill="${p}"/>${logos}<rect y="168" width="640" height="72" fill="#3b2a1a"/><rect y="168" width="640" height="10" fill="#5b4330"/>${head(255, 40, 130)}<rect x="210" y="150" width="220" height="40" rx="6" fill="#f8fafc"/><rect x="226" y="158" width="120" height="4" fill="#94a3b8"/><rect x="226" y="168" width="90" height="4" fill="#94a3b8"/><path d="M372 176l34-22 4 5-34 22z" fill="#111827"/><rect x="458" y="120" width="10" height="56" fill="#111827"/><ellipse cx="463" cy="116" rx="12" ry="16" fill="#1f2937"/><path d="M90 60l8 18 18 8-18 8-8 18-8-18-18-8 18-8z" fill="#fff" opacity=".9"/><path d="M560 40l6 13 13 6-13 6-6 13-6-13-13-6 13-6z" fill="#fff" opacity=".8"/>`;
+      const crest = o.clubId ? shieldSvg(club(o.clubId)) : null;
+      let wall = '';
+      for (let r = 0; r < 4; r++) for (let k = 0; k < 10; k++) { const cx = 18 + k * 66 + (r % 2) * 33, cy = 14 + r * 44; wall += crest ? place(crest, cx, cy, 24, 28) : ''; wall += `<text x="${cx + 44}" y="${cy + 20}" font-size="8" font-weight="900" fill="${lightBg ? '#0f172a' : '#ffffff'}" opacity=".35" font-family="system-ui" text-anchor="middle">${o.short || ''}</text>`; }
+      const scarf = `<path d="M-46 -158 L46 -158 L46 -146 L-46 -146z" fill="${p}" stroke="${s2}" stroke-width="2"/>${[-36, -18, 0, 18, 36].map(x2 => `<rect x="${x2 - 4}" y="-158" width="8" height="12" fill="${s2}"/>`).join('')}<path d="M-46 -158 l-6 22 M-46 -146 l-4 18 M46 -158 l6 22 M46 -146 l4 18" stroke="${p}" stroke-width="3"/>`;
+      body = `<defs>${grad('wall', p, lightBg ? '#cbd5e1' : '#0f172a')}<radialGradient id="flash${n}"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+        <rect width="640" height="260" fill="url(#wall${n})"/>${wall}
+        ${figureSvg(320, 232, 1.15, { pose: 'up', tie: p, extra: scarf })}
+        <rect x="150" y="190" width="340" height="70" rx="6" fill="${p}" stroke="${s2}" stroke-width="3"/>${crest ? place(crest, 302, 200, 36, 42) : ''}
+        <g fill="#111827">${[230, 260, 380, 410].map(x2 => `<rect x="${x2 - 2}" y="168" width="4" height="24"/><rect x="${x2 - 6}" y="160" width="12" height="14" rx="6"/>`).join('')}</g>
+        <circle class="flash" cx="80" cy="70" r="46" fill="url(#flash${n})"/><circle class="flash f2" cx="560" cy="50" r="40" fill="url(#flash${n})"/><circle class="flash f3" cx="600" cy="150" r="30" fill="url(#flash${n})"/>`;
     } else if (kind === 'parade') {
-      let crowd = ''; for (let k = 0; k < 32; k++) crowd += `<circle cx="${10 + k * 20}" cy="${200 + (k % 3) * 6}" r="11" fill="${[p, s2, '#fcd34d', '#f8fafc'][k % 4]}"/>`;
-      let conf = ''; for (let k = 0; k < 40; k++) conf += `<rect x="${(k * 53) % 640}" y="${(k * 37) % 150}" width="6" height="10" fill="${[p, s2, '#fcd34d', '#5eead4'][k % 4]}" transform="rotate(${k * 23} ${(k * 53) % 640} ${(k * 37) % 150})"/>`;
-      const cup = o.trophy ? place(A.trophySvg(o.trophy, 60), 402, 34, 64, 77) : '';
-      body = `<defs><linearGradient id="sky${o.n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#fde68a"/></linearGradient></defs><rect width="640" height="240" fill="url(#sky${o.n})"/><path d="M0 150h60v-60h40v40h50v-70h50v90h60v-50h70v60h60v-80h50v60h80v-40h70v60h50v50H0z" fill="#334155" opacity=".55"/>${conf}<rect x="150" y="100" width="340" height="90" rx="18" fill="${p}" stroke="${s2}" stroke-width="5"/><rect x="170" y="116" width="300" height="26" rx="6" fill="#0f172a" opacity=".55"/><circle cx="210" cy="194" r="18" fill="#111827"/><circle cx="430" cy="194" r="18" fill="#111827"/>${head(300, 28, 84)}${cup}${crowd}`;
+      let sky = ''; for (let k = 0; k < 14; k++) { const bx = k * 48, bh = 50 + ((k * 37) % 70); sky += `<rect x="${bx}" y="${170 - bh}" width="42" height="${bh}" fill="#1e293b"/>`; for (let w = 0; w < bh / 16 - 1; w++) sky += `<rect x="${bx + 8}" y="${178 - bh + w * 16}" width="6" height="6" fill="#fde68a" opacity="${(k + w) % 3 ? 0.75 : 0.2}"/><rect x="${bx + 26}" y="${178 - bh + w * 16}" width="6" height="6" fill="#fde68a" opacity="${(k * w) % 2 ? 0.7 : 0.25}"/>`; }
+      let crowd = ''; for (let k = 0; k < 34; k++) { const cx = 4 + k * 19, cy = 246 - (k % 3) * 5, col = ['#0f172a', '#111827', '#1f2937'][k % 3]; crowd += `<circle cx="${cx}" cy="${cy - 18}" r="7" fill="${col}"/><path d="M${cx - 9} ${cy + 14} C${cx - 9} ${cy - 6} ${cx + 9} ${cy - 6} ${cx + 9} ${cy + 14}z" fill="${col}"/>${k % 2 ? `<path d="M${cx + 5} ${cy - 6} l6 -16" stroke="${col}" stroke-width="4" stroke-linecap="round"/>` : `<path d="M${cx - 9} ${cy - 4} l-4 -10 l20 0" stroke="${k % 4 ? p : s2}" stroke-width="3" fill="none"/>`}`; }
+      let tape = ''; for (let k = 0; k < 46; k++) tape += `<rect class="tick t${k % 4}" x="${(k * 41) % 640}" y="${-10 - (k * 23) % 120}" width="5" height="11" fill="${[p, s2, '#fcd34d', '#f8fafc'][k % 4]}" transform="rotate(${k * 29} ${(k * 41) % 640} 0)"/>`;
+      const cup = o.trophy ? place(A.trophySvg(o.trophy, 60), 288, 14, 64, 77) : '';
+      body = `<defs>${grad('sky', '#312e81', '#f97316')}<radialGradient id="smoke${n}"><stop offset="0" stop-color="${p}" stop-opacity=".7"/><stop offset="1" stop-color="${p}" stop-opacity="0"/></radialGradient></defs>
+        <rect width="640" height="260" fill="url(#sky${n})"/><circle cx="520" cy="70" r="26" fill="#fde68a" opacity=".85"/>${sky}
+        <circle cx="90" cy="150" r="70" fill="url(#smoke${n})"/><circle cx="560" cy="160" r="70" fill="url(#smoke${n})"/>
+        <rect y="200" width="640" height="60" fill="#111827"/>
+        <g><rect x="160" y="132" width="320" height="76" rx="14" fill="${p}" stroke="${s2}" stroke-width="4"/>${[180, 236, 292, 348, 404].map(x2 => `<rect x="${x2}" y="146" width="44" height="26" rx="5" fill="#0f172a" opacity=".6"/>`).join('')}<text x="320" y="196" text-anchor="middle" font-size="15" font-weight="900" fill="${lightBg ? '#0f172a' : '#ffffff'}" font-family="system-ui" letter-spacing="2">CHAMPIONS</text><path d="M160 132h320" stroke="${s2}" stroke-width="6"/><circle cx="210" cy="210" r="16" fill="#020617"/><circle cx="430" cy="210" r="16" fill="#020617"/><circle cx="210" cy="210" r="6" fill="#64748b"/><circle cx="430" cy="210" r="6" fill="#64748b"/></g>
+        ${figureSvg(320, 134, 0.62, { pose: 'up', tie: p })}${cup}${tape}${crowd}`;
     } else if (kind === 'ceremony') {
-      const medal = place(A.medalSvg(o.kind === 'world' ? 'world' : 'league', 50), 400, 82, 50, 60);
-      body = `<rect width="640" height="240" fill="#1e1b4b"/><path d="M260 0h120l90 240H170z" fill="#fde68a" opacity=".22"/><rect y="186" width="640" height="54" fill="#312e81"/><rect x="250" y="160" width="140" height="40" rx="6" fill="#4c1d95"/>${head(268, 46, 104)}${medal}<g fill="#fde68a">${Array.from({ length: 18 }, (_, k) => `<circle cx="${(k * 71) % 640}" cy="${(k * 29) % 140}" r="${1.5 + (k % 3)}"/>`).join('')}</g>`;
+      const medal = place(A.medalSvg(o.kind === 'world' ? 'world' : 'league', 34), 336, 108, 30, 36);
+      let spark = ''; for (let k = 0; k < 22; k++) spark += `<circle class="spark s${k % 3}" cx="${(k * 67) % 600 + 20}" cy="${(k * 31) % 150 + 10}" r="${1.5 + (k % 3)}" fill="#fde68a"/>`;
+      body = `<defs>${grad('stage', '#1e1b4b', '#0f0a2e')}${grad('gold', '#fde68a', '#b45309', false)}<linearGradient id="beam${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7d6" stop-opacity=".55"/><stop offset="1" stop-color="#fff7d6" stop-opacity="0"/></linearGradient></defs>
+        <rect width="640" height="260" fill="url(#stage${n})"/>
+        <rect x="190" y="26" width="260" height="44" rx="8" fill="url(#gold${n})"/><text x="320" y="55" text-anchor="middle" font-size="17" font-weight="900" fill="#1c1917" font-family="system-ui" letter-spacing="1.5">${(o.label || 'MANAGER OF THE YEAR').toUpperCase().slice(0, 30)}</text>
+        <path d="M0 0 C40 60 30 180 60 260 L0 260z M640 0 C600 60 610 180 580 260 L640 260z" fill="#7f1d1d"/><path d="M20 0 C50 80 40 170 70 260 M620 0 C590 80 600 170 570 260" stroke="#450a0a" stroke-width="6" fill="none"/>
+        <path class="beam" d="M280 0 L360 0 L440 260 L200 260z" fill="url(#beam${n})"/>
+        <rect y="214" width="640" height="46" fill="#2e1065"/><rect x="250" y="200" width="140" height="18" rx="4" fill="#4c1d95"/>
+        ${figureSvg(320, 204, 0.95, { pose: 'one', tie: '#7c3aed' })}${medal}${spark}`;
     } else if (kind === 'sacked') {
-      let rain = ''; for (let k = 0; k < 24; k++) rain += `<path d="M${430 + (k * 17) % 170} ${20 + (k * 23) % 110}l-6 14" stroke="#93c5fd" stroke-width="2"/>`;
-      body = `<rect width="640" height="240" fill="#334155"/><rect x="420" y="16" width="190" height="130" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="6"/>${rain}<rect y="186" width="640" height="54" fill="#1f2937"/>${head(120, 50, 100)}<path d="M240 140h150l-12 70H252z" fill="#b45309"/><path d="M240 140l30-20h150l-30 20z" fill="#d97706"/><circle cx="300" cy="128" r="14" fill="#16a34a"/><rect x="335" y="118" width="22" height="24" rx="4" fill="#f8fafc"/>`;
+      let rain = ''; for (let k = 0; k < 60; k++) rain += `<path class="rain r${k % 3}" d="M${(k * 37) % 660} ${(k * 53) % 260}l-8 18" stroke="#93c5fd" stroke-width="1.6" opacity=".6"/>`;
+      const box = `<g transform="translate(0 -70)"><path d="M-26 0h52l-5 34h-42z" fill="#b45309"/><path d="M-26 0l8 -8h36l8 8z" fill="#d97706"/><circle cx="-8" cy="-6" r="7" fill="#16a34a"/><rect x="4" y="-12" width="10" height="12" rx="2" fill="#f8fafc"/></g>`;
+      const snapper = x2 => `<g transform="translate(${x2} 232)"><circle cy="-46" r="9" fill="#0f172a"/><path d="M-12 0 C-12 -30 12 -30 12 0z" fill="#0f172a"/><rect x="${x2 < 320 ? 4 : -20}" y="-48" width="16" height="11" rx="2" fill="#334155"/><circle class="flash f${x2 % 3}" cx="${x2 < 320 ? 22 : -22}" cy="-44" r="14" fill="#fff" opacity=".0"/></g>`;
+      body = `<defs>${grad('night', '#020617', '#1e293b')}</defs><rect width="640" height="260" fill="url(#night${n})"/>
+        <path d="M60 150 C120 90 520 90 580 150 L580 180 L60 180z" fill="#111827"/><rect x="90" y="40" width="6" height="120" fill="#334155"/><rect x="74" y="32" width="38" height="14" rx="3" fill="#1f2937"/><rect x="544" y="40" width="6" height="120" fill="#334155"/><rect x="528" y="32" width="38" height="14" rx="3" fill="#1f2937"/>
+        <rect y="180" width="640" height="80" fill="#0b1120"/><path d="M0 200h640" stroke="#1e293b" stroke-width="2"/>
+        ${snapper(110)}${snapper(530)}${figureSvg(330, 236, 0.85, { pose: 'box', sad: true, tie: '#475569', extra: box })}${rain}`;
     }
-    return `<svg class="scene-svg" viewBox="0 0 640 240" aria-hidden="true">${body}</svg>`;
+    return `<svg class="scene-svg" viewBox="0 0 640 260" aria-hidden="true">${body}</svg>`;
   }
   let sceneN = 0;
   async function showScene(kind, caption, o = {}) {
-    if (reduceMotion) return;
+    if (reduceMotion || S.mode === 'simple') return;
     const desk = $('#desk'); desk.classList.remove('dim');
     desk.replaceChildren(h('figure', { class: 'scene scene-' + kind }, h('div', { class: 'scene-art', html: sceneSvg(kind, { ...o, n: ++sceneN }) }), h('figcaption', {}, caption)));
-    await wait(2300);
+    await wait(2800);
   }
 
   // ---------- Phone call ----------
@@ -1408,6 +1489,7 @@
     return `<svg viewBox="0 0 120 140" class="chair-svg" aria-hidden="true"><circle cx="60" cy="42" r="26" fill="#0f172a"/><path d="M14 140c4-44 24-62 46-62s42 18 46 62z" fill="#0f172a"/><path d="M50 82l10 26 10-26z" fill="${p}"/><rect x="80" y="30" width="12" height="30" rx="5" fill="#e2e8f0" transform="rotate(18 86 45)"/></svg>`;
   }
   async function phoneCall(kind) {
+    if (S.mode === 'simple') return;
     const c = S.job ? club(S.job.clubId) : null; const p = c ? c.p : '#334155';
     const text = h('div', { class: 'ph-text' }, '📞 Ring ring…');
     const box = h('div', { class: 'phone' + (kind === 'extend' ? ' good' : ' bad') },
@@ -1702,7 +1784,7 @@
 
   // ---------- Wire up ----------
   document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('#pace button').forEach(b => b.addEventListener('click', () => { pace = b.dataset.pace; renderStart(); }));
+    document.querySelectorAll('#q-k button').forEach(b => b.addEventListener('click', () => { quick.k = +b.dataset.k; renderQuick(); }));
     $('#start').addEventListener('click', quickStart);
     $('#q-name').addEventListener('input', e => { quick.name = e.target.value; });
     $('#q-nation').addEventListener('change', e => { quick.nation = e.target.value; });
