@@ -73,9 +73,9 @@ test('1,500 careers across paces, backgrounds and nations finish without errors'
   const nations = ['ENG', 'ESP', 'IRQ', 'BRA', 'GER', 'USA', 'JPN'];
   for (let n = 0; n < 1500; n++) {
     const s = playCareer(G, { pace: paces[n % 3], bg: bgs[n % 4], phil: phils[n % 5], nation: nations[n % 7] }, n % 2 === 0);
-    assert.ok(s.done);
-    assert.ok(s.mgr.rep >= 20 && s.mgr.rep <= 99);
-    assert.ok(s.mgr.age <= 75);
+    assert.ok(s.done, 'career finished: ' + JSON.stringify({ age: s.mgr.age, pending: s.pending && s.pending.kind }));
+    assert.ok(s.mgr.rep >= 20 && s.mgr.rep <= 99, 'rep in range ' + s.mgr.rep);
+    assert.ok(s.mgr.age <= 75, 'age ' + s.mgr.age);
     assert.equal(s.totals.P, s.totals.W + s.totals.D + s.totals.L);
   }
 });
@@ -328,4 +328,26 @@ test('sabbaticals produce complete season rows and the career carries on', () =>
     }
   }
   assert.ok(sabbaticals > 30, 'sabbaticals were exercised: ' + sabbaticals);
+});
+
+test('no finals after a sacking, later staff jobs appear, and formations change match strength', () => {
+  const { G, D } = load();
+  let lastChance = 0, lateAsst = 0, finalsAfterSack = 0;
+  for (let n = 0; n < 400; n++) {
+    G.newCareer({ pace: 'normal', phil: 'press', nation: 'ENG' });
+    for (let steps = 0; !G.state.done && steps < 120; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.kind === 'final') { if (G.state.job && G.state.job.sacked && p.final.type !== 'world') finalsAfterSack += 1; i = n % 2; }
+      else if (p.cards) { if (p.cards.some(c => c.tag === '🎓 Back on the staff')) lateAsst += 1; const a = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = a[(n + steps) % a.length]; }
+      else i = (n + steps) % 2;
+      const r = G.applyChoice(i); if (r.retired) break;
+      if (!r.skip) { const row = G.advance(); if (row.tags.includes('lastchance')) { lastChance += 1; assert.equal(G.state.pending.kind, 'final', 'a last-chance season goes straight to the final'); } }
+    }
+  }
+  assert.equal(finalsAfterSack, 0, 'no final is played by a manager who has already been sacked');
+  assert.ok(lastChance > 0 && lateAsst > 20, JSON.stringify({ lastChance, lateAsst }));
+  const spreads = D.CLUBS.slice(0, 120).map(x => { const c = G.club(x.id); const v = Object.keys(D.FORMATIONS).map(f => G.shapeBonus(c, f)); return Math.max(...v) - Math.min(...v); });
+  assert.ok(spreads.filter(v => v > 0.8).length > 60, 'the formation choice matters for most squads');
+  const affair = D.EVENTS.find(e => e.id === 'affair');
+  assert.ok(affair.a.outs.some(o => o.e.sack) && affair.a.outs.some(o => o.e.trust >= 20), 'the affair either pays off big or gets you sacked');
 });
