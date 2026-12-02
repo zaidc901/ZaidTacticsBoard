@@ -362,12 +362,17 @@
 
   // Achievements persist across careers.
   const ACHIEVEMENTS = [
-    ['silverware', 'Silverware', 'Win your first trophy'], ['champions', 'Champions', 'Win a league title'], ['continent', 'Kings of the Continent', 'Win the Champions Cup'],
-    ['double', 'The Double', 'League and cup in the same season'], ['treble', 'The Treble', 'League, cup and Champions Cup in one season'], ['promoted', 'Going Up', 'Win promotion'],
+    ['silverware', 'Silverware', 'Win your first trophy'], ['champions', 'Champions', 'Win a league title'], ['continent', 'Kings of the Continent', 'Win the Champions League or Libertadores'],
+    ['double', 'The Double', 'League and cup in the same season'], ['treble', 'The Treble', 'League, cup and continental title in one season'], ['promoted', 'Going Up', 'Win promotion'],
     ['escape', 'Great Escape', 'Survive at a club tipped for relegation'], ['underdog', 'Fairytale', 'Win a title with a club expected to finish 5th or lower'], ['world', 'International Glory', 'Win a tournament with a national team'],
     ['globetrotter', 'Globetrotter', 'Manage in four different countries'], ['icon', 'One-Club Icon', 'Spend 10 seasons at one club'], ['survivor', 'Survivor', 'Get sacked three times and keep going'],
     ['centurion', 'Five Hundred', 'Win 500 games'], ['elite', 'Elite', 'Reach 80 REP'], ['legend', 'Living Legend', 'Reach 95 REP'],
-    ['shapeshifter', 'Shape-shifter', 'Use four different formations'], ['home', 'Prophet at Home', 'Win a title in your own country'], ['marathon', 'Untouchable', 'Reach 75 without ever being sacked'],
+    ['shapeshifter', 'Shape-shifter', 'Use four different formations'], ['home', 'Hometown Hero', 'Win a title in your own country'], ['marathon', 'Untouchable', 'Reach 75 without ever being sacked'],
+    ['worldcup', 'World Champion', 'Win the World Cup'], ['shootout', 'Ice Cold', 'Win a final on penalties'], ['allgoals', 'Mission Complete', 'Complete all three career goals'],
+    ['moty', 'Manager of the Year', 'Win a league Manager of the Year award'], ['worldmoty', 'Best in the World', 'Win World Manager of the Year'], ['bigmoney', 'Show Me the Money', 'Take a big-money job'],
+    ['rare', 'Unlikely Beginnings', 'Start your career from an unusual route'], ['seventyfive', 'Still Going at 75', 'Manage until 75'], ['outontop', 'Out on Top', 'Retire straight after winning a trophy'],
+    ['continents', 'Three Continents', 'Manage clubs on three continents'], ['hundred', 'The Hundred Club', 'Reach 100 points in a league season'], ['invincible', 'Invincibles', 'Go a league season unbeaten'],
+    ['thousand', 'A Thousand Games', 'Manage 1,000 games'], ['reinvent', 'Reinvented', 'Change your style of play mid-career'],
   ].map(([id, name, desc]) => ({ id, name, desc }));
 
   window.DUGOUT_DATA = { FORMATIONS, PHILOSOPHIES, BACKGROUNDS, LEAGUES, CLUBS, NATIONS, EVENTS, NT_EVENT, ULTIMATUM, TRAITS, TRAIT_EVENTS, INSTRUCTIONS, IDEAL, LOOK, NICKNAMES, ACHIEVEMENTS };
