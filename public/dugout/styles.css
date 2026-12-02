@@ -268,6 +268,16 @@ nav { display: flex; gap: 4px; }
 .nt-item .grow { display: grid; } .nt-item .grow b { font-size: 13px; } .nt-item .grow small { font-size: 10px; color: var(--muted); }
 .nt-item > span:not(.flag) { display: grid; text-align: center; min-width: 30px; } .nt-item > span small { font-size: 8px; color: var(--dim); font-weight: 800; } .nt-item > span b { font-size: 13px; }
 
+/* Summary extras */
+.also { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.also small { font-size: 9px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.also-pill { background: #fcd34d1c; color: var(--gold); }
+.ach-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ach-list .ach { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; padding: 6px 10px; }
+.ach-list .ach em { font-style: normal; font-size: 10px; font-weight: 800; color: var(--muted); background: #00000033; padding: 2px 6px; border-radius: 5px; }
+.home-link { color: var(--ink); border-color: var(--line2); }
+.brand:hover small { color: var(--teal); }
+
 /* Career goals */
 .goals { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .goals > small { font-size: 9px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); margin-right: 2px; }
@@ -457,6 +467,8 @@ dialog b { color: var(--ink); }
   .wrap { padding: 10px 16px 20px; }
   .panel { padding: 14px; border-radius: 16px; }
   .brand small { display: none; }
+  nav .text-button { padding: 7px 9px; }
+  nav a[href="../#board"] { display: none; }
   .hero-card { grid-template-columns: 96px 1fr; }
   .hero-portrait { width: 96px; height: 96px; }
   .two { grid-template-columns: 1fr; }

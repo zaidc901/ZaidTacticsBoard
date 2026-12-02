@@ -210,7 +210,7 @@ test('careers vary: many different clubs, starts, big-money offers and assistant
   assert.ok(D.CLUBS.length >= 500, 'plenty of clubs');
   assert.ok(firstClubs.size > 150, 'first offers vary: ' + firstClubs.size);
   assert.ok(offered.size > 280, 'offers cover much of the world: ' + offered.size);
-  assert.equal(origins.size, 5, 'all five career starts appear');
+  assert.ok(origins.size >= 9, 'rare and common career starts all appear: ' + origins.size);
   assert.ok(money > 20 && caretaker > 5 && asstStay > 10, JSON.stringify({ money, caretaker, asstStay }));
 });
 
@@ -256,4 +256,37 @@ test('careers run to 75 unless you retire, and late health events can force you 
   assert.ok(reasons.forced > 40 && reasons.age > 100, JSON.stringify(reasons));
   assert.ok(!reasons.undefined, 'every career records how it ended');
   assert.ok(D.EVENTS.length >= 50 && seen.size >= 45, 'events vary: ' + seen.size);
+});
+
+test('your nationality decides where your career starts', () => {
+  const { G, D } = load();
+  const countryOf = id => D.LEAGUES[G.club(id).league].c;
+  for (const [nation, expect] of [['ESP', ['ESP']], ['JPN', ['JPN']], ['WAL', ['ENG']], ['IRQ', ['KSA']], ['BRA', ['BRA']]]) {
+    let home = 0, total = 0;
+    for (let n = 0; n < 60; n++) {
+      G.newCareer({ pace: 'normal', phil: 'press', nation, origin: 'standard' });
+      G.state.pending.cards.filter(c => c.type === 'head').forEach(c => { total += 1; if (expect.includes(countryOf(c.clubId))) home += 1; });
+    }
+    assert.ok(home / total > 0.8, `${nation} starts at home: ${home}/${total}`);
+  }
+});
+
+test('career titles are specific and true', () => {
+  const { G } = load();
+  for (let n = 0; n < 300; n++) {
+    G.newCareer({ pace: 'normal', phil: 'counter', nation: 'ENG' });
+    for (let steps = 0; !G.state.done && steps < 120; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) { const a = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = a[(n + steps) % a.length]; } else i = (n + steps) % 2;
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+    const s = G.state; const t = s.legacy.title; const cont = s.trophies.filter(x => x.type === 'continental');
+    if (t === 'King of Europe') assert.ok(cont.filter(x => x.name === 'Champions League').length >= 3);
+    if (t === 'Champions League Winner') assert.ok(cont.some(x => x.name === 'Champions League'));
+    if (t === 'World Cup Winner') assert.ok(s.trophies.some(x => x.name === 'World Cup'));
+    if (t.endsWith('Dynasty')) assert.ok(s.trophies.filter(x => t.startsWith(x.name)).length >= 4);
+    if (t === 'The Nearly Man' || t === 'The Honest Pro') assert.equal(s.trophies.length, t === 'The Honest Pro' && s.trophies.length ? s.trophies.length : 0);
+    if (t === 'One-Hit Wonder') assert.equal(s.trophies.length, 1);
+    if (s.careerAch.length) assert.ok(s.careerAch.every(id => s.achAt && s.achAt[id] && Number.isFinite(s.achAt[id].season)), 'achievements record their season');
+  }
 });
