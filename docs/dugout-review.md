@@ -51,9 +51,11 @@ Measured over 800 simulated careers per strategy at normal pace. "World class" m
 
 | Strategy | Median peak REP | Avg trophies | No trophies | 5+ trophies | Major trophy | Peak 85+ | World class |
 |---|---|---|---|---|---|---|---|
-| Random choices | 68 | 2.0 | 29% | 12% | 12% | 2% | 1% |
-| Always the biggest club | 69 | 2.7 | 29% | 19% | 22% | 4% | 2% |
-| Smart (quality, fit, stability) | 70 | 2.4 | 32% | 17% | 23% | 4% | 1% |
+| Random choices | 74 | 1.6 | 39% | 9% | 17% | 4% | 2% |
+| Always the biggest club | 73 | 2.7 | 35% | 20% | 25% | 10% | 3% |
+| Smart (quality, fit, stability) | 74 | 2.4 | 36% | 17% | 27% | 9% | 3% |
+
+REP is reactive (`repEvent`, `repSwing`): from a mid-level REP a top-flight title is worth about +6, relegation about −5 and a sacking about −6, scaled by league prestige. Gains slow above `repEasy` (72) via `repCap`, and REP never falls more than `repFloor` below the peak. Big clubs (`pressureFrom`, `missCost`, `sackBar`) sack after about half of clearly bad seasons, normal clubs after about a fifth. Domestic cup odds use the country's top flight, so about 1% of cups go to lower-division clubs.
 
 "Major trophy" means the Champions League or Libertadores, a top-five league title, or an international tournament. Compared with the Copero sample (two of four careers won nothing, one won major honours), most careers are modest, a big haul is uncommon and world class is rare. Titles outside the top five leagues need a little more dominance (`smallLeagueEdge`), regional tournaments are judged against a strong regional bar (`regionalTop`), and clubs with a squad of 85+ are down-weighted in offers and only call managers within `giantGap` REP of their level.
 
