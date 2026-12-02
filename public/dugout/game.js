@@ -23,7 +23,7 @@
     expGain: 1.9,        // steady REP from experience every season in charge, like a player's rating rising with age
     perfGain: 0.55, youngGain: 1.0,
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
-    titleRace: 0.52,      // chance a side that tops the table on paper actually holds on for the title
+    titleRace: 0.4,      // chance a side that tops the table on paper actually holds on for the title
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     ntChance: 0.3, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
@@ -35,6 +35,10 @@
     repSwing: 0.7, repCap: 52, repEasy: 72, repFloor: 25,
     pressureFrom: 72, missCost: 5, sackBar: 20, // big-club patience: trust cost per place below target, and a higher sacking bar
     rivalNoise: 4.2, mgrScale: 0.4,     // how much each rival's season swings around its squad quality
+    shapeWeight: 0.34, formWeight: 0.5, // formation fit with the squad's strongest unit, and form from events
+    asstReturn: 0.22,    // chance a big club offers a staff job to an older or struggling manager
+    talkFinal: 0.5,      // share of finals decided by a team talk instead of a shootout
+    interviewQ: 80, interviewChance: 0.65, // big jobs sometimes start with an interview
     styleEvent: 0.14,    // events that offer a new style of play
     healthAge: 64, healthChance: 0.08, healthStep: 0.025, // late-career health and family events
     expEnd: 58, touchAge: 59, touchLoss: 0.35, fadeAge: 59, fade: 0.3, // career arc: growth slows by 60, then the game moves on
@@ -166,6 +170,10 @@
     for (let k = 0; qs.length < L.size - 1; k++) qs.push(L.lo + (k % 7) / 6 * (L.hi - L.lo) * 0.55);
     return qs;
   }
+  const GRADES = [[6, 'A+'], [4, 'A'], [2.5, 'A-'], [1.5, 'B+'], [0.5, 'B'], [-0.5, 'B-'], [-1.5, 'C+'], [-2.5, 'C'], [-3.5, 'C-'], [-5, 'D'], [-Infinity, 'F']];
+  const gradeOf = v => GRADES.find(([t]) => v >= t)[1];
+  const gradeTone = g => (g[0] === 'A' ? 'ga' : g[0] === 'B' ? 'gb' : g[0] === 'C' ? 'gc' : 'gd');
+  const boardMood = g => ({ A: 'The board is delighted.', B: 'The board is satisfied.', C: 'The board is concerned.', D: 'The board is furious.', F: 'The board is furious.' })[g[0]];
   function expectedRank(c) {
     const rivals = leagueRivals(c);
     return 1 + rivals.filter(q => q > c.q + 0.5).length + rivals.filter(q => Math.abs(q - c.q) <= 0.5).length / 2;
@@ -181,6 +189,27 @@
     Object.keys(ideal).forEach(k => { const d = Math.abs(ideal[k] - S.mgr.tactics[k]); f += d === 0 ? 0.3 : d === 2 ? -0.3 : 0; });
     return f;
   }
+  // Squads have a strongest and weakest unit; formations lean on DEF, MID or ATT.
+  const shapeOf = f => { const n = f.split('-').map(Number); return { def: n[0], att: n[n.length - 1], mid: n.slice(1, -1).reduce((a, b) => a + b, 0) }; };
+  let SHAPE_AVG = null;
+  function shapeAvg() { if (!SHAPE_AVG) { const ks = Object.keys(D.FORMATIONS).map(shapeOf); SHAPE_AVG = { def: 0, mid: 0, att: 0 }; ks.forEach(x => Object.keys(SHAPE_AVG).forEach(k => { SHAPE_AVG[k] += x[k] / ks.length; })); } return SHAPE_AVG; }
+  const hashStr = str => { let x = 7; for (const ch of str) x = (x * 31 + ch.charCodeAt(0)) % 100003; return x; };
+  function unitsOf(c) {
+    const r = k => ((hashStr(c.name + k) % 1000) / 1000 - 0.5) * 9;
+    const tilt = { defensive: [1.5, 0, -0.5], counter: [0.5, -0.5, 1], possession: [0, 1.5, 0], press: [0, 0.5, 0.5], direct: [0, -0.5, 1.5] }[c.profile] || [0, 0, 0];
+    const d = r('d') + tilt[0], m = r('m') + tilt[1], a = r('a') + tilt[2]; const avg = (d + m + a) / 3;
+    return { def: d - avg, mid: m - avg, att: a - avg };
+  }
+  // Extra match strength from a formation that plays to the squad's strengths (about ±2).
+  function shapeBonus(c, f = S.mgr.formation) {
+    const u = unitsOf(c), sh = shapeOf(f), av = shapeAvg();
+    return (u.def * (sh.def - av.def) + u.mid * (sh.mid - av.mid) + u.att * (sh.att - av.att)) * BAL.shapeWeight;
+  }
+  function unitRatings(c, f = S.mgr.formation) {
+    const u = unitsOf(c), sh = shapeOf(f), av = shapeAvg();
+    return ['def', 'mid', 'att'].map(k => ({ k, v: Math.round(clamp(c.q + u[k] * 1.3 + (sh[k] - av[k]) * 2, 20, 99)) }));
+  }
+  const bestShape = c => Object.keys(D.FORMATIONS).reduce((b, f) => (shapeBonus(c, f) > shapeBonus(c, b) ? f : b), Object.keys(D.FORMATIONS)[0]);
   const fitLabel = f => f >= 4 ? ['Perfect fit', 'good'] : f >= 2.5 ? ['Good fit', 'good'] : f >= 0.5 ? ['Workable', ''] : ['Poor fit', 'bad'];
   function wage() {
     const c = S.job ? club(S.job.clubId) : null; const base = 0.06 * Math.exp((S.mgr.rep - 40) / 9.5);
@@ -329,6 +358,11 @@
     clubs.filter(Boolean).forEach(c => { cards.push({ type: 'head', clubId: c.id }); if (!taken.includes(c.id)) taken.push(c.id); });
     const extra = () => pickClubs(1, lo - 8, hi, cur, taken)[0];
     if (kind !== 'sacked' && S.mgr.age < 64 && rnd() < BAL.moneyChance) { const m = moneyOffer(r, taken); if (m) { cards.unshift(m); taken.push(m.clubId); } }
+    // Later in a career, a struggling or older manager can take a staff job at a big club, like at the start.
+    if (kind !== 'graduate' && S.mgr.age >= 48 && S.mgr.age < MAX_AGE - 3 && (S.mgr.age >= 58 || S.mgr.rep < S.mgr.peak - 8 || kind === 'sacked') && rnd() < BAL.asstReturn) {
+      const big = pick(D.CLUBS.filter(x => x.q >= Math.max(76, r + 4) && x.q <= r + 26 && !taken.includes(x.id)));
+      if (big) { cards.push({ type: 'assistant', clubId: big.id, tag: '🎓 Back on the staff' }); taken.push(big.id); }
+    }
     if (S.mgr.age >= RETIRE_AGE || (kind === 'sacked' && S.mgr.age >= 60 && r < 45)) cards.push({ type: 'retire' });
     else if (cur && !out && (S.job.role === 'head' || (kind === 'graduate' && (S.job.asstCycles || 0) < 3))) cards.push({ type: 'stay', clubId: cur });
     else { const c = extra(); if (c) cards.push({ type: 'head', clubId: c.id }); }
@@ -426,13 +460,13 @@
     let mgrBonus = 0;
     if (!assistant) {
       // -1.5 baseline: fit and trait bonuses are relative, so an average manager at an average fit doesn't overperform.
-      mgrBonus = BAL.baseline + (S.mgr.rep - 60) * BAL.repWeight + fitOf(c) + S.form + (bg.edge ? 1 : 0) + (has('tactician') ? 0.6 : 0) - Math.max(0, S.mgr.age - BAL.touchAge) * BAL.touchLoss;
+      mgrBonus = BAL.baseline + (S.mgr.rep - 60) * BAL.repWeight + fitOf(c) + (bg.edge ? 1 : 0) + (has('tactician') ? 0.6 : 0) - Math.max(0, S.mgr.age - BAL.touchAge) * BAL.touchLoss;
       if (has('firefighter') && exp > L.size * 0.6) mgrBonus += 2;
       if (coherence(S.mgr.phil, S.mgr.tactics) === 3) mgrBonus += 0.3;
       mgrBonus *= BAL.mgrScale; // the squad matters most; a great manager tips the balance
     }
     const sd = BAL.noise + (S.mgr.tactics.line - 1) * 0.6;
-    const eff = c.q + mgrBonus + gauss() * sd;
+    const eff = c.q + mgrBonus + (assistant ? 0 : S.form * BAL.formWeight + shapeBonus(c)) + gauss() * sd;
     // Every rival has its own season; you finish where your strength lands among them.
     let rank = 1 + leagueRivals(c).filter(q => q + gauss() * BAL.rivalNoise > eff).length;
     if (rank === 1 && rnd() > BAL.titleRace) rank = 2; // pipped on the final day
@@ -442,17 +476,17 @@
     // A final is played out as a penalty shootout by the player (one per stretch of seasons).
     const final = (t, oppOf) => {
       if (assistant || S.cycleFinal || (t.type === 'cup' && rnd() > BAL.cupShootout)) { if (rnd() < BAL.autoFinal) won.push(t); return; }
-      S.cycleFinal = { ...t, clubId: c.id, opp: oppOf(), leagueWon: rank === 1 };
+      S.cycleFinal = { ...t, clubId: c.id, opp: oppOf(), leagueWon: rank === 1, myQ: c.q, mode: rnd() < BAL.talkFinal ? 'talk' : 'pens' };
     };
     // Cup finals are usually against one of the country's stronger sides.
     const domesticOpp = () => {
       const pool = D.CLUBS.map(x => club(x.id)).filter(x => D.LEAGUES[x.league].c === L.c && x.id !== c.id);
       const weights = pool.map(x => Math.pow(Math.max(1, x.q - 45), 3)); let roll = rnd() * weights.reduce((a, b) => a + b, 0);
       const o = pool.find((x, k) => (roll -= weights[k]) <= 0) || pool[0] || pick(D.CLUBS);
-      return { name: o.name, short: o.short, p: o.p, s: o.s };
+      return { name: o.name, short: o.short, p: o.p, s: o.s, q: o.q };
     };
     const TF = topFlight(L.c) || L; const cupMid = (TF.lo + TF.hi) / 2;
-    const continentalOpp = () => { const south = A.isSouth(L.c); const ok = x => { const XL = D.LEAGUES[x.league]; return x.id !== c.id && x.q >= (south ? 62 : 74) && (XL.top || XL.cont) && A.isSouth(XL.c) === south && XL.c !== L.c; }; const o = pick(D.CLUBS.filter(ok)) || pick(D.CLUBS.filter(x => x.q >= 80)); return { name: o.name, short: o.short, p: o.p, s: o.s }; };
+    const continentalOpp = () => { const south = A.isSouth(L.c); const ok = x => { const XL = D.LEAGUES[x.league]; return x.id !== c.id && x.q >= (south ? 62 : 74) && (XL.top || XL.cont) && A.isSouth(XL.c) === south && XL.c !== L.c; }; const o = pick(D.CLUBS.filter(ok)) || pick(D.CLUBS.filter(x => x.q >= 80)); return { name: o.name, short: o.short, p: o.p, s: o.s, q: o.q }; };
     if (rank === 1) won.push({ type: 'league', name: L.name, league: c.league });
     let games = L.games + 2 + Math.floor(rnd() * 4);
     if (rnd() < clamp(0.0005 + (eff - cupMid) / (TF.hi - TF.lo) * BAL.cupSlope, 0.0005, BAL.cupMax) * big * BAL.finalBoost) { final({ type: 'cup', name: A.CUPS[L.c] || 'Domestic cup', league: c.league }, domesticOpp); games += 2; }
@@ -526,7 +560,7 @@
       job.trust += perf * 5 * (perf < 0 ? 1 + pressure : 1) + won.reduce((a, t) => a + ({ league: 28, cup: 10, continental: 32, shield: 14 }[t.type]), 0) + (tags.includes('up') ? 25 : 0) - (tags.includes('down') ? 45 : 0) - (miss > 1 ? miss * BAL.missCost * pressure : 0) + (has('loyalist') && job.seasons >= 2 ? 4 : 0);
       if (job.ultimatum) {
         job.ultimatum = false;
-        if (rank <= exp + 0.5 || won.length) { job.trust = Math.max(job.trust, 38); tags.push('saved'); } else sacked = true;
+        if (rank <= exp + 0.5 || won.length) { job.trust = Math.max(job.trust, 38); tags.push('saved'); } else { sacked = true; tags.push('ultfail'); }
       }
       job.trust = clamp(job.trust, 0, 100);
       if (job.trust < 14 + BAL.sackBar * pressure) sacked = true;
@@ -540,6 +574,9 @@
       S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep);
     }
     job.seasons = (job.seasons || 0) + 1;
+    // Season grade: the finish against the board's target, plus silverware and promotion or relegation.
+    const gScore = (exp - rank) / Math.max(1, L.size - 1) * 10 + won.reduce((a, t) => a + ({ league: 4, cup: 2, continental: 5, shield: 2 }[t.type] || 0), 0) + (tags.includes('up') ? 3 : 0) - (tags.includes('down') ? 4 : 0) - (sacked ? 1 : 0);
+    table.grade = gradeOf(gScore); table.target = Math.round(exp); table.league = L.name;
     return { games, W, D: Dr, L: Lo, rank, exp, won, tags, sacked, table, awards };
   }
 
@@ -568,14 +605,14 @@
       if (rec.stage === 'Final') {
         // Reaching the final: the player takes the penalties unless a club final is already waiting.
         const opp = pick(D.NATIONS.filter(x => x.code !== nat.code && x.q >= 80)) || pick(D.NATIONS);
-        if (!S.cycleFinal) { S.cycleFinal = { type: 'world', name: rec.tournament, nation: nat.code, opp: { name: opp.name, short: opp.code, p: '#e7edf7', s: '#5b6b85', flag: opp.code } }; }
+        if (!S.cycleFinal) { S.cycleFinal = { type: 'world', name: rec.tournament, nation: nat.code, myQ: nat.q, mode: rnd() < BAL.talkFinal ? 'talk' : 'pens', opp: { name: opp.name, short: opp.code, p: '#e7edf7', s: '#5b6b85', flag: opp.code, q: opp.q } }; }
         else if (rnd() < BAL.autoFinal) rec.stage = 'Winners';
       }
       if (rec.stage === 'Winners') { rec.won = true; addRep(rec.tournament === 'World Cup' ? BAL.repEvent.worldCup : BAL.repEvent.regional); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: S.mgr.age, nation: nat.code }); rec.award = true; }
       if ((rec.stage === 'Group stage' && rel >= 80 && rnd() < 0.5) || (rec.stage === 'Round of 16' && rel >= 88 && rnd() < 0.4)) rec.fired = true;
       rec.path = tournamentPath(nat, field, rec.stage);
       const fin = rec.path.find(m => m.round === 'Final');
-      if (fin && S.cycleFinal && S.cycleFinal.type === 'world' && S.cycleFinal.nation === nat.code) { const o = nationBy(fin.opp); S.cycleFinal.opp = { name: o.name, short: o.code, p: '#e7edf7', s: '#5b6b85', flag: o.code }; }
+      if (fin && S.cycleFinal && S.cycleFinal.type === 'world' && S.cycleFinal.nation === nat.code) { const o = nationBy(fin.opp); S.cycleFinal.opp = { name: o.name, short: o.code, p: '#e7edf7', s: '#5b6b85', flag: o.code, q: o.q }; }
       else if (fin && fin.r === '?' ) fin.r = 'L';
     }
     ['P', 'W', 'D', 'L'].forEach(k => { S.ntTotals[k] += rec[k]; });
@@ -619,6 +656,12 @@
       r.awards.forEach(a => row.awards.push(a));
       if (S.nt) { const n = simulateNationalSeason(); row.nt = n.code; if (n.path) (row.tourneys = row.tourneys || []).push({ name: n.tournament, code: n.code, stage: n.stage, path: n.path, age: S.mgr.age }); if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + n.stage; if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
       S.mgr.age += 1;
+      if (r.sacked) {
+        // A final still to play: a big final, or a cup after a respectable season, becomes win-or-you're-out.
+        const fin = S.cycleFinal;
+        if (fin && fin.clubId === job.clubId && (fin.type !== 'cup' || r.rank <= r.exp + 5)) { job.finalUltimatum = true; row.tags.push('lastchance'); break; }
+        if (fin && fin.clubId === job.clubId) S.cycleFinal = null; // a cup does not save a disastrous season
+      }
       if (r.sacked) { row.tags.push('sacked'); job.sacked = true; S.sackCount += 1; S.mgr.rep = clamp(S.mgr.rep - BAL.repEvent.sacked, Math.max(20, S.mgr.peak - BAL.repFloor), 99); break; }
       if (S.mgr.age >= MAX_AGE) break;
     }
@@ -848,6 +891,15 @@
     if (p.kind === 'final') {
       const won = i === 0;
       if (won) { winFinal(p.final); S.flags.shootout = true; } else { const row = S.rows[p.final.rowIndex]; if (row) row.runnerUp = (row.runnerUp || []).concat(p.final.name); }
+      if (S.job && S.job.finalUltimatum) {
+        S.job.finalUltimatum = false;
+        if (won) { S.job.trust = Math.max(S.job.trust, 45); S.phone = 'extend'; }
+        else {
+          S.job.sacked = true; S.sackCount += 1; S.mgr.rep = clamp(S.mgr.rep - BAL.repEvent.sacked, Math.max(20, S.mgr.peak - BAL.repFloor), 99);
+          const row = S.rows[p.final.rowIndex]; if (row) { row.tags.push('sacked'); row.repEnd = Math.round(S.mgr.rep); }
+          S.after = S.mgr.age >= MAX_AGE ? { kind: 'end' } : windowOffers('sacked'); S.phone = 'sack';
+        }
+      }
       S.pending = S.after || nextDecision(); S.after = null;
       S.newGoals = checkGoals(); S.newAch = checkAchievements();
       if (S.pending.kind === 'end') { S.done = true; S.endReason = S.endReason || 'age'; S.endText = S.endText || `The final whistle at ${S.mgr.age}.`; finishCareer(); return { retired: true, won }; }
@@ -870,6 +922,7 @@
       if (e.caretaker && S.job) { S.job.role = 'head'; S.job.trust = 42; S.job.seasons = 0; S.job.caretaker = true; }
       if (p.event.id === 'nt' && i === 1) S.ntDeclined = 2;
       if (e.retire) { S.done = true; S.pending = { kind: 'end' }; S.endReason = (e.forced ? 'forced' : 'chose'); S.endText = out.t; finishCareer(); return { flash: out.t, retired: true, forced: !!e.forced }; }
+      if (e.sack && S.job) { S.job.sacked = true; S.sackCount += 1; S.pending = windowOffers('sacked'); S.lastWasEvent = false; S.phone = 'sack'; return { flash: out.t, skip: true }; }
       if (e.resign) { S.pending = windowOffers('resigned'); S.lastWasEvent = false; return { flash: out.t, skip: true }; }
       return { flash: out.t };
     }
@@ -877,11 +930,12 @@
     if (card.type === 'retire') { S.done = true; S.pending = { kind: 'end' }; S.endReason = 'chose'; S.endText = `You retired at ${S.mgr.age}.`; finishCareer(); return { retired: true }; }
     if (card.type === 'sabbatical') { S.job = null; return {}; }
     if (card.type === 'stay') S.job.trust = clamp(S.job.trust + 6, 0, 100);
-    else startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card);
+    else { startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card); if (card.type === 'assistant' && S.mgr.age >= 50) S.flags.caretaker = false; }
     return {};
   }
   function advance() {
     let row;
+    if (S.mgr.age >= MAX_AGE) { S.pending = { kind: 'end' }; S.done = true; S.endReason = S.endReason || 'age'; S.endText = S.endText || `The final whistle at ${S.mgr.age}.`; finishCareer(); return { won: [], cups: [], awards: [], table: [], tags: [], seasons: 0, sabbatical: true, rep: Math.round(S.mgr.rep), repEnd: Math.round(S.mgr.rep) }; }
     if (!S.job) { row = sabbaticalYear(); S.pending = windowOffers('return'); }
     else { row = runCycle(); S.pending = nextDecision(); }
     if (S.finalQ && S.finalQ.length) { S.after = S.pending; S.pending = { kind: 'final', final: S.finalQ.shift() }; S.finalQ = []; }
@@ -988,6 +1042,7 @@
         S.job && S.job.role === 'head' && !S.done
           ? h('div', { class: 'stat trust' }, h('small', {}, 'Board'), h('div', { class: 'meter', title: `Board trust ${Math.round(S.job.trust)}%` }, h('i', { style: `width:${Math.round(S.job.trust)}%`, class: S.job.trust < 30 ? 'low' : S.job.trust > 70 ? 'high' : '' })), h('span', { class: 'goal' }, expectationLabel(c)))
           : h('div', { class: 'stat' }, h('small', {}, 'Clubs'), h('b', {}, String(S.stintOrder.length)))),
+      S.job && S.job.role === 'head' && !S.done ? teamEl(club(S.job.clubId)) : null,
       caseEl(caseUpTo, awardsUpTo),
       goalsEl(),
     );
@@ -1023,24 +1078,25 @@
   function rowEl(r, fresh) {
     const delta = (r.repEnd ?? r.rep) - r.rep;
     const repCell = h('td', { class: 'rep-cell' }, h('b', {}, String(r.repEnd ?? r.rep)), delta ? h('small', { class: delta > 0 ? 'up' : 'down' }, (delta > 0 ? '+' : '') + delta) : null);
-    if (r.sabbatical) return h('tr', { class: 'sab' + (fresh ? ' fresh' : ''), title: r.headline }, h('td', { class: 'age' }, String(r.age)), h('td', {}, h('span', { class: 'cl' }, h('span', { class: 'cl-ico' }, '🌴'), h('span', { class: 'cl-name' }, 'Sabbatical'))), h('td', {}, '–'), h('td', {}, '–'), h('td', {}, '–'), repCell, h('td'));
+    if (r.sabbatical) return h('tr', { class: 'sab' + (fresh ? ' fresh' : ''), title: r.headline }, h('td', { class: 'age' }, String(r.age)), h('td', {}, h('span', { class: 'cl' }, h('span', { class: 'cl-ico' }, '🌴'), h('span', { class: 'cl-name' }, 'Sabbatical'))), h('td', {}, '–'), h('td', {}, '–'), h('td', {}, '–'), h('td', { class: 'wins' }, '–'), repCell, h('td'));
     const seasons = r.table || [];
     const posCell = h('td', { class: 'stack' }, seasons.length ? seasons.map(x => h('span', { class: 'roll ' + (x.pos === 1 ? 'gold-text' : x.down ? 'down' : x.up ? 'up' : ''), 'data-pos': x.pos, 'data-size': x.size, title: `${ordinal(x.pos)} of ${x.size} · ${x.W}W ${x.D}D ${x.L}L` }, ordinal(x.pos))) : '–');
+    const gradeCell = h('td', { class: 'stack grades' }, seasons.length ? seasons.map(x => (x.grade ? h('span', { class: 'grade ' + gradeTone(x.grade), title: `Target ${ordinal(x.target || 0)}` }, x.grade) : h('span', {}, '–'))) : '–');
     const ptsCell = h('td', { class: 'stack' }, seasons.length ? seasons.map(x => h('span', {}, String(x.pts))) : '–');
     const c = club(r.clubId);
     const tags = [...new Set(r.tags)].filter(t => TAGS[t]).map(t => h('span', { class: 'tag ' + TAGS[t][1] }, TAGS[t][0]));
     return h('tr', { class: (fresh ? 'fresh' : '') + (r.role === 'assistant' ? ' asst' : ''), title: r.headline, style: `--club:${c.p}` },
       h('td', { class: 'age' }, String(r.age)),
       h('td', {}, h('span', { class: 'cl' }, shield(c, 22), h('span', { class: 'cl-name' }, c.name), r.role === 'assistant' ? h('span', { class: 'tag' }, 'Asst') : null, r.nt ? h('span', { class: 'tag nt-tag', title: nationBy(typeof r.nt === 'string' ? r.nt : S.mgr.nation).name + (r.ntStage ? ' · ' + r.ntStage : '') }, typeof r.nt === 'string' ? A.flag(r.nt) : '🌍') : null, ...tags)),
-      posCell, ptsCell, h('td', {}, String(r.W)), repCell,
+      posCell, ptsCell, gradeCell, h('td', { class: 'wins' }, String(r.W)), repCell,
       h('td', { class: 'cups' }, (r.cups || r.won.map(type => ({ type }))).map(t => trophyEl(t, 15)), (r.awards || []).map(a => medalEl(a, 13))));
   }
   function renderTable(freshLast) {
     const body = $('#ctable'); body.innerHTML = '';
     S.rows.forEach((r, i) => body.append(rowEl(r, freshLast && i === S.rows.length - 1)));
     if (!S.done) {
-      body.append(h('tr', { class: 'now' }, h('td', { class: 'age' }, String(S.mgr.age)), h('td', { colspan: '6' }, h('em', { id: 'now-label' }, S.pending && S.pending.kind === 'event' ? 'Decision on your desk…' : 'Choosing a club…'))));
-      for (let a = S.mgr.age + S.k; a < MAX_AGE; a += S.k) body.append(h('tr', { class: 'future' }, h('td', { class: 'age' }, String(a)), h('td', { colspan: '6' })));
+      body.append(h('tr', { class: 'now' }, h('td', { class: 'age' }, String(S.mgr.age)), h('td', { colspan: '7' }, h('em', { id: 'now-label' }, S.pending && S.pending.kind === 'event' ? 'Decision on your desk…' : 'Choosing a club…'))));
+      for (let a = S.mgr.age + S.k; a < MAX_AGE; a += S.k) body.append(h('tr', { class: 'future' }, h('td', { class: 'age' }, String(a)), h('td', { colspan: '7' })));
     }
     const lastNt = S.nt ? S.nt.code : (S.ntOrder || []).slice(-1)[0];
     const nat = nationBy(lastNt || S.mgr.nation); const n = S.ntTotals;
@@ -1052,15 +1108,17 @@
     const box = $('#report'); box.innerHTML = '';
     const r = S.rows[S.rows.length - 1]; if (!r) { box.hidden = true; return; }
     box.hidden = false;
-    box.append(h('small', {}, `Season report · age ${r.age}${r.seasons > 1 ? '–' + (r.age + r.seasons - 1) : ''}`), h('p', { class: 'headline' }, r.headline));
+    const lines = (r.table || []).map(x => h('div', { class: 'rep-line' }, h('span', { class: 'rep-age' }, 'Age ' + x.age), h('b', {}, ordinal(x.pos)), h('span', { class: 'muted' }, `${x.league || ''} · ${x.pts} pts · target ${ordinal(x.target || 0)}`), x.grade ? h('span', { class: 'grade big ' + gradeTone(x.grade) }, x.grade) : null));
+    const lastG = (r.table || []).slice(-1)[0];
+    box.append(h('small', {}, `Season report · age ${r.age}${r.seasons > 1 ? '–' + (r.age + r.seasons - 1) : ''}`), h('p', { class: 'headline' }, r.headline), ...lines, lastG && lastG.grade && !r.sabbatical ? h('p', { class: 'mood ' + gradeTone(lastG.grade) }, boardMood(lastG.grade)) : null);
   }
   function renderShapes() {
     const box = $('#shapes'); box.innerHTML = '';
     if (S.done) { box.hidden = true; return; }
     box.hidden = false;
-    const m = S.mgr; const likes = D.PHILOSOPHIES[m.phil].likes;
-    box.append(h('div', { class: 'shapes-head' }, h('small', { class: 'eyebrow' }, 'Formation'), h('span', { class: 'muted' }, likes.includes(m.formation) ? 'Suits your style' : 'Outlined shapes suit your style')),
-      h('div', { class: 'chips shape-pick', role: 'group', 'aria-label': 'Change formation' }, Object.keys(D.FORMATIONS).map(f => h('button', { type: 'button', class: 'chip' + (m.formation === f ? ' on' : '') + (likes.includes(f) ? ' liked' : ''), 'aria-pressed': String(m.formation === f), onclick: () => setFormation(f) }, f))));
+    const m = S.mgr; const likes = D.PHILOSOPHIES[m.phil].likes; const c = S.job && S.job.role === 'head' ? club(S.job.clubId) : null; const best = c ? bestShape(c) : null;
+    box.append(h('div', { class: 'shapes-head' }, h('small', { class: 'eyebrow' }, 'Formation'), h('span', { class: 'muted' }, c ? `Best for this squad: ${best} · outlined shapes suit your style` : (likes.includes(m.formation) ? 'Suits your style' : 'Outlined shapes suit your style'))),
+      h('div', { class: 'chips shape-pick', role: 'group', 'aria-label': 'Change formation' }, Object.keys(D.FORMATIONS).map(f => { const b = c ? shapeBonus(c, f) + (likes.includes(f) ? 1 : -1) * BAL.mgrScale : 0; return h('button', { type: 'button', class: 'chip' + (m.formation === f ? ' on' : '') + (likes.includes(f) ? ' liked' : ''), 'aria-pressed': String(m.formation === f), title: c ? `Squad fit ${shapeBonus(c, f) >= 0 ? '+' : ''}${shapeBonus(c, f).toFixed(1)}` : '', onclick: () => setFormation(f) }, (f === best ? '★ ' : '') + f, c ? h('em', { class: b > 0.2 ? 'up' : b < -0.2 ? 'down' : '' }, (b >= 0 ? '+' : '') + b.toFixed(1)) : null); })));
   }
 
   function renderDesk() {
@@ -1069,7 +1127,7 @@
       box.append(h('article', { class: 'memo memo-end' }, h('header', {}, h('span', { class: 'stamp' }, 'Full time'), h('small', {}, 'Age ' + S.mgr.age)), h('h3', {}, S.endReason === 'forced' ? 'Forced to retire' : S.endReason === 'chose' ? 'You hung up the clipboard' : 'Your career has come to an end'), h('p', { class: 'dtext' }, (S.endText ? S.endText + ' ' : '') + 'Time to see what you leave behind.'), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: showSummary }, 'View summary'), h('button', { class: 'btn ghost', onclick: restart }, 'Play again'), h('button', { class: 'btn ghost', onclick: shareCareer }, 'Share image'))));
       return;
     }
-    if (p.kind === 'final') { box.append(shootoutEl(p.final)); return; }
+    if (p.kind === 'final') { box.append(p.final.mode === 'talk' ? teamTalkEl(p.final) : shootoutEl(p.final)); return; }
     const memo = h('article', { class: 'memo memo-' + (p.kind === 'event' ? 'event' : 'offer') });
     if (p.kind === 'event') {
       const ev = p.event;
@@ -1120,13 +1178,25 @@
     const buttons = [...document.querySelectorAll('#desk .option')];
     buttons.forEach((b, j) => { b.disabled = true; b.classList.toggle('chosen', j === i); b.classList.toggle('faded', j !== i); });
     const card = S.pending && S.pending.cards ? S.pending.cards[i] : null;
+    let interviewed = false;
+    if (card && card.type === 'head' && !card.tag && club(card.clubId).q >= BAL.interviewQ && rnd() < BAL.interviewChance) {
+      await wait(reduceMotion ? 50 : 250);
+      const res = await interviewGame(club(card.clubId)); interviewed = true;
+      if (res === 'fail') { S.pending.cards.splice(i, 1); save(); busy = false; renderDesk(); showToast('✖', 'Interview', `${club(card.clubId).name} went another way`); return; }
+      if (res === 'great') { card.trust = 75; addRep(1); }
+    }
     const { flash, retired, skip } = applyChoice(i);
     if (flash) $('#desk .memo').append(h('div', { class: 'verdict' }, h('small', {}, 'Outcome'), h('b', {}, flash)));
     if (retired) { save(); await wait(flash ? 1300 : 400); slam(S.endReason === 'forced' ? 'Forced out' : 'Retired', S.endReason === 'forced' ? 'bad' : 'gold'); busy = false; renderAll(); return; }
     renderCard();
-    if (card && card.type === 'head' && !skip) { await wait(reduceMotion ? 50 : 300); await playMinigame(club(card.clubId)); renderCard(); }
+    if (card && (card.type === 'head' || card.type === 'assistant') && !skip) {
+      const c = club(card.clubId);
+      await showScene('signing', `${card.type === 'assistant' ? 'Joining the staff at' : 'Unveiled at'} ${c.name}`, { p: c.p, s: c.s, short: c.short });
+      if (card.type === 'head' && !interviewed) { await playMinigame(c); }
+      renderCard();
+    }
     await wait(reduceMotion ? 150 : flash ? 1100 : 380);
-    if (skip) { save(); busy = false; renderAll(); return; }
+    if (skip) { save(); if (S.phone) { const k = S.phone; S.phone = null; if (k === 'sack') await showScene('sacked', 'Clearing your desk', {}); await phoneCall(k); } busy = false; renderAll(); return; }
     const lbl = $('#now-label');
     if (lbl) { lbl.textContent = (S.job ? `Simulating ${S.k > 1 ? S.k + ' seasons' : 'the season'}…` : 'A year away from the game…'); lbl.closest('tr').classList.add('sim'); }
     showSkipHint();
@@ -1148,6 +1218,13 @@
     if (tierAfter !== tierBefore && after.rep > before.rep) { setTimeout(() => showToast('▲', 'Reputation up', tierName(after.rep) + ' manager'), 300); const b = $('#mcard .rep-badge'); if (b) b.classList.add('shine'); }
     await wait(reduceMotion ? 0 : row.won.length ? 1100 : 450);
     if (row.tourneys && row.tourneys.length) await playTournaments(row);
+    // Big moments get a scene; ultimatum verdicts get a phone call.
+    const rc = row.clubId ? club(row.clubId) : null; const big = (row.cups || []).find(t => t.type === 'continental' || t.type === 'world' || (t.type === 'league' && D.LEAGUES[t.league] && D.LEAGUES[t.league].top));
+    if (big && rc) await showScene('parade', `${big.type === 'world' ? nationBy(row.nt).name : rc.name} parade the ${big.name}`, { p: big.type === 'world' ? '#1e3a8a' : rc.p, s: big.type === 'world' ? '#fcd34d' : rc.s, trophy: big });
+    else if ((row.awards || []).length) { const a = row.awards[0]; await showScene('ceremony', a.name, { kind: a.kind }); }
+    if (row.tags.includes('saved')) await phoneCall('extend');
+    else if (row.tags.includes('ultfail')) await phoneCall('sack');
+    else if (row.tags.includes('sacked') && rc) await showScene('sacked', `Clearing your desk at ${rc.name}`, {});
     $('#desk').classList.remove('dim'); $('#shapes').classList.remove('dim');
     renderDesk(); renderShapes(); renderCard(); floatDelta(0); hideSkipHint();
     busy = false; hurry = false;
@@ -1281,9 +1358,139 @@
     }
   }
 
+  // ---------- Team panel ----------
+  function teamEl(c) {
+    const ur = unitRatings(c); const sb = shapeBonus(c); const [fl, fc] = fitLabel(fitOf(c));
+    const tone = v => (v > 0.3 ? 'good' : v < -0.3 ? 'bad' : '');
+    return h('div', { class: 'team' },
+      h('div', { class: 'units' }, ur.map(u => h('div', { class: 'unit' }, h('small', {}, u.k.toUpperCase()), h('div', { class: 'ubar' }, h('i', { style: `width:${clamp((u.v - 30) / 69 * 100, 4, 100)}%` })), h('b', {}, String(u.v))))),
+      h('div', { class: 'team-tags' },
+        (() => { const last = S.rows.slice().reverse().find(x => x.clubId === c.id && x.table && x.table.length); const t = last && last.table[last.table.length - 1]; return t ? h('span', { class: 'tchip', title: 'Your latest league finish here' }, 'Last ', h('b', {}, `${ordinal(t.pos)}${t.grade ? ' · ' + t.grade : ''}`)) : null; })(),
+        h('span', { class: 'tchip', title: 'Squad quality' }, 'Squad ', h('b', {}, String(Math.round(c.q)))),
+        h('span', { class: 'tchip ' + tone(S.form), title: 'Form from recent events and team talks. It counts in the next stretch of seasons.' }, 'Form ', h('b', {}, (S.form > 0 ? '+' : '') + S.form)),
+        h('span', { class: 'tchip ' + fc, title: 'How well your style of play suits this squad' }, 'Style ', h('b', {}, fl)),
+        h('span', { class: 'tchip ' + tone(sb), title: 'How well your formation uses the squad’s strongest unit' }, 'Shape ', h('b', {}, (sb >= 0 ? '+' : '') + sb.toFixed(1)))));
+  }
+
+  // ---------- Scenes (simple cartoon frames for big moments) ----------
+  const place = (svg, x, y, w, hh) => svg.replace(/<svg([^>]*)>/, (m, attrs) => `<svg${attrs.replace(/\s(width|height)="[^"]*"/g, '')} x="${x}" y="${y}" width="${w}" height="${hh}">`);
+  function sceneSvg(kind, o) {
+    const p = o.p || '#2563eb', s2 = o.s || '#ffffff';
+    const head = (x, y, w) => place(portraitSvg(S.mgr.look, kind === 'sacked' ? '#475569' : p), x, y, w, w);
+    let body = '';
+    if (kind === 'signing') {
+      let logos = ''; for (let r = 0; r < 4; r++) for (let k = 0; k < 9; k++) logos += `<g opacity=".28"><circle cx="${40 + k * 68 + (r % 2) * 34}" cy="${28 + r * 46}" r="13" fill="${s2}"/><text x="${40 + k * 68 + (r % 2) * 34}" y="${32 + r * 46}" font-size="9" font-weight="900" text-anchor="middle" fill="${p}" font-family="system-ui">${o.short || ''}</text></g>`;
+      body = `<rect width="640" height="240" fill="${p}"/>${logos}<rect y="168" width="640" height="72" fill="#3b2a1a"/><rect y="168" width="640" height="10" fill="#5b4330"/>${head(255, 40, 130)}<rect x="210" y="150" width="220" height="40" rx="6" fill="#f8fafc"/><rect x="226" y="158" width="120" height="4" fill="#94a3b8"/><rect x="226" y="168" width="90" height="4" fill="#94a3b8"/><path d="M372 176l34-22 4 5-34 22z" fill="#111827"/><rect x="458" y="120" width="10" height="56" fill="#111827"/><ellipse cx="463" cy="116" rx="12" ry="16" fill="#1f2937"/><path d="M90 60l8 18 18 8-18 8-8 18-8-18-18-8 18-8z" fill="#fff" opacity=".9"/><path d="M560 40l6 13 13 6-13 6-6 13-6-13-13-6 13-6z" fill="#fff" opacity=".8"/>`;
+    } else if (kind === 'parade') {
+      let crowd = ''; for (let k = 0; k < 32; k++) crowd += `<circle cx="${10 + k * 20}" cy="${200 + (k % 3) * 6}" r="11" fill="${[p, s2, '#fcd34d', '#f8fafc'][k % 4]}"/>`;
+      let conf = ''; for (let k = 0; k < 40; k++) conf += `<rect x="${(k * 53) % 640}" y="${(k * 37) % 150}" width="6" height="10" fill="${[p, s2, '#fcd34d', '#5eead4'][k % 4]}" transform="rotate(${k * 23} ${(k * 53) % 640} ${(k * 37) % 150})"/>`;
+      const cup = o.trophy ? place(A.trophySvg(o.trophy, 60), 402, 34, 64, 77) : '';
+      body = `<defs><linearGradient id="sky${o.n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#fde68a"/></linearGradient></defs><rect width="640" height="240" fill="url(#sky${o.n})"/><path d="M0 150h60v-60h40v40h50v-70h50v90h60v-50h70v60h60v-80h50v60h80v-40h70v60h50v50H0z" fill="#334155" opacity=".55"/>${conf}<rect x="150" y="100" width="340" height="90" rx="18" fill="${p}" stroke="${s2}" stroke-width="5"/><rect x="170" y="116" width="300" height="26" rx="6" fill="#0f172a" opacity=".55"/><circle cx="210" cy="194" r="18" fill="#111827"/><circle cx="430" cy="194" r="18" fill="#111827"/>${head(300, 28, 84)}${cup}${crowd}`;
+    } else if (kind === 'ceremony') {
+      const medal = place(A.medalSvg(o.kind === 'world' ? 'world' : 'league', 50), 400, 82, 50, 60);
+      body = `<rect width="640" height="240" fill="#1e1b4b"/><path d="M260 0h120l90 240H170z" fill="#fde68a" opacity=".22"/><rect y="186" width="640" height="54" fill="#312e81"/><rect x="250" y="160" width="140" height="40" rx="6" fill="#4c1d95"/>${head(268, 46, 104)}${medal}<g fill="#fde68a">${Array.from({ length: 18 }, (_, k) => `<circle cx="${(k * 71) % 640}" cy="${(k * 29) % 140}" r="${1.5 + (k % 3)}"/>`).join('')}</g>`;
+    } else if (kind === 'sacked') {
+      let rain = ''; for (let k = 0; k < 24; k++) rain += `<path d="M${430 + (k * 17) % 170} ${20 + (k * 23) % 110}l-6 14" stroke="#93c5fd" stroke-width="2"/>`;
+      body = `<rect width="640" height="240" fill="#334155"/><rect x="420" y="16" width="190" height="130" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="6"/>${rain}<rect y="186" width="640" height="54" fill="#1f2937"/>${head(120, 50, 100)}<path d="M240 140h150l-12 70H252z" fill="#b45309"/><path d="M240 140l30-20h150l-30 20z" fill="#d97706"/><circle cx="300" cy="128" r="14" fill="#16a34a"/><rect x="335" y="118" width="22" height="24" rx="4" fill="#f8fafc"/>`;
+    }
+    return `<svg class="scene-svg" viewBox="0 0 640 240" aria-hidden="true">${body}</svg>`;
+  }
+  let sceneN = 0;
+  async function showScene(kind, caption, o = {}) {
+    if (reduceMotion) return;
+    const desk = $('#desk'); desk.classList.remove('dim');
+    desk.replaceChildren(h('figure', { class: 'scene scene-' + kind }, h('div', { class: 'scene-art', html: sceneSvg(kind, { ...o, n: ++sceneN }) }), h('figcaption', {}, caption)));
+    await wait(2300);
+  }
+
+  // ---------- Phone call ----------
+  function chairmanSvg(p) {
+    return `<svg viewBox="0 0 120 140" class="chair-svg" aria-hidden="true"><circle cx="60" cy="42" r="26" fill="#0f172a"/><path d="M14 140c4-44 24-62 46-62s42 18 46 62z" fill="#0f172a"/><path d="M50 82l10 26 10-26z" fill="${p}"/><rect x="80" y="30" width="12" height="30" rx="5" fill="#e2e8f0" transform="rotate(18 86 45)"/></svg>`;
+  }
+  async function phoneCall(kind) {
+    const c = S.job ? club(S.job.clubId) : null; const p = c ? c.p : '#334155';
+    const text = h('div', { class: 'ph-text' }, '📞 Ring ring…');
+    const box = h('div', { class: 'phone' + (kind === 'extend' ? ' good' : ' bad') },
+      h('div', { class: 'ph-left', style: `--club:${p}` }, h('div', { class: 'ph-fig', html: chairmanSvg(p) }), h('small', {}, 'The chairman'), h('b', {}, c ? c.name : 'The board')),
+      h('div', { class: 'ph-right' }, h('div', { class: 'ph-fig', html: portraitSvg(S.mgr.look, '#1e293b') }), h('small', {}, 'You'), h('b', {}, fullName())),
+      h('div', { class: 'ph-line' }), text);
+    const desk = $('#desk'); desk.classList.remove('dim'); desk.replaceChildren(box);
+    const say = async (t, ms) => { text.textContent = t; text.classList.remove('pop-in'); void text.offsetWidth; text.classList.add('pop-in'); await wait(ms); };
+    await wait(700);
+    await say('“We have looked very hard at everything.”', 1200);
+    await say('“We have made a decision. We are going to…”', 1300);
+    await say('…', 800);
+    await say(kind === 'extend' ? '“…extend your contract. Keep going.”' : '“…let you go. Thank you for everything.”', 1700);
+  }
+
+  // ---------- Interviews for big jobs ----------
+  function interviewGame(c) {
+    return new Promise(resolve => {
+      const P = D.PHILOSOPHIES; const exp = expectedRank(c);
+      const values = pick([['trophies', 'trophies, right now'], ['project', 'a long-term project'], ['money', 'financial discipline']]);
+      const styles = [c.profile, ...Object.keys(P).filter(k => k !== c.profile).sort(() => rnd() - 0.5).slice(0, 2)].sort(() => rnd() - 0.5);
+      const qs = [
+        { q: 'What football will you play here?', opts: styles.map(k => [`${P[k].name} football`, k === c.profile ? 2 : k === S.mgr.phil ? 1 : 0]) },
+        { q: 'What is your plan for the squad?', opts: [['Sign proven stars', { trophies: 2, project: 0, money: 0 }[values[0]]], ['Promote the academy', { trophies: 0, project: 2, money: 1 }[values[0]]], ['Sell high, buy smart', { trophies: 1, project: 1, money: 2 }[values[0]]]].sort(() => rnd() - 0.5) },
+        { q: 'Where will we finish this season?', opts: [['Champions', exp <= 2 ? 2 : 0], ['Top four', exp <= 2 ? 1 : exp <= 6 ? 2 : 0], ['Steady progress', exp > 6 ? 2 : exp > 3 ? 1 : 0]] },
+      ];
+      let k = 0, score = 0;
+      const qEl = h('h4', { class: 'iv-q' }); const optsEl = h('div', { class: 'options' }); const faces = h('div', { class: 'iv-faces' }, '🙂 😐 🙂'); const result = h('div');
+      const memo = h('article', { class: 'memo minigame memo-offer interview' },
+        h('header', {}, h('span', { class: 'stamp' }, 'Interview'), h('small', {}, c.name)),
+        h('div', { class: 'memo-title' }, shield(c, 40), h('div', {}, h('h3', {}, `${c.name} want to meet you`), h('p', { class: 'dtext' }, `Three board members, one table. Word is they value ${values[1]}.`))),
+        faces, qEl, optsEl, result);
+      const ask = () => {
+        const q = qs[k]; qEl.textContent = `${k + 1}/3 · ${q.q}`; optsEl.replaceChildren(...q.opts.map(([label, pts]) => h('button', { type: 'button', class: 'option event-opt', onclick: async () => {
+          [...optsEl.children].forEach(b => { b.disabled = true; }); score += pts;
+          faces.textContent = pts === 2 ? '😃 🙂 😃' : pts === 1 ? '🙂 😐 🙂' : '😐 🙁 😒';
+          await wait(reduceMotion ? 100 : 650); k += 1;
+          if (k < qs.length) { ask(); return; }
+          const res = score >= 5 ? 'great' : score >= 3 ? 'ok' : 'fail';
+          result.replaceChildren(h('div', { class: 'verdict ' + (res === 'fail' ? 'mg-bad' : 'mg-good') }, h('small', {}, 'The board decides'), h('b', {}, res === 'great' ? 'They loved you. Full backing from day one.' : res === 'ok' ? 'You got the job.' : 'They went another way.')));
+          if (res === 'great') confetti(30);
+          await wait(reduceMotion ? 300 : 1300); resolve(res);
+        } }, h('div', { class: 'opt-main' }, h('b', {}, label)))));
+      };
+      ask(); $('#desk').classList.remove('dim'); $('#desk').replaceChildren(memo);
+    });
+  }
+
+  // ---------- Team-talk finals ----------
+  function finalHead(f) {
+    const c = f.type === 'world' ? null : club(f.clubId);
+    const us = c ? shield(c, 44) : h('span', { class: 'flag huge' }, A.flag(f.nation));
+    const them = f.opp.flag ? h('span', { class: 'flag huge' }, A.flag(f.opp.flag)) : shield(f.opp, 44);
+    return { c, us, them, usName: c ? c.name : nationBy(f.nation).name };
+  }
+  const ultBanner = f => (S.job && S.job.finalUltimatum && f.type !== 'world' ? h('div', { class: 'ult-banner' }, '⚠ The board has spoken: win this final or you are sacked.') : null);
+  function teamTalkEl(f) {
+    const { us, them, usName } = finalHead(f);
+    const base = clamp(0.5 + ((f.myQ || 70) - ((f.opp && f.opp.q) || f.myQ || 70)) * 0.025 + (has('biggame') ? 0.05 : 0), 0.2, 0.8);
+    const sit = pick(['behind', 'level', 'ahead']); const sc = { behind: '0 – 1', level: '1 – 1', ahead: '1 – 0' }[sit];
+    const sitAdj = { behind: -0.15, level: 0, ahead: 0.15 }[sit];
+    const talks = [['Fire them up', 'Passion. Go for it.', 'behind'], ['Stay calm, trust the plan', 'Control the game.', 'ahead'], ['Change the shape', 'A tactical gamble.', 'level']];
+    const memo = h('article', { class: 'memo memo-final talk' },
+      h('header', {}, h('span', { class: 'stamp' }, 'Final'), h('small', {}, 'Age ' + f.age)), h('h3', {}, f.name + ' final'), ultBanner(f),
+      h('div', { class: 'so-teams' }, h('div', { class: 'so-team' }, us, h('small', {}, usName)), h('b', { class: 'so-score' }, sc), h('div', { class: 'so-team' }, them, h('small', {}, f.opp.name))),
+      h('p', { class: 'so-msg' }, `Half-time. ${sit === 'behind' ? 'You are a goal down.' : sit === 'ahead' ? 'You lead, but it is tense.' : 'All square.'} What do you tell them?`));
+    const opts = h('div', { class: 'options' }, talks.map(([label, hint, fits]) => {
+      const pens = 0.16; const win = clamp(base + sitAdj + (fits === sit ? 0.12 : -0.04), 0.08, 0.84 - pens); const lose = 1 - win - pens;
+      return h('button', { type: 'button', class: 'option event-opt', onclick: async () => {
+        if (busy) return; busy = true; [...opts.children].forEach(b => { b.disabled = true; });
+        const roll = rnd();
+        if (roll < win) { await wait(reduceMotion ? 50 : 500); finishFinal(true, memo, f, 'talk').catch(recover); }
+        else if (roll < win + pens) { busy = false; memo.replaceWith(shootoutEl(f, 'Still level after extra time. Penalties!')); }
+        else { await wait(reduceMotion ? 50 : 500); finishFinal(false, memo, f, 'talk').catch(recover); }
+      } }, h('div', { class: 'opt-main' }, h('b', {}, label), h('div', { class: 'outs' }, h('i', {}, hint), h('i', { class: 'good' }, `Win ${Math.round(win * 100)}%`), h('i', {}, `Pens ${Math.round(pens * 100)}%`), h('i', { class: 'bad' }, `Lose ${Math.round(lose * 100)}%`))));
+    }));
+    memo.append(opts);
+    return memo;
+  }
+
   // ---------- Penalty shootout ----------
   // Three kicks each, then sudden death. Pick a corner; the keeper guesses.
-  function shootoutEl(f) {
+  function shootoutEl(f, opening) {
     const c = f.type === 'world' ? null : club(f.clubId);
     const us = c ? shield(c, 44) : h('span', { class: 'flag huge' }, A.flag(f.nation));
     const them = f.opp.flag ? h('span', { class: 'flag huge' }, A.flag(f.opp.flag)) : shield(f.opp, 44);
@@ -1292,13 +1499,13 @@
     const score = h('b', { class: 'so-score' }, '0 – 0');
     const dots = side => h('div', { class: 'so-dots' }, [0, 1, 2].map(() => h('i')));
     const usDots = dots(), themDots = dots();
-    const msg = h('p', { class: 'so-msg' }, 'Level after extra time. It goes to penalties. Pick your corner.');
+    const msg = h('p', { class: 'so-msg' }, opening || 'Level after extra time. It goes to penalties. Pick your corner.');
     const ball = h('span', { class: 'so-ball' }, '⚽'); const keeper = h('span', { class: 'so-keeper' }, '🧤');
     const zones = ['Left', 'Middle', 'Right'].map((label, d) => h('button', { type: 'button', class: 'so-zone', onclick: () => kick(d) }, h('span', {}, label)));
     const goal = h('div', { class: 'so-goal' }, ...zones, keeper, ball);
     const memo = h('article', { class: 'memo memo-final shootout' },
       h('header', {}, h('span', { class: 'stamp' }, 'Final'), h('small', {}, 'Age ' + f.age)),
-      h('h3', {}, f.name + ' final'),
+      h('h3', {}, f.name + ' final'), ultBanner(f),
       h('div', { class: 'so-teams' }, h('div', { class: 'so-team' }, us, h('small', {}, usName), usDots), score, h('div', { class: 'so-team' }, them, h('small', {}, f.opp.name), themDots)),
       goal, msg);
     const paint = () => {
@@ -1335,8 +1542,8 @@
     }
     return memo;
   }
-  async function finishFinal(won, memo, f) {
-    memo.append(h('div', { class: 'verdict so-result ' + (won ? 'good' : 'bad') }, h('small', {}, won ? 'Champions' : 'Runners-up'), h('b', {}, won ? `You win the ${f.name}!` : 'Heartbreak on penalties.')));
+  async function finishFinal(won, memo, f, how = 'pens') {
+    memo.append(h('div', { class: 'verdict so-result ' + (won ? 'good' : 'bad') }, h('small', {}, won ? 'Champions' : 'Runners-up'), h('b', {}, won ? `You win the ${f.name}!` : how === 'talk' ? 'Beaten in the final.' : 'Heartbreak on penalties.')));
     const before = snapshot(); const had = S.trophies.length; const hadAwards = S.awards.length;
     applyChoice(won ? 0 : 1); save();
     if (won) { celebrate([{ type: f.type, name: f.name, league: f.league, country: f.country }]); confetti(); }
@@ -1345,6 +1552,8 @@
     await tween(before, snapshot(), 800);
     floatDelta(snapshot().rep - before.rep); revealNew(had, hadAwards);
     await wait(reduceMotion ? 0 : won ? 1000 : 300);
+    if (won) { const c = f.type === 'world' ? null : club(f.clubId); await showScene('parade', `${c ? c.name : nationBy(f.nation).name} parade the ${f.name}`, { p: c ? c.p : '#1e3a8a', s: c ? c.s : '#fcd34d', trophy: { type: f.type, name: f.name, league: f.league, country: f.country } }); }
+    if (S.phone) { const k = S.phone; S.phone = null; await phoneCall(k); }
     renderDesk(); renderShapes(); renderCard(); floatDelta(0);
     busy = false; announce();
   }
@@ -1502,10 +1711,10 @@
     $('#resume-drop').addEventListener('click', () => { store.del(SAVE_KEY); renderStart(); });
     $('#help-open').addEventListener('click', () => $('#help').showModal());
     $('#help-close').addEventListener('click', () => $('#help').close());
-    document.addEventListener('pointerdown', e => { if (busy && !e.target.closest('.shootout, .minigame')) hurry = true; });
+    document.addEventListener('pointerdown', e => { if (busy && !e.target.closest('.shootout, .minigame, .talk')) hurry = true; });
     renderQuick(); renderStart();
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { careerPng: () => careerPng(), get state() { return S; }, newCareer, changeFormation, playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { ui: { phoneCall: k => phoneCall(k), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, newCareer, changeFormation, playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();
