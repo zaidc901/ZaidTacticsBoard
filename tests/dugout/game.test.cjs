@@ -309,3 +309,23 @@ test('good careers are earned: few trophy hauls, giants rarely call', () => {
   assert.ok(empty / N > 0.1, 'some careers win nothing: ' + empty);
   assert.ok(giantOffers / offers < 0.03, 'giants are a small share of offers');
 });
+
+test('sabbaticals produce complete season rows and the career carries on', () => {
+  const { G } = load();
+  let sabbaticals = 0;
+  for (let n = 0; n < 300; n++) {
+    G.newCareer({ pace: 'normal', phil: 'press', nation: 'ENG' });
+    for (let steps = 0; !G.state.done && steps < 120; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) { const s = p.cards.findIndex(c => c.type === 'sabbatical'); i = s >= 0 ? s : p.cards.findIndex(c => c.type !== 'retire'); if (i < 0) i = 0; }
+      else i = steps % 2;
+      const r = G.applyChoice(i); if (r.retired) break;
+      if (!r.skip) {
+        const row = G.advance();
+        ['won', 'cups', 'awards', 'table', 'tags'].forEach(k => assert.ok(Array.isArray(row[k]), `row has ${k}`));
+        if (row.sabbatical) { sabbaticals += 1; assert.ok(G.state.done || G.state.pending.cards || G.state.pending.kind, 'offers follow a sabbatical'); }
+      }
+    }
+  }
+  assert.ok(sabbaticals > 30, 'sabbaticals were exercised: ' + sabbaticals);
+});
