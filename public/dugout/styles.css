@@ -343,6 +343,35 @@ nav { display: flex; gap: 4px; }
 .mood { margin-top: 6px; font-size: 12px; font-weight: 800; }
 .mood.ga { color: var(--good); } .mood.gb { color: var(--blue2); } .mood.gc { color: var(--warn); } .mood.gd { color: var(--bad); }
 
+/* Avatar on the card */
+.mc-top { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+.portrait-wrap.card-face { width: 58px; height: 58px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 3px #ffffff22, 0 8px 18px #0006; }
+.portrait-wrap.card-face svg { width: 100%; height: 100%; display: block; }
+
+/* Card club line: role on its own line so the club name has room */
+.mc-club { flex-wrap: wrap; row-gap: 2px; }
+.mc-club small { flex-basis: 100%; padding-left: 29px; margin-top: -2px; }
+.mc-nt small { flex-basis: auto; padding-left: 0; margin-top: 0; }
+
+/* Pros and cons */
+.tile-target { font-size: 10px; font-weight: 800; color: var(--paper-muted); text-transform: uppercase; letter-spacing: .06em; }
+.pc { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; text-align: left; width: 100%; }
+.pc li { font-size: 11px; font-weight: 800; padding: 3px 7px 3px 20px; border-radius: 6px; position: relative; line-height: 1.25; }
+.pc li::before { position: absolute; left: 6px; top: 3px; font-size: 9px; }
+.pc .pro { background: #05966918; color: #047857; } .pc .pro::before { content: '▲'; }
+.pc .con { background: #dc262614; color: #b91c1c; } .pc .con::before { content: '▼'; }
+.outs i.good { background: #05966926; color: #047857; } .outs i.good::before { content: '▲ '; font-size: 8px; }
+.outs i.bad { background: #dc26261f; color: #b91c1c; } .outs i.bad::before { content: '▼ '; font-size: 8px; }
+
+/* Season build-up ticker */
+.ticker { border-radius: 16px; padding: 16px; background: linear-gradient(160deg, #0f172a, #020617); border: 1px solid var(--line2); box-shadow: 0 18px 40px #0009; animation: memoin .35s ease backwards; }
+.ticker header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ticker header b { font: 900 15px var(--display); }
+.tk-live { font-size: 10px; font-weight: 900; letter-spacing: .14em; color: #fff; background: #dc2626; padding: 3px 7px; border-radius: 5px; animation: pulse 1s ease-in-out infinite alternate; }
+.tk-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tk-lines li { font-size: 14px; font-weight: 700; color: #e2e8f0; padding: 8px 12px; border-left: 3px solid var(--teal); background: #ffffff08; border-radius: 4px 10px 10px 4px; animation: rise .3s ease both; }
+.tk-lines li:last-child { border-left-color: var(--gold); color: var(--gold); }
+
 /* Setup: modes and look editor */
 .mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mode-card { display: grid; gap: 4px; text-align: left; padding: 12px; border-radius: 12px; border: 1px solid var(--line2); background: var(--panel2); color: var(--muted); }
@@ -575,7 +604,8 @@ dialog b { color: var(--ink); }
   .hero-portrait { width: 96px; height: 96px; }
   .two { grid-template-columns: 1fr; }
   .mcard { padding: 12px; gap: 10px; }
-  .mc-top { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  .mc-top { grid-template-columns: auto auto minmax(0, 1fr); gap: 10px; }
+  .portrait-wrap.card-face { width: 48px; height: 48px; }
   .mc-side { grid-column: 1 / -1; grid-template-columns: repeat(6, auto); justify-content: start; text-align: left; gap: 2px 8px; }
   .mc-side b { font-size: 16px; }
   .rep-badge { width: 64px; height: 72px; } .rep-badge b { font-size: 32px; }

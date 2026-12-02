@@ -39,6 +39,7 @@
     asstReturn: 0.4,     // chance a big club offers a staff job to an older or struggling manager
     talkFinal: 0.5,      // share of finals decided by a team talk instead of a shootout
     interviewQ: 80, interviewChance: 0.65, // big jobs sometimes start with an interview
+    eventHarsh: 0.2, traitTilt: 0.1, // how tough event gambles are, and how much a matching trait helps
     styleEvent: 0.14,    // events that offer a new style of play
     healthAge: 64, healthChance: 0.08, healthStep: 0.025, // late-career health and family events
     expEnd: 58, touchAge: 59, touchLoss: 0.35, fadeAge: 59, fade: 0.3, // career arc: growth slows by 60, then the game moves on
@@ -84,7 +85,7 @@
   // ---------- Portrait ----------
   function lum(hex) { const n = parseInt(hex.slice(1), 16); const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
   let portraitSeq = 0;
-  function portraitSvg(look, bg = '#1e293b') {
+  function portraitSvg(look, bg = '#1e293b', headOnly = false) {
     const L = D.LOOK; const skin = L.skin[look.skin]; const hc = L.hairColor[look.hairColor]; const oc = L.outfitColor[look.outfitColor];
     const hair = L.hair[look.hair]; const beard = L.beard[look.beard]; const glasses = L.glasses[look.glasses]; const outfit = L.outfit[look.outfit];
     const light = lum(oc) > 0.5; const trim = light ? '#111827' : '#f8fafc';
@@ -117,6 +118,8 @@
     const specs = glasses === 'Round' ? `<g fill="none" stroke="#111827" stroke-width="2"><circle cx="51" cy="54" r="6"/><circle cx="69" cy="54" r="6"/><path d="M57 54 h6"/></g>`
       : glasses === 'Square' ? `<g fill="#0ea5e922" stroke="#111827" stroke-width="2.2"><rect x="43" y="49" width="15" height="10" rx="2"/><rect x="62" y="49" width="15" height="10" rx="2"/><path d="M58 53 h4"/></g>` : '';
     const mouth = beard === 'Full beard' ? '' : `<path d="M53 74 Q60 78 67 74" stroke="#7f1d1d" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+    const face = `<rect x="52" y="72" width="16" height="17" rx="5" fill="${skin}"/><ellipse cx="38" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="82" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="60" cy="54" rx="22" ry="26" fill="${skin}"/>${hairPaths[hair] || ''}<path d="M45 46 q6 -3 11 0 M64 46 q6 -3 11 0" stroke="${hc}" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="51" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><ellipse cx="69" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><path d="M60 56 Q57 65 60 66 Q62 66 63 64" stroke="#0003" stroke-width="1.6" fill="none"/>${beards[beard] || ''}${mouth}${specs}`;
+    if (headOnly) return `<svg viewBox="26 14 68 78">${backHair}${face}</svg>`;
     return `<svg viewBox="0 0 120 120" class="portrait" role="img" aria-label="Manager portrait"><defs><clipPath id="${clip}"><circle cx="60" cy="60" r="60"/></clipPath></defs><g clip-path="url(#${clip})"><rect width="120" height="120" fill="${bg}"/><circle cx="60" cy="60" r="44" fill="#ffffff0d"/>${backHair}${body}<rect x="52" y="72" width="16" height="17" rx="5" fill="${skin}"/><ellipse cx="38" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="82" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="60" cy="54" rx="22" ry="26" fill="${skin}"/>${hairPaths[hair] || ''}<path d="M45 46 q6 -3 11 0 M64 46 q6 -3 11 0" stroke="${hc}" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="51" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><ellipse cx="69" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><path d="M60 56 Q57 65 60 66 Q62 66 63 64" stroke="#0003" stroke-width="1.6" fill="none"/>${beards[beard] || ''}${mouth}${specs}</g></svg>`;
   }
   const portrait = (look, bg, cls = '') => h('span', { class: 'portrait-wrap ' + cls, html: portraitSvg(look, bg) });
@@ -282,6 +285,17 @@
     }
     return out;
   }
+  // Always exactly three options. Staying, retiring and a sabbatical keep their slot; clubs fill the rest.
+  function three(cards, lo, hi, exclude) {
+    const keep = cards.filter(c => ['stay', 'retire'].includes(c.type));
+    const rest = cards.filter(c => !['stay', 'retire'].includes(c.type));
+    const sab = rest.filter(c => c.type === 'sabbatical'); const clubsOnly = rest.filter(c => c.type !== 'sabbatical').sort((x, y) => (y.tag ? 1 : 0) - (x.tag ? 1 : 0));
+    let out = [...clubsOnly.slice(0, Math.max(1, 3 - keep.length - sab.length)), ...sab, ...keep].slice(0, 3);
+    if (!out.some(c => c.clubId && c.type !== 'stay') && clubsOnly.length) out = [clubsOnly[0], ...out].slice(0, 3);
+    const taken = out.filter(c => c.clubId).map(c => c.clubId);
+    while (out.length < 3) { const c = pickClubs(1, lo, hi, exclude, taken)[0]; if (!c) break; out.unshift({ type: 'head', clubId: c.id }); taken.push(c.id); }
+    return out;
+  }
   // Every career starts differently.
   const ORIGINS = { standard: 6, legend: 2, abroad: 2, academy: 2, caretaker: 2, translator: 1, analyst: 1, teacher: 1, gamer: 1, scout: 1 };
   const ORIGIN_INFO = {
@@ -289,7 +303,8 @@
     translator: ['🗣️', 'Former translator', true], analyst: ['📊', 'Former data analyst', true], teacher: ['🍎', 'Former PE teacher', true], gamer: ['🎮', 'Video-game prodigy', true], scout: ['🔭', 'Former scout', true],
   };
   function pickOrigin() { const list = Object.entries(ORIGINS).flatMap(([k, w]) => Array(w).fill(k)); return pick(list); }
-  const remember = p => { S.seen = [...(S.seen || []), ...p.cards.filter(c => c.clubId).map(c => c.clubId)].slice(-14); return p; };
+  const remember = p => {
+    if (p.kind === 'first' && p.cards.length !== 3) p.cards = three(p.cards, S.mgr.rep - 6, S.mgr.rep + 8, null); S.seen = [...(S.seen || []), ...p.cards.filter(c => c.clubId).map(c => c.clubId)].slice(-14); return p; };
   function firstOffers() {
     const r = S.mgr.rep; const o = S.origin || 'standard';
     const big = pick(D.CLUBS.filter(c => c.q >= 82));
@@ -378,7 +393,7 @@
       return: ['Back on the market', 'A year studying the game has refreshed your reputation.', 'Offers'],
       window: ['Interest from elsewhere', 'Your work got noticed. Take a new challenge or stay put.', 'Offers'],
     };
-    return remember({ kind, title: titles[kind][0], text: titles[kind][1], stamp: titles[kind][2], cards: cards.slice(0, 5) });
+    return remember({ kind, title: titles[kind][0], text: titles[kind][1], stamp: titles[kind][2], cards: three(cards, lo, hi, cur) });
   }
   function eventDecision() {
     if (S.job && S.job.role === 'head' && S.job.trust < 28 && !S.job.ultimatum && rnd() < 0.8) return { kind: 'event', stamp: 'Board memo', event: D.ULTIMATUM };
@@ -445,10 +460,14 @@
   function traitBoost(evId) { return S.mgr.traits.filter(t => (D.TRAIT_EVENTS[t] || []).includes(evId)); }
   // Traits shift probability from bad outcomes to good ones.
   function tilted(evId, option) {
-    const boost = traitBoost(evId).length * 0.15; const outs = option.outs.map(o => ({ ...o }));
-    if (!boost || outs.length < 2) return outs;
+    const boost = traitBoost(evId).length * BAL.traitTilt; const outs = option.outs.map(o => ({ ...o }));
+    if (outs.length < 2) return outs;
     const good = outs.filter(o => outClass(o.e) === 'good'); const bad = outs.filter(o => outClass(o.e) !== 'good');
     if (!good.length || !bad.length) return outs;
+    // Gambles are tough: a share of every good outcome's chance moves to the bad ones.
+    const goodP0 = good.reduce((a, o) => a + o.p, 0); const harsh = goodP0 * BAL.eventHarsh; const badP0 = bad.reduce((a, o) => a + o.p, 0);
+    good.forEach(o => { o.p -= harsh * o.p / goodP0; }); bad.forEach(o => { o.p += harsh * (badP0 ? o.p / badP0 : 1 / bad.length); });
+    if (!boost) return outs;
     const badP = bad.reduce((a, o) => a + o.p, 0); const shift = Math.min(boost, badP - 0.05);
     bad.forEach(o => { o.p -= shift * o.p / badP; }); good[0].p += shift;
     return outs;
@@ -1053,6 +1072,7 @@
     box.append(...[
       h('div', { class: 'mc-top' },
         h('div', { class: 'rep-badge ' + tier(v.rep) }, h('small', {}, 'REP'), h('b', { 'data-k': 'rep' }, FMT.rep(v.rep))),
+        portrait(m.look, c ? c.p : '#1e3a8a', 'card-face'),
         h('div', { class: 'mc-id' },
           h('div', { class: 'pills' }, natPill(nat), h('span', { class: 'pill phil' }, D.PHILOSOPHIES[m.phil].name), h('span', { class: 'pill' }, m.formation), m.traits.map(tr => h('span', { class: 'pill', title: D.TRAITS[tr].name + ': ' + D.TRAITS[tr].desc }, D.TRAITS[tr].icon))),
           h('b', { class: 'mc-name' }, fullName()),
@@ -1168,9 +1188,31 @@
     }
     box.append(memo);
   }
+  // Green pros and red cons for an offer, worked out from your current situation.
+  function prosCons(card, c) {
+    const L = league(c); const pros = [], cons = [];
+    const cur = S.job && S.job.role === 'head' ? club(S.job.clubId) : null;
+    if (card.type === 'assistant' || (card.type === 'stay' && S.job && S.job.role === 'assistant')) {
+      pros.push('Learn from the best', 'No sack pressure'); if (!S.flags.caretaker) pros.push('Caretaker chance'); cons.push('Trophies don’t count', 'Small wage'); return { pros, cons };
+    }
+    const [fl, fc] = fitLabel(fitOf(c)); const exp = expectedRank(c); const target = expectationLabel(c);
+    if (card.type === 'stay') { pros.push('Board trust +6', 'Keep building'); }
+    if (cur && card.type !== 'stay') { if (c.q >= cur.q + 3) pros.push(`Stronger squad (${Math.round(c.q)} vs ${Math.round(cur.q)})`); else if (c.q <= cur.q - 3) cons.push(`Weaker squad (${Math.round(c.q)} vs ${Math.round(cur.q)})`); }
+    if (fc === 'good') pros.push(fl === 'Perfect fit' ? 'Perfect fit for your style' : 'Suits your style'); else if (fc === 'bad') cons.push('Poor fit for your style');
+    if (L.top) pros.push('Top-five league'); else if (L.up) cons.push('Lower division');
+    if ((L.top || L.cont) && exp <= 4) pros.push(A.isSouth(L.c) ? 'Libertadores football' : 'European football');
+    if (exp <= 1.5) cons.push('Must win the league'); else if (target === 'Avoid relegation') cons.push('Relegation battle'); else if (target === 'Promotion push') pros.push('Promotion push');
+    if (c.q >= 82 && card.type !== 'stay') cons.push('Impatient board');
+    if (card.pay > 1) pros.push('Triple wages');
+    if (card.trust && card.trust < 50) cons.push('Low board trust');
+    if (card.trust && card.trust > 70) pros.push('Fans adore you');
+    if (D.LEAGUES[c.league].c !== S.mgr.nation && (!cur || D.LEAGUES[cur.league].c !== D.LEAGUES[c.league].c) && card.type !== 'stay') pros.push('New country');
+    return { pros: pros.slice(0, 3), cons: cons.slice(0, 3) };
+  }
+  const pcList = ({ pros, cons }) => h('ul', { class: 'pc' }, ...pros.map(t => h('li', { class: 'pro' }, t)), ...cons.map(t => h('li', { class: 'con' }, t)));
   function offerTile(card, i) {
-    if (card.type === 'retire') return h('button', { class: 'option tile-opt special', onclick: () => choose(i) }, h('span', { class: 'big-ico' }, '🪑'), h('small', {}, 'Walk away'), h('b', {}, 'Retire'), h('span', { class: 'muted' }, 'End your career'));
-    if (card.type === 'sabbatical') return h('button', { class: 'option tile-opt special', onclick: () => choose(i) }, h('span', { class: 'big-ico' }, '🌴'), h('small', {}, 'One year out'), h('b', {}, 'Sabbatical'), h('span', { class: 'muted' }, 'Rebuild your REP'));
+    if (card.type === 'retire') return h('button', { class: 'option tile-opt special', onclick: () => choose(i) }, h('span', { class: 'big-ico' }, '🪑'), h('small', {}, 'Walk away'), h('b', {}, 'Retire'), pcList({ pros: ['Go out on your terms'], cons: ['Career ends now'] }));
+    if (card.type === 'sabbatical') return h('button', { class: 'option tile-opt special', onclick: () => choose(i) }, h('span', { class: 'big-ico' }, '🌴'), h('small', {}, 'One year out'), h('b', {}, 'Sabbatical'), pcList({ pros: ['REP recovers', 'Better offers after'], cons: ['A year without a job'] }));
     const c = club(card.clubId); const L = league(c);
     const asst = card.type === 'assistant' || (card.type === 'stay' && S.job && S.job.role === 'assistant');
     const verb = card.type === 'stay' && asst ? 'Stay on the staff at' : { head: 'Take charge of', assistant: 'Assistant at', stay: 'Stay at' }[card.type];
@@ -1179,9 +1221,8 @@
     return h('button', { class: 'option tile-opt' + (card.type === 'stay' ? ' stay' : '') + (dream ? ' dream' : '') + (card.tag ? ' tagged' : ''), style: `--club:${c.p};--club2:${c.s}`, onclick: () => choose(i) },
       dream ? h('span', { class: 'dream-tag' }, '★ Dream job') : card.tag ? h('span', { class: 'dream-tag special-tag' }, card.tag) : null,
       shield(c, 50), h('small', {}, verb), h('b', {}, c.name), h('span', { class: 'lg-line' }, leagueEl(c.league, 18), h('span', {}, L.name), h('span', { class: 'flag' }, A.flag(L.c))),
-      asst
-        ? h('div', { class: 'outs' }, h('i', { class: 'good' }, 'Learn fast'), h('i', {}, 'No trophies'), card.type === 'stay' ? h('i', {}, 'Caretaker chance') : null)
-        : h('div', { class: 'outs' }, h('i', {}, 'Squad ' + Math.round(c.q)), h('i', { class: fc }, fl), h('i', { class: 'goal' }, expectationLabel(c))));
+      h('span', { class: 'tile-target' }, asst ? 'Staff role' : `Squad ${Math.round(c.q)} · ${expectationLabel(c)}`),
+      pcList(prosCons(card, c)));
   }
 
   function renderAll() { renderCard(); renderReport(); renderDesk(); renderShapes(); renderTable(); }
@@ -1225,6 +1266,7 @@
     await wait(reduceMotion ? 50 : 450);
     const before = snapshot(); const had = S.trophies.length; const hadAwards = S.awards.length; const tierBefore = tier(before.rep);
     const row = advance(); save();
+    if (S.mode !== 'simple' && !reduceMotion && row && row.table && row.table.length && !row.sabbatical) await seasonTicker(row);
     const after = snapshot();
     revealing = true; renderCard(before, had, hadAwards); renderTable(true); const rolled = rollPositions();
     await tween(before, after, 1500); await rolled; revealing = false; renderReport();
@@ -1281,6 +1323,21 @@
       requestAnimationFrame(frame);
     });
     return p;
+  }
+
+  // A short build-up before the reveal: where you stood during the season, then the final day.
+  async function seasonTicker(row) {
+    const x = row.table[row.table.length - 1]; const size = x.size; const near = d => clamp(x.pos + Math.round((rnd() - 0.5) * d), 1, size);
+    const c = club(row.clubId); const lines = [];
+    if (row.table.length > 1) lines.push(`First season: ${ordinal(row.table[0].pos)} in the ${row.table[0].league}. Now for the second…`);
+    const p1 = near(8), p2 = near(4);
+    lines.push(`Autumn: ${ordinal(p1)} after 10 games`, `Christmas: ${ordinal(p2)}, ${p2 <= 2 ? 'right in the title race' : p2 >= size - 3 ? 'in the relegation zone' : p2 <= 4 ? 'chasing the top four' : 'stuck in the pack'}`, 'Final day. Everything still to play for…');
+    const list = h('ol', { class: 'tk-lines' });
+    const desk = $('#desk'); desk.classList.remove('dim');
+    desk.replaceChildren(h('article', { class: 'ticker' }, h('header', {}, h('span', { class: 'tk-live' }, 'LIVE'), h('b', {}, `${c.name} · age ${x.age}`)), list));
+    for (const t of lines) { list.append(h('li', {}, t)); await wait(650); }
+    await wait(500);
+    desk.classList.add('dim');
   }
 
   // ---------- Effects ----------
@@ -1403,30 +1460,27 @@
   const place = (svg, x, y, w, hh) => svg.replace(/<svg([^>]*)>/, (m, attrs) => `<svg${attrs.replace(/\s(width|height)="[^"]*"/g, '')} x="${x}" y="${y}" width="${w}" height="${hh}">`);
   // A full cartoon figure of your manager: feet at (x, y), about 150 units tall before scaling.
   function figureSvg(x, y, sc, o = {}) {
-    const L = D.LOOK, lk = S.mgr.look; const skin = L.skin[lk.skin], hair = L.hairColor[lk.hairColor], suit = L.outfitColor[lk.outfitColor];
-    const tie = o.tie || '#e11d48'; const pose = o.pose || 'down';
+    const L = D.LOOK, lk = S.mgr.look; const skin = L.skin[lk.skin], oc = L.outfitColor[lk.outfitColor]; const outfit = L.outfit[lk.outfit];
+    const light = lum(oc) > 0.5; const trim = light ? '#111827' : '#f8fafc';
+    const sleeve = outfit === 'Gilet' ? '#e5e7eb' : oc; const pose = o.pose || 'down';
     const arm = (side, up) => { const sx = side * 21; return up
-      ? `<path d="M${sx} -100 L${sx + side * 12} -146" stroke="${suit}" stroke-width="11" stroke-linecap="round"/><circle cx="${sx + side * 12}" cy="-150" r="6" fill="${skin}"/>`
-      : `<path d="M${sx} -100 L${sx + side * 6} -60" stroke="${suit}" stroke-width="11" stroke-linecap="round"/><circle cx="${sx + side * 6}" cy="-56" r="6" fill="${skin}"/>`; };
+      ? `<path d="M${sx} -100 L${sx + side * 12} -146" stroke="${sleeve}" stroke-width="11" stroke-linecap="round"/><circle cx="${sx + side * 12}" cy="-150" r="6" fill="${skin}"/>`
+      : `<path d="M${sx} -100 L${sx + side * 6} -60" stroke="${sleeve}" stroke-width="11" stroke-linecap="round"/><circle cx="${sx + side * 6}" cy="-56" r="6" fill="${skin}"/>`; };
     const arms = pose === 'up' ? arm(-1, true) + arm(1, true) : pose === 'one' ? arm(-1, false) + arm(1, true)
-      : pose === 'box' ? `<path d="M-21 -100 L-16 -70 L-2 -66" stroke="${suit}" stroke-width="11" stroke-linecap="round" fill="none"/><path d="M21 -100 L16 -70 L2 -66" stroke="${suit}" stroke-width="11" stroke-linecap="round" fill="none"/>` : arm(-1, false) + arm(1, false);
-    const bald = lk.hair === 0, long = lk.hair === 5;
-    const hairPath = bald ? '' : `<path d="M-17 -126 C-19 -146 -6 -150 0 -150 C8 -150 19 -146 17 -126 C14 -136 8 -140 0 -140 C-8 -140 -14 -136 -17 -126z" fill="${hair}"/>${long ? `<path d="M-17 -128 C-20 -112 -18 -104 -13 -100 L-13 -126zM17 -128 C20 -112 18 -104 13 -100 L13 -126z" fill="${hair}"/>` : ''}${lk.hair === 4 ? `<circle cx="-12" cy="-140" r="5" fill="${hair}"/><circle cx="12" cy="-140" r="5" fill="${hair}"/><circle cx="0" cy="-146" r="6" fill="${hair}"/>` : ''}`;
-    const beard = lk.beard === 4 ? `<path d="M-14 -122 C-14 -106 -6 -102 0 -102 C6 -102 14 -106 14 -122 C10 -114 -10 -114 -14 -122z" fill="${hair}"/>` : lk.beard === 3 ? `<path d="M-5 -110 L0 -103 L5 -110z" fill="${hair}"/>` : lk.beard === 2 ? `<path d="M-7 -116 Q0 -119 7 -116 Q0 -114 -7 -116z" fill="${hair}"/>` : lk.beard === 1 ? `<path d="M-13 -120 C-12 -108 12 -108 13 -120 C8 -112 -8 -112 -13 -120z" fill="${hair}" opacity=".35"/>` : '';
-    const specs = lk.glasses ? (lk.glasses === 1 ? '<g fill="none" stroke="#111827" stroke-width="1.6"><circle cx="-6" cy="-125" r="4.2"/><circle cx="6" cy="-125" r="4.2"/><path d="M-2 -125h4"/></g>' : '<g fill="none" stroke="#111827" stroke-width="1.6"><rect x="-11" y="-129" width="8" height="7" rx="1.5"/><rect x="3" y="-129" width="8" height="7" rx="1.5"/><path d="M-3 -125h6"/></g>') : '';
+      : pose === 'box' ? `<path d="M-21 -100 L-16 -70 L-2 -66" stroke="${sleeve}" stroke-width="11" stroke-linecap="round" fill="none"/><path d="M21 -100 L16 -70 L2 -66" stroke="${sleeve}" stroke-width="11" stroke-linecap="round" fill="none"/>` : arm(-1, false) + arm(1, false);
+    const torso = 'M-24 -100 C-25 -78 -22 -60 -18 -50 L18 -50 C22 -60 25 -78 24 -100 C16 -106 -16 -106 -24 -100z';
+    let body;
+    if (outfit === 'Suit & tie') body = `<path d="${torso}" fill="${oc}"/><path d="M-7 -104 L0 -90 L7 -104z" fill="#f8fafc"/><path d="M-2 -100 L2 -100 L3 -74 L0 -70 L-3 -74z" fill="${o.tie || (light ? '#1e3a8a' : '#b91c1c')}"/><path d="M-8 -103 L0 -84 M8 -103 L0 -84" stroke="${trim}" stroke-width="1.4" opacity=".5"/>`;
+    else if (outfit === 'Tracksuit') body = `<path d="${torso}" fill="${oc}"/><path d="M0 -104 V-50" stroke="${trim}" stroke-width="1.6" opacity=".8"/><path d="M-22 -96 L-20 -56 M22 -96 L20 -56" stroke="${trim}" stroke-width="2.4"/><path d="M-8 -104 Q0 -98 8 -104" stroke="${trim}" stroke-width="2.4" fill="none"/>`;
+    else if (outfit === 'Long coat') body = `<path d="M-25 -100 C-27 -70 -26 -40 -24 -22 L24 -22 C26 -40 27 -70 25 -100 C16 -106 -16 -106 -25 -100z" fill="${oc}"/><path d="M-8 -104 L0 -92 L8 -104 L5 -86 L0 -90 L-5 -86z" fill="${light ? '#cbd5e1' : '#334155'}"/><path d="M-6 -96 Q0 -92 6 -96 L6 -90 Q0 -86 -6 -90z" fill="#c2410c"/><path d="M0 -88 V-22" stroke="#0004" stroke-width="1.5"/>`;
+    else if (outfit === 'Gilet') body = `<path d="${torso}" fill="#e5e7eb"/><path d="M-22 -98 L-4 -100 L0 -50 L-18 -50z M22 -98 L4 -100 L0 -50 L18 -50z" fill="${oc}"/><path d="M-20 -84 H-3 M-19 -70 H-2 M3 -84 H20 M2 -70 H19" stroke="${trim}" stroke-width="1.2" opacity=".5"/>`;
+    else body = `<path d="M-16 -104 Q0 -116 16 -104 Q0 -108 -16 -104z" fill="${oc}"/><path d="${torso}" fill="${oc}"/><path d="M-4 -100 v12 M4 -100 v12" stroke="${trim}" stroke-width="1.6"/><path d="M-14 -66 H14 V-54 H-14z" fill="#0002"/>`;
+    const head = place(portraitSvg(lk, 'none', true), -23, -153, 46, 53);
     return `<g transform="translate(${x} ${y}) scale(${sc})">
       <ellipse cx="0" cy="2" rx="26" ry="5" fill="#000" opacity=".25"/>
       <path d="M-13 -55 L-12 -4 M13 -55 L12 -4" stroke="#0f172a" stroke-width="11" stroke-linecap="round"/>
       <ellipse cx="-13" cy="-2" rx="9" ry="4" fill="#020617"/><ellipse cx="13" cy="-2" rx="9" ry="4" fill="#020617"/>
-      <path d="M-24 -100 C-25 -78 -22 -60 -18 -50 L18 -50 C22 -60 25 -78 24 -100 C16 -106 -16 -106 -24 -100z" fill="${suit}"/>
-      <path d="M-7 -104 L0 -90 L7 -104z" fill="#f8fafc"/><path d="M-2 -100 L2 -100 L3 -74 L0 -70 L-3 -74z" fill="${tie}"/>
-      ${arms}
-      <rect x="-5" y="-110" width="10" height="9" fill="${skin}"/>
-      <circle cx="0" cy="-125" r="17" fill="${skin}"/><circle cx="-17" cy="-124" r="3.5" fill="${skin}"/><circle cx="17" cy="-124" r="3.5" fill="${skin}"/>
-      ${hairPath}${beard}
-      <circle cx="-6" cy="-125" r="1.8" fill="#0f172a"/><circle cx="6" cy="-125" r="1.8" fill="#0f172a"/>
-      <path d="${o.sad ? 'M-6 -112 Q0 -116 6 -112' : 'M-6 -115 Q0 -109 6 -115'}" stroke="#7c2d12" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-      ${specs}${o.extra || ''}
+      ${body}${arms}${head}${o.extra || ''}
     </g>`;
   }
   function sceneSvg(kind, o) {
@@ -1548,23 +1602,23 @@
   const ultBanner = f => (S.job && S.job.finalUltimatum && f.type !== 'world' ? h('div', { class: 'ult-banner' }, '⚠ The board has spoken: win this final or you are sacked.') : null);
   function teamTalkEl(f) {
     const { us, them, usName } = finalHead(f);
-    const base = clamp(0.5 + ((f.myQ || 70) - ((f.opp && f.opp.q) || f.myQ || 70)) * 0.025 + (has('biggame') ? 0.05 : 0), 0.2, 0.8);
+    const base = clamp(0.4 + ((f.myQ || 70) - ((f.opp && f.opp.q) || f.myQ || 70)) * 0.02 + (has('biggame') ? 0.05 : 0), 0.15, 0.7);
     const sit = pick(['behind', 'level', 'ahead']); const sc = { behind: '0 – 1', level: '1 – 1', ahead: '1 – 0' }[sit];
     const sitAdj = { behind: -0.15, level: 0, ahead: 0.15 }[sit];
-    const talks = [['Fire them up', 'Passion. Go for it.', 'behind'], ['Stay calm, trust the plan', 'Control the game.', 'ahead'], ['Change the shape', 'A tactical gamble.', 'level']];
+    const talks = [['Fire them up', 'Raise the volume.', 'behind'], ['Stay calm, trust the plan', 'Keep your voice down.', 'ahead'], ['Change the shape', 'Grab the whiteboard.', 'level']].sort(() => rnd() - 0.5);
     const memo = h('article', { class: 'memo memo-final talk' },
       h('header', {}, h('span', { class: 'stamp' }, 'Final'), h('small', {}, 'Age ' + f.age)), h('h3', {}, f.name + ' final'), ultBanner(f),
       h('div', { class: 'so-teams' }, h('div', { class: 'so-team' }, us, h('small', {}, usName)), h('b', { class: 'so-score' }, sc), h('div', { class: 'so-team' }, them, h('small', {}, f.opp.name))),
-      h('p', { class: 'so-msg' }, `Half-time. ${sit === 'behind' ? 'You are a goal down.' : sit === 'ahead' ? 'You lead, but it is tense.' : 'All square.'} What do you tell them?`));
+      h('p', { class: 'so-msg' }, `Half-time. ${sit === 'behind' ? 'You are a goal down.' : sit === 'ahead' ? 'You lead, but it is tense.' : 'All square.'} The dressing room goes quiet. What do you say?`));
     const opts = h('div', { class: 'options' }, talks.map(([label, hint, fits]) => {
-      const pens = 0.16; const win = clamp(base + sitAdj + (fits === sit ? 0.12 : -0.04), 0.08, 0.84 - pens); const lose = 1 - win - pens;
+      const pens = 0.18; const win = clamp(base + sitAdj + (fits === sit ? 0.12 : -0.05), 0.06, 0.8 - pens);
       return h('button', { type: 'button', class: 'option event-opt', onclick: async () => {
         if (busy) return; busy = true; [...opts.children].forEach(b => { b.disabled = true; });
         const roll = rnd();
         if (roll < win) { await wait(reduceMotion ? 50 : 500); finishFinal(true, memo, f, 'talk').catch(recover); }
         else if (roll < win + pens) { busy = false; memo.replaceWith(shootoutEl(f, 'Still level after extra time. Penalties!')); }
         else { await wait(reduceMotion ? 50 : 500); finishFinal(false, memo, f, 'talk').catch(recover); }
-      } }, h('div', { class: 'opt-main' }, h('b', {}, label), h('div', { class: 'outs' }, h('i', {}, hint), h('i', { class: 'good' }, `Win ${Math.round(win * 100)}%`), h('i', {}, `Pens ${Math.round(pens * 100)}%`), h('i', { class: 'bad' }, `Lose ${Math.round(lose * 100)}%`))));
+      } }, h('div', { class: 'opt-main' }, h('b', {}, label), h('div', { class: 'outs' }, h('i', {}, hint))));
     }));
     memo.append(opts);
     return memo;
