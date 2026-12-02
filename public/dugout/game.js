@@ -23,17 +23,18 @@
     expGain: 1.9,        // steady REP from experience every season in charge, like a player's rating rising with age
     perfGain: 0.55, youngGain: 1.0,
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
-    titleRace: 0.7,      // chance a side that tops the table on paper actually holds on for the title
+    titleRace: 0.52,      // chance a side that tops the table on paper actually holds on for the title
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     ntChance: 0.3, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
     caretakerChance: 0.3,
-    giantQ: 85, giantWeight: 0.45, giantGap: 6, // how often the very biggest clubs come calling
+    giantQ: 85, giantWeight: 0.45, giantGap: 8, // how often the very biggest clubs come calling
     regionalTop: 86, smallLeagueEdge: 0.4, // regional tournaments and titles outside the top five leagues
     // Reactive REP: what each big moment is worth before league prestige and the soft cap near the top.
     repEvent: { topTitle: 6, title: 4, cup: 2, continental: 7, libertadores: 5, shield: 3, worldCup: 10, regional: 5, promotion: 3, relegation: 6, bigClubFlop: 3, sacked: 4 },
     repSwing: 0.7, repCap: 52, repEasy: 72, repFloor: 25,
     pressureFrom: 72, missCost: 5, sackBar: 20, // big-club patience: trust cost per place below target, and a higher sacking bar
+    rivalNoise: 4.2, mgrScale: 0.4,     // how much each rival's season swings around its squad quality
     styleEvent: 0.14,    // events that offer a new style of play
     healthAge: 64, healthChance: 0.08, healthStep: 0.025, // late-career health and family events
     expEnd: 58, touchAge: 59, touchLoss: 0.35, fadeAge: 59, fade: 0.3, // career arc: growth slows by 60, then the game moves on
@@ -151,10 +152,27 @@
   const addRep = x => { S.mgr.rep = clamp(S.mgr.rep + softGain(x), 20, 99); S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep); };
   // A country's top flight: the national cup is judged against it, not your own division.
   const topFlight = country => Object.values(D.LEAGUES).filter(x => x.c === country && !x.up).sort((a, b) => b.hi - a.hi)[0];
-  function expectedRank(c) { const L = league(c); const frac = clamp((L.hi + BAL.titleEdge + (L.top ? 0 : BAL.smallLeagueEdge) - c.q) / (L.hi - L.lo), 0, 1); return 1 + frac * (L.size - 1); }
+  // Leagues are played against the real clubs in them. Where fewer clubs are listed than the league
+  // holds, unnamed sides fill the gaps from the bottom half of the league's range.
+  let BY_LEAGUE = null;
+  function leagueRivals(c) {
+    if (!BY_LEAGUE) { BY_LEAGUE = {}; D.CLUBS.forEach(x => (BY_LEAGUE[x.league] = BY_LEAGUE[x.league] || []).push(x.id)); }
+    const key = c.league; const L = D.LEAGUES[key];
+    const ids = new Set(BY_LEAGUE[key] || []);
+    Object.entries(S.clubs).forEach(([id, p]) => { if (p.league) { if (p.league === key) ids.add(id); else ids.delete(id); } });
+    ids.delete(c.id);
+    let qs = [...ids].map(id => (S.clubs[id] && S.clubs[id].q != null ? S.clubs[id].q : clubBase(id).q));
+    if (qs.length > L.size - 1) qs = qs.sort((a, b) => b - a).slice(0, L.size - 1);
+    for (let k = 0; qs.length < L.size - 1; k++) qs.push(L.lo + (k % 7) / 6 * (L.hi - L.lo) * 0.55);
+    return qs;
+  }
+  function expectedRank(c) {
+    const rivals = leagueRivals(c);
+    return 1 + rivals.filter(q => q > c.q + 0.5).length + rivals.filter(q => Math.abs(q - c.q) <= 0.5).length / 2;
+  }
   function expectationLabel(c) {
     const L = league(c); const r = Math.round(expectedRank(c));
-    if (r <= 1.5) return 'Win the league'; if (r <= 4) return 'Top four'; if (L.up && r <= 6) return 'Promotion push';
+    if (r <= 1.5) return 'Win the league'; if (r <= 4) return 'Top four'; if (L.up && r <= 6) return 'Promotion push'; if (L.top && r <= 7) return 'Qualify for Europe';
     if (r <= L.size * 0.45) return 'Top half'; if (L.down && r >= L.size - 5) return 'Avoid relegation'; return 'Mid-table';
   }
   function fitOf(c) {
@@ -404,18 +422,19 @@
   function simulateSeason() {
     const job = S.job; const c = club(job.clubId); const L = league(c); const bg = D.BACKGROUNDS[S.mgr.bg];
     const assistant = job.role === 'assistant';
-    const exp = expectedRank(c) - (c.q >= L.hi - 3 ? 0.6 : 0);
+    const exp = expectedRank(c);
     let mgrBonus = 0;
     if (!assistant) {
       // -1.5 baseline: fit and trait bonuses are relative, so an average manager at an average fit doesn't overperform.
       mgrBonus = BAL.baseline + (S.mgr.rep - 60) * BAL.repWeight + fitOf(c) + S.form + (bg.edge ? 1 : 0) + (has('tactician') ? 0.6 : 0) - Math.max(0, S.mgr.age - BAL.touchAge) * BAL.touchLoss;
       if (has('firefighter') && exp > L.size * 0.6) mgrBonus += 2;
       if (coherence(S.mgr.phil, S.mgr.tactics) === 3) mgrBonus += 0.3;
+      mgrBonus *= BAL.mgrScale; // the squad matters most; a great manager tips the balance
     }
     const sd = BAL.noise + (S.mgr.tactics.line - 1) * 0.6;
     const eff = c.q + mgrBonus + gauss() * sd;
-    const edge = BAL.titleEdge + (L.top ? 0 : BAL.smallLeagueEdge);
-    let rank = clamp(Math.round(1 + clamp((L.hi + edge - eff) / (L.hi - L.lo), 0, 1.08) * (L.size - 1)), 1, L.size);
+    // Every rival has its own season; you finish where your strength lands among them.
+    let rank = 1 + leagueRivals(c).filter(q => q + gauss() * BAL.rivalNoise > eff).length;
     if (rank === 1 && rnd() > BAL.titleRace) rank = 2; // pipped on the final day
     const winPct = clamp(0.74 - (rank - 1) / (L.size - 1) * 0.56 + gauss() * 0.03, 0.12, 0.86);
     const mid = (L.lo + L.hi) / 2; const big = has('biggame') && !assistant ? 1.35 : 1;
@@ -1088,7 +1107,15 @@
 
   function renderAll() { renderCard(); renderReport(); renderDesk(); renderShapes(); renderTable(); }
 
-  async function choose(i) {
+  // If anything goes wrong mid-animation, never leave the screen dimmed and locked.
+  function recover(err) {
+    if (err) console.error('The Dugout recovered from an error:', err);
+    hurry = false; busy = false; hideSkipHint();
+    ['#desk', '#shapes'].forEach(sel => { const el = $(sel); if (el) el.classList.remove('dim'); });
+    if (S) { try { save(); renderAll(); } catch (e) { console.error(e); } }
+  }
+  async function choose(i) { try { await chooseInner(i); } catch (err) { recover(err); } }
+  async function chooseInner(i) {
     if (busy) return; busy = true; hurry = false;
     const buttons = [...document.querySelectorAll('#desk .option')];
     buttons.forEach((b, j) => { b.disabled = true; b.classList.toggle('chosen', j === i); b.classList.toggle('faded', j !== i); });
@@ -1301,7 +1328,7 @@
         res = decided();
       }
       goal.classList.remove('kicked'); delete goal.dataset.ball; delete goal.dataset.keeper;
-      if (res) { st.over = true; await wait(reduceMotion ? 50 : 500); finishFinal(res === 'win', memo, f); return; }
+      if (res) { st.over = true; await wait(reduceMotion ? 50 : 500); finishFinal(res === 'win', memo, f).catch(recover); return; }
       await wait(reduceMotion ? 30 : 350);
       busy = false; zones.forEach(z => { z.disabled = false; });
       if (st.us.length >= 3 && st.us.length === st.them.length) msg.textContent = 'Sudden death. Pick your corner.';
