@@ -189,6 +189,30 @@
     ECU1: 'Independiente del Valle|IDV|65|#000000|#0033a0|pr;LDU Quito|LDU|64|#ffffff|#e2001a|po;Barcelona SC|BSC|62|#fff200|#000000|di;Emelec|EME|59|#0033a0|#ffffff|co;Aucas|AUC|56|#fff200|#e2001a|de;Deportivo Cuenca|CUE|54|#e2001a|#000000|de',
   };
   Object.entries(MORE).forEach(([league, list]) => list.split(';').forEach(row => { const [name, short, q, p, s, prof] = row.split('|'); C.push([name, short, league, +q, p, s, PROF[prof]]); }));
+  // Third tiers, Brazil's second tier and the Czech league, plus fuller rosters.
+  Object.assign(LEAGUES, {
+    ESP3: { name: 'Primera Federación', c: 'ESP', size: 20, games: 38, lo: 36, hi: 50, up: 'ESP2' },
+    ITA3: { name: 'Serie C', c: 'ITA', size: 20, games: 38, lo: 36, hi: 50, up: 'ITA2' },
+    FRA3: { name: 'National', c: 'FRA', size: 18, games: 34, lo: 34, hi: 48, up: 'FRA2' },
+    BRA2: { name: 'Série B', c: 'BRA', size: 20, games: 38, lo: 46, hi: 60, up: 'BRA1' },
+    CZE1: { name: 'Czech First League', c: 'CZE', size: 16, games: 30, lo: 48, hi: 70, cont: true },
+  });
+  LEAGUES.ESP2.down = 'ESP3'; LEAGUES.ITA2.down = 'ITA3'; LEAGUES.FRA2.down = 'FRA3'; LEAGUES.BRA1.down = 'BRA2';
+  Object.entries({
+    ESP3: 'Real Murcia|MUR|48|#e2001a|#ffffff|di;Hércules|HER|47|#0033a0|#ffffff|co;Gimnàstic|NAS|47|#e2001a|#000000|de;Ponferradina|PON|46|#0033a0|#ffffff|di;Cultural Leonesa|CUL|46|#ffffff|#000000|po;Lugo|LUG|45|#e2001a|#ffffff|de;Alcorcón|ALC|45|#fff200|#0033a0|co;Recreativo Huelva|REC|44|#0033a0|#ffffff|di;Ibiza|IBI|45|#5b9bd5|#ffffff|po;Algeciras|ALG|43|#e2001a|#ffffff|de;Mérida|MER|42|#000000|#ffffff|de;Sabadell|SAB|43|#0033a0|#ffffff|co;Unionistas|UNI|41|#000000|#ffffff|pr;Atlético Baleares|ATB|42|#0033a0|#ffffff|di;Zamora|ZAM|41|#e2001a|#ffffff|de;Antequera|ANT|40|#00843d|#ffffff|co;Real Unión|RUN|41|#ffffff|#000000|de;Barakaldo|BKD|40|#e2001a|#ffffff|di;Fuenlabrada|FUE|41|#0033a0|#ffffff|co;Ourense CF|OUR|39|#e2001a|#0033a0|de',
+    ITA3: 'Ternana|TER|48|#e2001a|#00843d|di;Perugia|PER|47|#e2001a|#ffffff|co;Vicenza|VIC|47|#e2001a|#ffffff|po;Padova|PAD|46|#ffffff|#e2001a|de;Avellino|AVE|46|#00843d|#ffffff|di;Benevento|BEN|47|#fff200|#e2001a|co;Triestina|TRI|44|#e2001a|#ffffff|de;Foggia|FOG|44|#e2001a|#000000|pr;Catania|CAT|46|#e2001a|#0033a0|di;Crotone|CRO|45|#0033a0|#e2001a|co;Pescara|PES|45|#5b9bd5|#ffffff|po;Ascoli|ASC|44|#000000|#ffffff|de;Trapani|TRA|43|#e2001a|#ffffff|di;Rimini|RIM|42|#e2001a|#ffffff|de;Lecco|LEC|42|#0033a0|#000000|co;Novara|NOV|42|#0033a0|#ffffff|de;Arezzo|ARE|43|#7a1e2d|#ffffff|co;Monopoli|MOP|41|#00843d|#ffffff|de;Juve Stabia|JST|46|#fff200|#0033a0|pr;Torres|TOR|40|#e2001a|#0033a0|de',
+    FRA3: 'Nancy|NAN|47|#e2001a|#ffffff|po;Sochaux|SOC|46|#fff200|#0033a0|co;Valenciennes|VAL|45|#e2001a|#ffffff|de;Dijon|DIJ|45|#e2001a|#ffffff|co;Le Mans|LEM|44|#e2001a|#fff200|di;Nîmes|NIM|44|#e2001a|#ffffff|de;Orléans|ORL|43|#fff200|#e2001a|co;Rouen|ROU|42|#e2001a|#ffffff|di;Châteauroux|CHA|42|#0033a0|#ffffff|de;Versailles|VER|41|#0033a0|#ffffff|po;Concarneau|CON|40|#e2001a|#000000|de;Boulogne|BOU|40|#e2001a|#000000|di;Bourg-Péronnas|BPR|39|#e2001a|#ffffff|de;Quevilly-Rouen|QRM|41|#fff200|#e2001a|co;Aubagne|AUB|38|#0033a0|#ffffff|de;Villefranche|VIL|37|#0033a0|#ffffff|de;Paris 13 Atletico|P13|37|#e2001a|#0033a0|co',
+    BRA2: 'Coritiba|CFC|58|#00843d|#ffffff|co;Goiás|GOI|57|#00843d|#ffffff|di;América Mineiro|AMG|57|#00843d|#000000|co;Chapecoense|CHA|54|#00843d|#ffffff|de;Avaí|AVA|53|#0033a0|#ffffff|de;Criciúma|CRI|55|#fff200|#000000|di;Guarani|GUA|52|#00843d|#ffffff|de;Paysandu|PAY|53|#5b9bd5|#ffffff|di;Remo|REM|53|#0033a0|#ffffff|di;Novorizontino|NOV|54|#fff200|#000000|co;CRB|CRB|52|#e2001a|#ffffff|de;Operário|OPE|51|#000000|#ffffff|de;Vila Nova|VNO|52|#e2001a|#ffffff|di;Atlético Goianiense|ACG|56|#e2001a|#000000|co;Cuiabá|CUI|55|#fff200|#00843d|de;Ceará|CEA|58|#000000|#ffffff|co;Mirassol|MIR|57|#fff200|#00843d|pr;Ferroviária|FER|50|#7a1e2d|#ffffff|de;Amazonas|AMA|50|#fff200|#000000|de',
+    CZE1: 'Slavia Prague|SLA|69|#e2001a|#ffffff|pr;Sparta Prague|SPA|68|#7a1e2d|#ffffff|po;Viktoria Plzeň|PLZ|66|#e2001a|#0033a0|di;Baník Ostrava|BAN|60|#0033a0|#ffffff|di;Slovan Liberec|LIB|58|#0033a0|#ffffff|co;Sigma Olomouc|SIG|57|#0033a0|#ffffff|de;Mladá Boleslav|MBO|56|#0033a0|#ffffff|co;Bohemians 1905|BOH|54|#00843d|#ffffff|de',
+    ESP2: 'Racing Ferrol|FER|52|#00843d|#ffffff|de;Cartagena|CAR|51|#ffffff|#000000|di',
+    ITA2: 'Cittadella|CIT|52|#7a1e2d|#ffffff|de;Mantova|MAN|52|#e2001a|#ffffff|po;Carrarese|CAR|51|#fff200|#0033a0|de;Cosenza|COS|51|#e2001a|#0033a0|di',
+    GER2: 'Jahn Regensburg|JAH|52|#e2001a|#ffffff|de;SSV Ulm|ULM|52|#000000|#ffffff|co',
+    FRA2: 'Red Star|RSF|51|#00843d|#ffffff|co',
+    POR1: 'Nacional|NAC|57|#000000|#ffffff|de;Estrela Amadora|EST|56|#e2001a|#00843d|de;AVS|AVS|55|#e2001a|#ffffff|co;Farense|FAR|55|#000000|#ffffff|de',
+    NED1: 'NAC Breda|NAC|58|#fff200|#000000|co;Willem II|WIL|58|#e2001a|#0033a0|de;Almere City|ALM|56|#e2001a|#000000|de;RKC Waalwijk|RKC|55|#fff200|#0033a0|de',
+    TUR1: 'Alanyaspor|ALA|60|#f47b20|#00843d|co;Kayserispor|KAY|58|#e2001a|#fff200|de;Gaziantep|GAZ|58|#e2001a|#000000|di;Eyüpspor|EYU|58|#5b2b82|#fff200|co;Hatayspor|HAT|56|#7a1e2d|#ffffff|de;Bodrum|BOD|55|#00843d|#ffffff|de',
+    ARG1: 'Atlético Tucumán|ATU|59|#5b9bd5|#ffffff|di;Platense|PLA|58|#7a1e2d|#ffffff|de;Instituto|INS|58|#e2001a|#ffffff|co;Independiente Rivadavia|IRI|57|#0033a0|#ffffff|de;Barracas Central|BAR|57|#e2001a|#ffffff|de;Sarmiento|SAR|56|#00843d|#ffffff|de;Central Córdoba|CCO|56|#000000|#ffffff|di;Deportivo Riestra|RIE|55|#000000|#ffffff|de;Aldosivi|ALD|55|#fff200|#00843d|de',
+  }).forEach(([league, list]) => list.split(';').forEach(row => { const [name, short, q, p, s, prof] = row.split('|'); C.push([name, short, league, +q, p, s, PROF[prof]]); }));
   const CLUBS = C.map(([name, short, league, q, p, s, profile], i) => ({ id: 'c' + i, name, short, league, q, p, s, profile }));
 
   // [code, name, strength, confederation]
@@ -198,7 +222,7 @@
     ['USA', 'United States', 77], ['MEX', 'Mexico', 76], ['JPN', 'Japan', 78], ['SUI', 'Switzerland', 78], ['DEN', 'Denmark', 78], ['SEN', 'Senegal', 77], ['TUR', 'Türkiye', 77],
     ['AUT', 'Austria', 77], ['KOR', 'South Korea', 75], ['NOR', 'Norway', 76], ['SCO', 'Scotland', 72], ['WAL', 'Wales', 71], ['IRL', 'Ireland', 70], ['NGA', 'Nigeria', 75],
     ['EGY', 'Egypt', 73], ['KSA', 'Saudi Arabia', 69], ['IRQ', 'Iraq', 68], ['AUS', 'Australia', 72], ['CAN', 'Canada', 74], ['ECU', 'Ecuador', 76], ['CHI', 'Chile', 72],
-    ['GRE', 'Greece', 73], ['POL', 'Poland', 75], ['SRB', 'Serbia', 75], ['SWE', 'Sweden', 74], ['UKR', 'Ukraine', 75], ['GHA', 'Ghana', 72], ['CIV', "Côte d'Ivoire", 76],
+    ['GRE', 'Greece', 73], ['CZE', 'Czechia', 74], ['POL', 'Poland', 75], ['SRB', 'Serbia', 75], ['SWE', 'Sweden', 74], ['UKR', 'Ukraine', 75], ['GHA', 'Ghana', 72], ['CIV', "Côte d'Ivoire", 76],
   ].map(([code, name, q]) => ({ code, name, q }));
 
   // Event cards. Each option has outcomes with probability p and effects:
