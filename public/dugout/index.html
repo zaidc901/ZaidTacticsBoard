@@ -8,10 +8,11 @@
   <title>The Dugout — manager career simulator</title>
   <link rel="icon" type="image/png" href="../ZTBLogo.png">
   <!-- Bump ?v= on every Dugout change so phones load the new files. -->
-  <link rel="stylesheet" href="styles.css?v=20261203d">
-  <script src="data.js?v=20261203d" defer></script>
-  <script src="art.js?v=20261203d" defer></script>
-  <script src="game.js?v=20261203d" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261205a">
+  <script src="data.js?v=20261205a" defer></script>
+  <script src="squad.js?v=20261205a" defer></script>
+  <script src="art.js?v=20261205a" defer></script>
+  <script src="game.js?v=20261205a" defer></script>
 </head>
 <body>
   <div class="wrap">
@@ -43,7 +44,6 @@
               </div>
               <div class="group"><h4>Style</h4><div class="chips" id="q-phil" role="group" aria-label="Style"></div><p class="note" id="q-phil-note"></p></div>
               <div class="group"><h4>Mode</h4><div class="mode-cards" id="q-mode" role="group" aria-label="Mode"></div></div>
-              <div class="group"><h4>Seasons per decision</h4><div class="seg" id="q-k" role="group" aria-label="Seasons per decision"><button type="button" data-k="1">1 season</button><button type="button" data-k="2">2 seasons</button></div></div>
               <details class="look-box"><summary>Customise your look <span class="muted">· optional, random by default</span></summary><div class="look-ed" id="q-look"></div></details>
               <div class="actions"><button class="btn" id="start" type="button">Start career</button><a class="btn ghost" href="../">Back to ZaidTacticsBoard</a></div>
               <p class="note">Name, nationality and look are random unless you set them. Two traits are dealt at random. Pick or change your formation any time during the career.</p>
@@ -88,10 +88,11 @@
     </footer>
   </div>
 
+  <dialog id="lineup" class="lineup-dlg" aria-label="Lineup"></dialog>
   <dialog id="help">
     <h3>How to play</h3>
     <ol>
-      <li><b>Pick a mode.</b> Intense plays out every big moment (interviews, team talks, shootouts, tournaments, phone calls and scenes). Simple is a quick sim of decisions and results. Choose 1 or 2 seasons per decision.</li>
+      <li><b>Pick a mode.</b> Intense plays out every big moment (interviews, team talks, shootouts, tournaments, phone calls and scenes). Simple is a quick sim of decisions and results.</li>
       <li><b>Set up in seconds.</b> Pick a name, nationality and style. Your nationality decides where your career starts. Your look, two traits and your route into management are dealt at random, and some routes are rare: former translator, data analyst, PE teacher, scout or video-game prodigy.</li>
       <li><b>Take a job.</b> Offers come from around the world. Each shows squad quality, how well it fits your style and the board's target. Or learn fast as an assistant at a giant.</li>
       <li><b>Make the call.</b> A career runs from 40 to 75. Retire any time from 60, but late health scares can force you out. Events print their odds, and your traits can tilt them.</li>

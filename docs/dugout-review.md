@@ -47,13 +47,15 @@ What it shows:
 
 ### The Dugout targets and current results
 
-Measured over 800 simulated careers per strategy at normal pace. "World class" means peak REP 88+ plus a top-five-league title or a Champions Cup.
+Measured over 800 simulated careers per strategy, one season per decision, with squads, transfers and formation changes. "World class" means peak REP 88+ plus a top-five-league title or a Champions Cup. The smart player also switches to the best formation every season.
 
 | Strategy | Median peak REP | Avg trophies | No trophies | 5+ trophies | Major trophy | Peak 85+ | World class |
 |---|---|---|---|---|---|---|---|
-| Random choices | 74 | 1.6 | 39% | 9% | 17% | 4% | 2% |
-| Always the biggest club | 73 | 2.7 | 35% | 20% | 25% | 10% | 3% |
-| Smart (quality, fit, stability) | 74 | 2.4 | 36% | 17% | 27% | 9% | 3% |
+| Random choices | 73 | 1.2 | 44% | 5% | 12% | 1% | 0% |
+| Always the biggest club | 72 | 1.8 | 37% | 12% | 19% | 1% | 0–1% |
+| Smart (quality, fit, stability, best shape) | 73 | 1.8 | 32% | 9% | 21% | 2% | 0–1% |
+
+Great careers are meant to be rare so players keep going for one more run.
 
 REP is reactive (`repEvent`, `repSwing`): from a mid-level REP a top-flight title is worth about +6, relegation about −5 and a sacking about −6, scaled by league prestige. Gains slow above `repEasy` (72) via `repCap`, and REP never falls more than `repFloor` below the peak. Big clubs (`pressureFrom`, `missCost`, `sackBar`) sack after about half of clearly bad seasons, normal clubs after about a fifth. Domestic cup odds use the country's top flight, so about 1% of cups go to lower-division clubs.
 
@@ -61,7 +63,7 @@ REP is reactive (`repEvent`, `repSwing`): from a mid-level REP a top-flight titl
 
 Career arc (random play): 66% of careers peak between 50 and 59, 26% at 60–64 and 1% after 65. Experience stops adding REP around 58, managers lose a little touch from 59, and REP fades through the 60s (`expEnd`, `touchAge`, `touchLoss`, `fadeAge`, `fade`).
 
-A good career is now within reach of most players, while trophies and world class still have to be earned, which matches the reference: ratings climb quickly, silverware does not.
+A decent career is within reach of most players, while trophies and world class have to be earned, which matches the reference: ratings climb quickly, silverware does not.
 
 Chasing the biggest job wins more trophies than random play but gets managers sacked more often. Picking clubs that fit your style and staying while trusted does best.
 

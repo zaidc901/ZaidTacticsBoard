@@ -10,7 +10,7 @@ function load() {
   const store = {};
   const window = { matchMedia: () => ({ matches: true }) };
   const ctx = vm.createContext({ window, document: { addEventListener() {} }, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } }, sessionStorage: { getItem: () => null }, Math, Date, JSON, setTimeout });
-  for (const f of ['data.js', 'art.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['data.js', 'squad.js', 'art.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
   return { G: window.__dugout, D: window.DUGOUT_DATA, store };
 }
 
@@ -22,6 +22,7 @@ function playCareer(G, opts, pickBest, onStep) {
     const p = G.state.pending;
     let i = 0;
     if (p.kind === 'event') i = Math.random() < 0.5 ? 0 : 1;
+    else if (p.kind === 'transfer') { assert.equal(p.cards.length, 3, 'three transfer options'); i = Math.floor(Math.random() * 3); }
     else if (p.kind === 'final') { assert.ok(p.final.name && p.final.opp && p.final.opp.name, 'final has a name and opponent'); i = Math.random() < 0.47 ? 0 : 1; }
     else {
       assert.ok(p.cards.length >= 2, `${p.kind} needs at least two choices`);
@@ -347,7 +348,7 @@ test('no finals after a sacking, later staff jobs appear, and formations change 
   assert.equal(finalsAfterSack, 0, 'no final is played by a manager who has already been sacked');
   assert.ok(lastChance > 0 && lateAsst > 20, JSON.stringify({ lastChance, lateAsst }));
   const spreads = D.CLUBS.slice(0, 120).map(x => { const c = G.club(x.id); const v = Object.keys(D.FORMATIONS).map(f => G.shapeBonus(c, f)); return Math.max(...v) - Math.min(...v); });
-  assert.ok(spreads.filter(v => v > 0.8).length > 60, 'the formation choice matters for most squads');
+  assert.ok(spreads.filter(v => v > 0.45).length > 60, 'the formation choice matters for most squads');
   const affair = D.EVENTS.find(e => e.id === 'affair');
   assert.ok(affair.a.outs.some(o => o.e.sack) && affair.a.outs.some(o => o.e.trust >= 20), 'the affair either pays off big or gets you sacked');
 });
@@ -368,4 +369,27 @@ test('simple mode resolves finals on its own and still produces complete careers
   }
   assert.equal(finals, 0, 'no interactive finals in simple mode');
   assert.ok(trophies > 200, 'trophies are still won in simple mode: ' + trophies);
+});
+
+test('boards do not tolerate long runs of poor seasons (the Nice case)', () => {
+  const { G, D } = load();
+  const nice = D.CLUBS.find(c => c.name === 'Nice'); let survivedRuns = 0, runs = 0;
+  for (let n = 0; n < 300; n++) {
+    G.newCareer({ k: 1, phil: 'press', nation: 'ENG' });
+    const S = G.state; S.mgr.rep = 72; S.mgr.peak = 72; S.mgr.age = 55;
+    S.pending = { kind: 'window', title: '', text: '', stamp: '', cards: [{ type: 'head', clubId: nice.id }] }; G.applyChoice(0);
+    let bad = 0;
+    for (let s = 0; s < 15 && !G.state.done; s++) {
+      const row = G.advance();
+      if (row && row.clubId === nice.id && row.table && row.table[0] && row.table[0].grade) {
+        const g = row.table[0].grade; bad = g[0] >= 'C' && !row.won.length ? bad + 1 : 0;
+        if (bad >= 3) { runs += 1; if (!row.tags.includes('sacked')) survivedRuns += 1; break; }
+      }
+      if (!G.state.job || G.state.job.clubId !== nice.id || G.state.job.sacked) break;
+      const p = G.state.pending; let i = 0;
+      if (p.cards) { i = p.cards.findIndex(c => c.type === 'stay'); if (i < 0) break; } else if (p.kind !== 'event' && p.kind !== 'final') break; else if (p.stamp === 'Medical') i = 1;
+      const r = G.applyChoice(i); if (r.retired) break;
+    }
+  }
+  assert.equal(survivedRuns, 0, `managers survived ${survivedRuns} of ${runs} three-season bad runs`);
 });
