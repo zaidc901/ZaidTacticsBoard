@@ -434,3 +434,24 @@ test('the rival has a club and a story every season, in both modes, never at you
     }
   }
 });
+
+test('the rare founder start: your own club in the lowest league of three countries, and you cannot be sacked there', () => {
+  const { G, D } = load();
+  let natural = 0;
+  for (let n = 0; n < 2000; n++) { G.newCareer({ last: 'Smith', k: 1 }); if (G.state.origin === 'founder') natural += 1; }
+  assert.ok(natural >= 5 && natural <= 45, 'about 1% of careers: ' + natural);
+  for (let n = 0; n < 40; n++) {
+    G.newCareer({ last: 'Smith', k: 1, nation: ['ENG', 'IRQ', 'BRA', 'ESP'][n % 4], origin: 'founder' });
+    const cards = G.state.pending.cards;
+    assert.equal(cards.length, 3);
+    const leagues = cards.map(c => G.club(c.clubId).league);
+    assert.equal(new Set(leagues.map(k => D.LEAGUES[k].c)).size, 3, 'three different countries');
+    cards.forEach(c => { const cl = G.club(c.clubId); assert.equal(cl.name, 'Smith FC'); assert.ok(!D.LEAGUES[cl.league].down, 'lowest league'); });
+    for (let s = 0; !G.state.done && s < 120; s++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) { const st = p.cards.findIndex(c => c.type === 'stay'); i = st >= 0 ? st : 0; } else i = s % 2;
+      const r = G.applyChoice(i); if (r.retired) break;
+      if (!r.skip) { const row = G.advance(); if (String(row.clubId).startsWith('own-')) assert.ok(!row.tags.includes('sacked'), 'owners are never sacked'); }
+    }
+  }
+});
