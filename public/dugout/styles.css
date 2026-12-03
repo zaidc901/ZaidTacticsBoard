@@ -1,14 +1,21 @@
 /* The Dugout — ZaidTacticsBoard dark slate / blue / teal identity, with a paper "desk memo" for decisions */
+/* Flags drawn the same on every system (Windows has no flag emoji). Twemoji artwork, CC-BY 4.0, via country-flag-emoji-polyfill (MIT). */
+@font-face { font-family: "Twemoji Country Flags"; src: url("fonts/TwemojiCountryFlags.woff2") format("woff2"); font-display: swap;
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E007F; }
 :root {
   --bg: #070b14; --panel: #0d1422; --panel2: #121b2d; --panel3: #18233a; --line: #ffffff12; --line2: #ffffff22;
   --ink: #f1f5f9; --muted: #94a3b8; --dim: #5b6b85;
   --blue: #2563eb; --blue2: #60a5fa; --teal: #5eead4; --good: #34d399; --bad: #f87171; --warn: #fbbf24; --gold: #fcd34d;
   --paper: #f6f1e7; --paper2: #ebe3d3; --paper-ink: #1c1917; --paper-muted: #6b6255;
-  --display: "Segoe UI Variable Display", "Aptos Display", Inter, system-ui, sans-serif;
+  --display: "Twemoji Country Flags", Inter, system-ui, sans-serif;
   --serif: Georgia, "Times New Roman", serif;
-  font-family: Inter, system-ui, -apple-system, sans-serif; color: var(--ink); color-scheme: dark;
+  font-family: "Twemoji Country Flags", Inter, system-ui, -apple-system, sans-serif; color: var(--ink); color-scheme: dark;
 }
 * { box-sizing: border-box; }
+/* Thin dark scrollbars everywhere, so Windows matches macOS. */
+* { scrollbar-width: thin; scrollbar-color: #ffffff2e transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #ffffff2e; border-radius: 99px; } ::-webkit-scrollbar-thumb:hover { background: #ffffff4d; }
 html { background: var(--bg); }
 body { margin: 0; min-height: 100vh; background:
   linear-gradient(90deg, rgba(34,211,238,.035) 1px, transparent 1px) 0 0/70px 70px,
@@ -363,8 +370,8 @@ nav { display: flex; gap: 4px; }
 /* Season report scoreboard */
 .score-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: #ffffff0a; border: 1px solid #ffffff12; }
 .score-row.champ { background: linear-gradient(90deg, #fcd34d26, #ffffff08); border-color: #fcd34d55; }
-.score-pos { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 14px; background: #0f172a; border: 2px solid #ffffff26; line-height: 1; }
-.score-pos b { font: 900 30px var(--display); } .score-pos small { font-size: 11px; font-weight: 900; color: var(--muted); margin-top: -4px; }
+.score-pos { display: flex; align-items: flex-start; justify-content: center; padding-top: 13px; min-width: 64px; height: 58px; padding-inline: 6px; border-radius: 14px; background: #0f172a; border: 2px solid #ffffff26; line-height: 1; }
+.score-pos b { font: 900 30px var(--display); letter-spacing: -.02em; } .score-pos small { font-size: 13px; font-weight: 900; color: var(--muted); margin: 1px 0 0 1px; text-transform: lowercase; letter-spacing: 0; }
 .score-row.champ .score-pos { background: linear-gradient(160deg, #fde68a, #d49a1c); border-color: #fde68a; } .score-row.champ .score-pos b, .score-row.champ .score-pos small { color: #3b2502; }
 .score-mid { display: grid; gap: 2px; min-width: 0; } .score-mid b { font: 900 15px var(--display); } .score-mid span { font-size: 12px; color: var(--muted); }
 .score-target { font-weight: 800; } .score-target.up { color: var(--good) !important; } .score-target.down { color: var(--bad) !important; } .score-target:not(.up):not(.down) { color: var(--blue2) !important; }
@@ -644,7 +651,11 @@ dialog b { color: var(--ink); }
   .foot { flex-direction: column; }
 }
 @media (max-width: 600px) { .mg-card { height: 116px; } .mg-front b { font-size: 12px; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* Reduced motion (often on by default in Windows): keep the game's reveals and count-ups, drop shaking, confetti and looping decoration. */
+@media (prefers-reduced-motion: reduce) {
+  .confetti { display: none !important; }
+  .rep-badge.flash-down, .scene-svg *, .ph2-acc, .ph2-av.ring, .bub.typing i { animation: none !important; }
+}
 
 /* Report notes: player of the season, academy legends, retirements, rival news */
 .rnotes { display: grid; gap: 6px; margin-top: 10px; }
