@@ -22,7 +22,6 @@ function playCareer(G, opts, pickBest, onStep) {
     const p = G.state.pending;
     let i = 0;
     if (p.kind === 'event') i = Math.random() < 0.5 ? 0 : 1;
-    else if (p.kind === 'transfer') { assert.equal(p.cards.length, 3, 'three transfer options'); i = Math.floor(Math.random() * 3); }
     else if (p.kind === 'final') { assert.ok(p.final.name && p.final.opp && p.final.opp.name, 'final has a name and opponent'); i = Math.random() < 0.47 ? 0 : 1; }
     else {
       assert.ok(p.cards.length >= 2, `${p.kind} needs at least two choices`);
@@ -392,4 +391,44 @@ test('boards do not tolerate long runs of poor seasons (the Nice case)', () => {
     }
   }
   assert.equal(survivedRuns, 0, `managers survived ${survivedRuns} of ${runs} three-season bad runs`);
+});
+
+test('winning a do-or-die final saves the job, and the next ordinary season cannot sack you', () => {
+  const { G } = load();
+  let saved = 0;
+  for (let n = 0; n < 4000 && saved < 8; n++) {
+    G.newCareer({ k: 1, phil: 'press', nation: 'ENG', mode: n % 2 ? 'simple' : 'intense' });
+    for (let s = 0; !G.state.done && s < 120; s++) {
+      const p = G.state.pending;
+      if (p.kind === 'final' && G.state.job && G.state.job.finalUltimatum) {
+        const id = G.state.job.clubId; G.applyChoice(0); saved += 1;
+        assert.ok(G.state.job && G.state.job.clubId === id && !G.state.job.sacked, 'still in the job after winning the final');
+        const q = G.state.pending; if (q.kind === 'end') break;
+        let i = q.kind === 'event' ? 1 : 0; if (q.cards) { i = q.cards.findIndex(c => c.type === 'stay'); if (i < 0) break; }
+        if (q.kind === 'final') break;
+        const r = G.applyChoice(i); if (r.retired || r.skip || !G.state.job || G.state.job.clubId !== id) break;
+        const row = G.advance(); const g = (row.table || [])[0];
+        if (row.tags.includes('sacked')) assert.ok(g && (['D', 'F'].includes(g.grade) || row.tags.includes('down')), 'only a disaster ends the grace season, got ' + (g && g.grade));
+        break;
+      }
+      let i = 0; if (p.cards) { i = p.cards.findIndex(c => c.type === 'stay'); if (i < 0) i = 0; } else if (p.kind === 'event') i = 1;
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+  }
+  assert.ok(saved > 0, 'found at least one do-or-die final');
+});
+
+test('the rival has a club and a story every season, in both modes, never at your club', () => {
+  const { G } = load();
+  for (let n = 0; n < 60; n++) {
+    G.newCareer({ k: 1, phil: 'direct', nation: 'ESP', mode: n % 2 ? 'simple' : 'intense' });
+    assert.ok(G.state.rival && G.state.rival.clubId, 'rival starts with a club');
+    for (let s = 0; !G.state.done && s < 120; s++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) { const any = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = any[Math.floor(Math.random() * any.length)]; } else i = Math.random() < 0.5 ? 0 : 1;
+      const r = G.applyChoice(i); if (r.retired) break;
+      if (!r.skip) { const row = G.advance(); if (G.state.job && !row.sabbatical) { assert.ok(row.rival && row.rival.length > 10, 'rival news each season'); } }
+      if (G.state.job && G.state.rival.clubId) assert.notEqual(G.state.rival.clubId, G.state.job.clubId, 'rival never manages your club');
+    }
+  }
 });

@@ -47,7 +47,7 @@ What it shows:
 
 ### The Dugout targets and current results
 
-Measured over 800 simulated careers per strategy, one season per decision, with squads, transfers and formation changes. "World class" means peak REP 88+ plus a top-five-league title or a Champions Cup. The smart player also switches to the best formation every season.
+Measured over 800 simulated careers per strategy, one season per decision, with formation changes. "World class" means peak REP 88+ plus a top-five-league title or a Champions Cup. The smart player also switches to the best formation every season.
 
 | Strategy | Median peak REP | Avg trophies | No trophies | 5+ trophies | Major trophy | Peak 85+ | World class |
 |---|---|---|---|---|---|---|---|
