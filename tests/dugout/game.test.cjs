@@ -162,16 +162,16 @@ test('careers get three goals, one per tier, and finals keep the table consisten
   assert.ok(finals > 60, 'finals come up regularly: ' + finals);
 });
 
-test('national team jobs come along and tournaments tell a consistent story', () => {
+test('national team jobs come later in a career, and tournaments tell a consistent story', () => {
   const { G } = load();
-  let offered = 0, tourneys = 0;
+  let offered = 0, tourneys = 0; const ages = [];
   const order = ['Group stage', 'Round of 16', 'Quarter-final', 'Semi-final', 'Final', 'Winners'];
   for (let n = 0; n < 300; n++) {
     G.newCareer({ pace: 'normal', phil: 'counter', nation: ['ENG', 'IRQ', 'BRA', 'SEN'][n % 4] });
     let got = false;
     for (let steps = 0; !G.state.done && steps < 90; steps++) {
       const p = G.state.pending; let i = 0;
-      if (p.kind === 'event' && p.event.id === 'nt') { got = true; i = 0; }
+      if (p.kind === 'event' && p.event.id === 'nt') { if (!got) ages.push(G.state.mgr.age); got = true; i = 0; }
       else if (p.kind === 'final') i = n % 2;
       else if (p.kind === 'event') i = 0;
       else { const jobs = p.cards.map((c, j) => (c.clubId && c.type !== 'assistant' ? j : -1)).filter(j => j >= 0); i = jobs.length ? jobs[n % jobs.length] : 0; }
@@ -188,7 +188,9 @@ test('national team jobs come along and tournaments tell a consistent story', ()
       else if (ko.length && ko[ko.length - 1].round !== 'Final') assert.equal(ko[ko.length - 1].r, 'L', 'went out in the last round played');
     }));
   }
-  assert.ok(offered / 300 > 0.5, 'most careers get a national team offer: ' + offered);
+  assert.ok(offered / 300 > 0.3, 'plenty of careers still get a national team offer: ' + offered);
+  assert.ok(Math.min(...ages) >= 45, 'no national job before 45: ' + Math.min(...ages));
+  ages.sort((a, b) => a - b); assert.ok(ages[ages.length >> 1] >= 50, 'the typical first call comes after 50: ' + ages[ages.length >> 1]);
   assert.ok(tourneys > 300, 'tournaments are played');
 });
 
