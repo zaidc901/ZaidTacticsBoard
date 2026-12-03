@@ -52,7 +52,10 @@
     autoFinal: 0.5,      // chance to win a second final in the same stretch, which is settled without a shootout
   };
 
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Reveals, count-ups and scenes are the game itself, so they play for everyone. Windows often reports
+  // reduced motion by default; for those players only confetti and shaking are dropped (see styles.css).
+  const reduceMotion = false;
+  const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------- Helpers ----------
   const $ = (s, el = document) => el.querySelector(s);
@@ -1460,7 +1463,7 @@
 
   // ---------- Effects ----------
   function confetti(n = 70) {
-    if (reduceMotion) return;
+    if (calmMotion) return;
     const box = h('div', { class: 'confetti', 'aria-hidden': 'true' });
     const cols = ['#fcd34d', '#5eead4', '#60a5fa', '#f87171', '#a78bfa', '#ffffff', '#34d399'];
     for (let k = 0; k < n; k++) box.append(h('i', { style: `left:${rnd() * 100}%;background:${pick(cols)};animation-delay:${rnd() * 0.35}s;animation-duration:${1.6 + rnd() * 1.2}s;--dx:${(rnd() - 0.5) * 160}px;--rot:${rnd() * 720 - 360}deg;width:${6 + rnd() * 6}px;height:${8 + rnd() * 8}px` }));
@@ -1903,7 +1906,7 @@
   async function careerPng() {
     const W = 1080, H = 1350; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
     const m = S.mgr; const lg = S.legacy || legacy(); const best = bestClub(); const col = best ? best.p : '#2563eb'; const t = S.totals;
-    const font = (w, sz) => `${w} ${sz}px "Segoe UI", Inter, system-ui, -apple-system, sans-serif`;
+    const font = (w, sz) => `${w} ${sz}px "Twemoji Country Flags", Inter, system-ui, -apple-system, sans-serif`;
     const rr = (X, Y, w, h2, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h2, r); x.arcTo(X + w, Y + h2, X, Y + h2, r); x.arcTo(X, Y + h2, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
     const fit = (text, maxW) => { let s2 = text; while (x.measureText(s2).width > maxW && s2.length > 3) s2 = s2.slice(0, -2); return s2 === text ? text : s2 + '…'; };
     // background
