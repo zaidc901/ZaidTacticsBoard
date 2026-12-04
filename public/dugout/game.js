@@ -21,7 +21,7 @@
     cupMax: 0.07, cupSlope: 0.12,
     cont: [[92, 0.11], [88, 0.045], [83, 0.012], [0, 0.003]], contSmall: [0.03, 0.008],
     shield: [0.09, 0.03],
-    expGain: 1.9,        // steady REP from experience every season in charge, like a player's rating rising with age
+    expGain: 2.1,        // steady REP from experience every season in charge, like a player's rating rising with age
     perfGain: 0.55, youngGain: 1.0,
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
     titleRace: 0.33,      // chance a side that tops the table on paper actually holds on for the title
@@ -33,14 +33,15 @@
     regionalTop: 86, smallLeagueEdge: 0.4, // regional tournaments and titles outside the top five leagues
     // Reactive REP: what each big moment is worth before league prestige and the soft cap near the top.
     repEvent: { topTitle: 6, title: 4, cup: 2, continental: 7, libertadores: 5, shield: 3, worldCup: 10, regional: 5, promotion: 3, relegation: 6, bigClubFlop: 3, sacked: 4 },
-    repSwing: 0.7, repCap: 54, repEasy: 70, repFloor: 25,
+    upset: 7, upsetRef: { league: 0, cup: 0, continental: 90, shield: 84 }, // giant-killing: extra REP for a trophy won with a squad far below the usual winners
+    repSwing: 0.75, repCap: 60, repEasy: 73, repFloor: 25,
     pressureFrom: 72, missCost: 5, sackBar: 20, // big-club patience: trust cost per place below target, and a higher sacking bar
     rivalNoise: 4.2, rivalEdge: 0.2, mgrScale: 0.4,     // how much each rival's season swings around its squad quality
     shapeWeight: 0.2, formWeight: 0.5, // formation fit with the squad's strongest unit, and form from events
     asstReturn: 0.4,     // chance a big club offers a staff job to an older or struggling manager
     talkFinal: 0.5,      // share of finals decided by a team talk instead of a shootout
     interviewQ: 80, interviewChance: 0.65, // big jobs sometimes start with an interview
-    eventHarsh: 0.2, traitTilt: 0.1, // how tough event gambles are, and how much a matching trait helps
+    eventHarsh: 0.08, traitTilt: 0.1, // how tough event gambles are, and how much a matching trait helps
     badRunCost: 6,       // extra trust lost per season in a run of C grades or worse
     shapeLean: 1.0, shapeRisk: 0.3, offStyle: 1.5, // formation lean vs thin units; the cost of leaving your signature style
     styleEvent: 0.14,    // events that offer a new style of play
@@ -623,11 +624,15 @@
       let up = BAL.expGain * bg.learn * prime + (S.mgr.age < 52 ? BAL.youngGain * bg.learn : 0);
       let down = 0;
       const swing = perf * BAL.repSwing * P; if (swing > 0) up += swing * bg.learn; else down += swing;
-      won.forEach(t => { up += { league: L.top ? R.topTitle : R.title * P, cup: R.cup * P, continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: R.shield }[t.type]; });
+      won.forEach(t => { up += { league: L.top ? R.topTitle : R.title * P, cup: R.cup * Math.max(P, prestige(TF)), continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: R.shield }[t.type]; });
+      // Giant-killing: the further the squad sits below the usual winners, the bigger the name it makes you.
+      const ref = t => t.type === 'league' ? L.hi : t.type === 'cup' ? TF.hi : (A.isSouth(L.c) ? BAL.upsetRef[t.type] - 8 : BAL.upsetRef[t.type]);
+      const upset = won.reduce((a, t) => a + (ref(t) ? BAL.upset * clamp((ref(t) - c.q - 4) / 12, 0, 1.5) * (t.type === 'league' && !L.top ? P : 1) : 0), 0);
       if (tags.includes('up')) up += R.promotion * Math.max(P, 0.5);
       if (tags.includes('down')) down -= R.relegation;
       if (c.q >= L.hi - 4 && rank > 3) down -= R.bigClubFlop; // giants expect to be near the top
       if (S.mgr.rep > L.hi + 6) up *= 0.4;                     // a big name dominating a small league earns little
+      up += upset;
       if (has('media')) up *= 1.15;
       if (has('loyalist') && job.seasons >= 6) up += 0.3;
       dRep = softGain(up) + down;
@@ -1631,15 +1636,15 @@
         setTimeout(() => { if (!answered) { answered = true; buttons.forEach(b => { b.disabled = true; }); finish('Lost for words', { trust: -3 }, false); } }, reduceMotion ? 8000 : 5200);
       } else {
         const pos = ['ST', 'CAM', 'CB', 'LW', 'CM', 'GK', 'RB'];
-        const deals = [{ t: 'Superstar', q: 4, good: true }, { t: 'Solid pro', q: 2, good: null }, { t: 'Flop', q: 0, trust: -4, good: false }].sort(() => rnd() - 0.5);
+        const deals = [{ t: 'Superstar', q: 5, rep: 1, good: true }, { t: 'Solid pro', q: 3, good: true }, { t: 'Squad player', q: 1, good: null }].sort(() => rnd() - 0.5);
         const names = deals.map(() => `${String.fromCharCode(65 + Math.floor(rnd() * 26))}. ${pick(SURNAMES)} · ${pick(pos)}`);
         let picked = false;
         const cards = deals.map((d, k) => h('button', { type: 'button', class: 'mg-card', onclick: () => {
           if (picked) return; picked = true;
-          cards.forEach((el, j) => { el.disabled = true; el.classList.add('flipped', deals[j].good ? 'star' : deals[j].good === false ? 'flop' : 'solid'); if (j === k) el.classList.add('mine'); });
-          setTimeout(() => finish(d.t + ' signed', { q: d.q, trust: d.trust || 0 }, d.good), reduceMotion ? 50 : 700);
+          cards.forEach((el, j) => { el.disabled = true; el.classList.add('flipped', deals[j].q >= 5 ? 'star' : deals[j].q >= 3 ? 'solid' : 'flop'); if (j === k) el.classList.add('mine'); });
+          setTimeout(() => finish(d.t + ' signed', { q: d.q, rep: d.rep || 0 }, d.good), reduceMotion ? 50 : 700);
         } }, h('span', { class: 'mg-back' }, '?'), h('span', { class: 'mg-front' }, h('b', {}, deals[k].t), h('small', {}, names[k]), h('em', {}, deals[k].q ? `Squad +${deals[k].q}` : 'Squad +0'))));
-        memo.append(...head('Deadline day', 'Your marquee signing', 'The chairman found money for one player. Pick a file.'), h('div', { class: 'mg-cards' }, cards), result);
+        memo.append(...head('Deadline day', 'Your marquee signing', 'The chairman found money for one player. Every file is an upgrade; one is a superstar.'), h('div', { class: 'mg-cards' }, cards), result);
       }
       box.replaceChildren(memo);
     });

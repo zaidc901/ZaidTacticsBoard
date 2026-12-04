@@ -89,7 +89,7 @@ test('difficulty: a good career is earned, a world-class one is rare', () => {
     for (const mode of ['random', 'best']) {
       const phil = phils[n % 5];
       const s = playCareer(G, { pace: ['intense', 'normal', 'express'][n % 3], bg: 'journeyman', phil, formation: D.PHILOSOPHIES[phil].likes[0], nation: 'ENG', traits: [traits[n % 9], traits[(n + 4) % 9]] }, mode === 'best');
-      const bigTrophy = s.trophies.some(t => t.type === 'continental' || (t.type === 'league' && topLeagues.has(D.CLUBS.find(c => c.id === t.clubId).league)));
+      const bigTrophy = s.trophies.some(t => t.type === 'continental' || (t.type === 'league' && topLeagues.has((D.CLUBS.find(c => c.id === t.clubId) || {}).league)));
       stats[mode].push({ peak: s.mgr.peak, trophies: s.trophies.length, countries: s.countries.length, worldClass: s.mgr.peak >= 88 && bigTrophy });
     }
   }
