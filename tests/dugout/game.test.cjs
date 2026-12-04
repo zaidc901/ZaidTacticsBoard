@@ -455,3 +455,27 @@ test('the rare founder start: your own club in the lowest league of three countr
     }
   }
 });
+
+test('a caretaker with a B grade or better is offered the job for good', () => {
+  const { G } = load();
+  let spells = 0, offered = 0;
+  for (let n = 0; n < 600; n++) {
+    G.newCareer({ last: 'T', k: 1, origin: 'standard' }); let care = false;
+    for (let s = 0; !G.state.done && s < 100; s++) {
+      const p = G.state.pending; let i = 0;
+      if (p.kind === 'event' && p.event.id === 'caretaker') { i = 0; care = true; }
+      else if (p.cards) {
+        if (care) {
+          care = false; const last = G.state.rows[G.state.rows.length - 1]; const g = (last.table[last.table.length - 1] || {}).grade || 'F';
+          if (!G.state.job || G.state.job.sacked || !/want you to stay|Caretaker spell over/.test(p.title || '')) continue;
+          spells += 1; const perm = p.cards.findIndex(c => c.permanent);
+          if (['A', 'B'].includes(g[0])) { assert.ok(perm >= 0, 'offered after a ' + g); offered += 1; }
+          else if (!last.won.length) assert.equal(perm, -1, 'no offer after a ' + g);
+        }
+        const a = p.cards.findIndex(c => c.type === 'assistant' || (c.type === 'stay' && G.state.job && G.state.job.role === 'assistant')); i = a >= 0 ? a : 0;
+      }
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+  }
+  assert.ok(spells > 100 && offered > spells * 0.3, `caretaker spells ${spells}, offers ${offered}`);
+});

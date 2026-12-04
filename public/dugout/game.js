@@ -978,7 +978,17 @@
     if (S.job.caretaker) {
       S.job.caretaker = false;
       const last = S.rows[S.rows.length - 1];
-      if (!(last && last.won.length)) { const p = windowOffers('expired'); p.title = 'Caretaker spell over'; p.text = 'You steadied the ship. The board has hired a permanent manager, but your stock has risen.'; return p; }
+      const g = last && last.table && last.table.length ? last.table[last.table.length - 1].grade : 'F';
+      const good = last && (last.won.length || ['A', 'B'].includes(g[0]));
+      const p = windowOffers('expired');
+      if (good) {
+        // A trophy or a B grade or better: the board offers you the job for good.
+        const cards = p.cards.filter(c => c.clubId !== S.job.clubId && c.type !== 'stay');
+        p.cards = [{ type: 'stay', clubId: S.job.clubId, tag: '✍ Job made permanent', permanent: true }, ...cards].slice(0, 3);
+        p.stamp = 'Boardroom'; p.title = `${club(S.job.clubId).name} want you to stay`; p.text = `A ${g} grade as caretaker${last.won.length ? ' and silverware' : ''}. The board offers you the job on a permanent basis, or you can take your rising stock elsewhere.`;
+        return p;
+      }
+      p.title = 'Caretaker spell over'; p.text = 'You steadied the ship. The board has hired a permanent manager, but your stock has risen.'; return p;
     }
     if (S.job.role === 'assistant') {
       S.job.asstCycles = (S.job.asstCycles || 0) + 1;
@@ -1070,7 +1080,7 @@
     const card = p.cards[i];
     if (card.type === 'retire') { S.done = true; S.pending = { kind: 'end' }; S.endReason = 'chose'; S.endText = `You retired at ${S.mgr.age}.`; finishCareer(); return { retired: true }; }
     if (card.type === 'sabbatical') { S.job = null; return {}; }
-    if (card.type === 'stay') S.job.trust = clamp(S.job.trust + 2, 0, 100);
+    if (card.type === 'stay') S.job.trust = clamp(card.permanent ? Math.max(S.job.trust, 62) : S.job.trust + 2, 0, 100);
     else { startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card); if (card.type === 'assistant' && S.mgr.age >= 50) S.flags.caretaker = false; }
     return {};
   }
