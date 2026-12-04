@@ -1177,22 +1177,42 @@
     save(); return true;
   }
   let preseason = null;
-  function setFormation(f) { if ((!busy || preseason) && changeFormation(f)) { if (preseason) { renderShapes(); renderCard(); } else renderAll(); } }
-  // After signing as head coach: pick a shape for the new squad, then kick off the first season.
+  function setFormation(f) { if ((!busy || preseason) && changeFormation(f)) { if (preseason) { renderPreseason(); renderCard(); } else renderAll(); } }
+  // Match edge a shape gives at a club: squad fit plus whether it suits your style.
+  const shapeEdge = (c, f) => shapeBonus(c, f) + (D.PHILOSOPHIES[S.mgr.phil].likes.includes(f) ? 1 : -1) * BAL.mgrScale;
+  const signed = v => (v >= 0 ? '+' : '') + v.toFixed(1);
+  // After signing as head coach: a tactics board to pick the shape for the new squad, then kick off.
   function preseasonStep(c) {
     return new Promise(res => {
-      preseason = res;
-      const box = $('#desk'); box.innerHTML = ''; box.classList.remove('dim'); $('#shapes').classList.remove('dim');
-      const go = h('button', { type: 'button', class: 'btn kickoff', onclick: () => { preseason = null; res(); } }, 'Kick off the season ▶');
-      box.append(h('div', { class: 'memo memo-offer preseason' }, h('header', {}, h('span', { class: 'stamp' }, 'Pre-season'), h('small', {}, `Age ${S.mgr.age}`)),
-        h('h3', {}, `Pre-season at ${c.name}`),
-        h('p', { class: 'dtext' }, `Pick your formation before the first game. Each shape shows how well it fits this squad (★ is the best fit). You can change it again any time between seasons.`),
-        go));
-      renderShapes();
-      const sh = $('#shapes'); if (sh && sh.scrollIntoView) sh.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      go.focus({ preventScroll: true });
+      preseason = { res, c };
+      $('#desk').classList.remove('dim'); $('#shapes').hidden = true;
+      renderPreseason();
+      const d = $('#desk'); if (d.scrollIntoView) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
   }
+  function renderPreseason() {
+    if (!preseason) return; const { c } = preseason; const box = $('#desk'); box.innerHTML = '';
+    const m = S.mgr; const f = m.formation; const likes = D.PHILOSOPHIES[m.phil].likes; const best = Object.keys(D.FORMATIONS).reduce((b2, k) => (shapeEdge(c, k) > shapeEdge(c, b2) + 1e-9 ? k : b2), f); const L = league(c);
+    const edge = shapeEdge(c, f); const units = unitRatings(c, f);
+    const go = h('button', { type: 'button', class: 'ps-go', onclick: e => { e.stopPropagation(); const r = preseason.res; preseason = null; $('#shapes').hidden = false; hurry = false; r(); } },
+      h('span', {}, 'Kick off the season'), h('b', {}, '▶'));
+    const verdict = f === best ? ['★ Best choice here', 'good'] : edge >= 0.2 ? ['Strong choice', 'good'] : edge > -0.2 ? ['Workable', ''] : ['Costs you on the pitch', 'bad'];
+    box.append(h('section', { class: 'preseason', style: `--club:${c.p};--club2:${c.s}` },
+      h('header', { class: 'ps-head' }, shield(c, 44),
+        h('div', { class: 'grow' }, h('small', { class: 'ps-eyebrow' }, 'Pre-season · pick your shape'), h('b', {}, c.name),
+          h('span', { class: 'ps-meta' }, `${L.name} · Squad ${c.q} · Target: ${expectationLabel(c)}`))),
+      h('div', { class: 'ps-main' },
+        h('div', { class: 'ps-pitch' }, miniPitch(f, c.p, '#ffffff'), h('span', { class: 'ps-shape' }, f)),
+        h('div', { class: 'ps-side' },
+          h('div', { class: 'ps-edge ' + (edge >= 0.2 ? 'up' : edge <= -0.2 ? 'down' : '') }, h('small', {}, 'Match edge'), h('b', {}, signed(edge)), h('em', { class: verdict[1] }, verdict[0])),
+          h('div', { class: 'ps-units' }, units.map(u => h('div', { class: 'ps-unit' }, h('small', {}, u.k.toUpperCase()), h('div', { class: 'ps-bar' }, h('i', { style: `width:${clamp((u.v - 20) / 79 * 100, 4, 100)}%` })), h('b', {}, String(u.v))))),
+          h('p', { class: 'ps-note' }, likes.includes(f) ? `Suits your ${D.PHILOSOPHIES[m.phil].name.toLowerCase()} style.` : `Not a natural ${D.PHILOSOPHIES[m.phil].name.toLowerCase()} shape.`, ' You can change it between seasons.'))),
+      h('div', { class: 'ps-grid', role: 'group', 'aria-label': 'Choose a formation' }, Object.keys(D.FORMATIONS).map(k => { const e = shapeEdge(c, k);
+        return h('button', { type: 'button', class: 'ps-tile' + (k === f ? ' on' : '') + (likes.includes(k) ? ' liked' : ''), 'aria-pressed': String(k === f), onclick: ev => { ev.stopPropagation(); setFormation(k); } },
+          k === best ? h('span', { class: 'ps-star' }, '★') : null, miniPitch(k, k === f ? '#0b1220' : '#e2e8f0', k === f ? '#fff' : '#0b1220'), h('b', {}, k), h('em', { class: e >= 0.2 ? 'up' : e <= -0.2 ? 'down' : '' }, signed(e))); })),
+      go));
+  }
+
 
   // ---------- Career view ----------
   // Layout follows the reference loop: a manager card whose numbers count up after
@@ -2143,7 +2163,7 @@
       tip.style.left = `${r.left + r.width / 2}px`; tip.style.top = `${r.bottom + 8}px`; tip.classList.add('on');
     });
     document.addEventListener('scroll', () => tip.classList.remove('on'), { passive: true });
-    document.addEventListener('pointerdown', e => { if (busy && !e.target.closest('.shootout, .minigame, .talk')) hurry = true; });
+    document.addEventListener('pointerdown', e => { if (busy && !preseason && !e.target.closest('.shootout, .minigame, .talk, .preseason')) hurry = true; });
     renderQuick(); renderStart();
   });
 

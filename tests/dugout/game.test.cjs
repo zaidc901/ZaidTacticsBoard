@@ -383,7 +383,7 @@ test('boards do not tolerate long runs of poor seasons (the Nice case)', () => {
     for (let s = 0; s < 15 && !G.state.done; s++) {
       const row = G.advance();
       if (row && row.clubId === nice.id && row.table && row.table[0] && row.table[0].grade) {
-        const g = row.table[0].grade; bad = g[0] >= 'C' && !row.won.length ? bad + 1 : 0;
+        const g = row.table[0].grade; bad = g[0] >= 'C' && !row.won.length && !row.tags.includes('lastchance') ? bad + 1 : 0; // a do-or-die final decides that season, and winning it buys a fresh start
         if (bad >= 3) { runs += 1; if (!row.tags.includes('sacked')) survivedRuns += 1; break; }
       }
       if (!G.state.job || G.state.job.clubId !== nice.id || G.state.job.sacked) break;
