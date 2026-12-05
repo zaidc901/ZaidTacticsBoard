@@ -918,6 +918,26 @@
     if (to) { R.clubId = to; rivalJoin(R, to, S.mgr.age); line += ` ${why} ${club(to).name}.`; R.moves = (R.moves || 0) + 1; }
     R.news = line;
   }
+  // The rival's biggest moment of the season, if any, becomes a cutscene after your own season.
+  function rivalMoment(row, before, mine) {
+    const R = S.rival; if (!R || !R.clubId) return null;
+    const nm = R.name.split(' ')[0]; const you = S.job ? club(S.job.clubId) : null; const rc = club(R.clubId);
+    const base = { p: you ? you.p : '#334155', s: you ? you.s : '#e2e8f0', clubId: you ? you.id : null, other: rc.id };
+    const news = R.news || '';
+    if (R.trophies.length > before.cups) {
+      const t = R.trophies[R.trophies.length - 1]; const big = t.type === 'continental' || t.type === 'league';
+      if (big || rnd() < 0.7) return { kind: 'rivaltv', caption: `${nm} lifts the ${t.type === 'league' ? t.name + ' title' : t.name} with ${t.club}. You watch it on TV.`, o: { ...base, trophy: { type: t.type, name: t.name, league: rc.league } } };
+    }
+    if (news.includes('Sacked, then hired by')) { const old = club(before.clubId); return { kind: 'rivalsacked', caption: `${nm} is sacked by ${old.name}. You allow yourself a smile.`, o: { ...base, other: old.id } }; }
+    if (news.includes('your old club')) return { kind: 'rivalface', caption: `${nm} takes over your old club, ${rc.name}`, o: base };
+    if (before.role === 'assistant' && R.role === 'head') return { kind: 'rivalface', caption: `${nm} leaves the staff to take charge of ${rc.name}`, o: base };
+    if (news.includes('Poached by') && before.clubId && rc.q >= club(before.clubId).q + 3 && rnd() < 0.7) return { kind: 'rivalface', caption: `${nm} lands the ${rc.name} job`, o: base };
+    if (row.h2h && mine && R.last && (mine.pos <= 2 || R.last.pos <= 2 || rnd() < 0.45)) {
+      const won = row.h2h === 'win';
+      return { kind: 'rivalhandshake', won, caption: won ? `Full time on the season: you finish ${ordinal(mine.pos)}, ${nm} ${ordinal(R.last.pos)}. Bragging rights are yours.` : `${nm} finishes ${ordinal(R.last.pos)}, you ${ordinal(mine.pos)}. He will not let you forget it.`, o: { ...base, won, myPos: mine.pos, hisPos: R.last.pos } };
+    }
+    return null;
+  }
   function runCycle() {
     const job = S.job; const startAge = S.mgr.age; const startRep = S.mgr.rep;
     if (has('motivator') && !job.seasons) S.form += 1;
@@ -946,9 +966,11 @@
     row.league = club(job.clubId).league;
     row.headline = headline(row);
     if (S.rival) {
+      const before = { clubId: S.rival.clubId, role: S.rival.role, cups: S.rival.trophies.length };
       rivalTick((row.table || []).slice(-1)[0]); row.rival = S.rival.news;
       const mine = (row.table || []).slice(-1)[0]; const L2 = S.rival.last;
       if (mine && L2 && job.role === 'head' && L2.league === mine.league && !row.tags.includes('sacked')) { row.rival += mine.pos < L2.pos ? ' You finished above them.' : ' They finished above you.'; row.h2h = mine.pos < L2.pos ? 'win' : 'loss'; }
+      row.rivalScene = rivalMoment(row, before, mine);
     }
     S.rows.push(row);
     if (job.role === 'head') ['P', 'W', 'D', 'L'].forEach(k => { S.totals[k] += row[k]; });
@@ -1677,6 +1699,7 @@
     if (row.tags.includes('saved')) await phoneCall('extend');
     else if (row.tags.includes('ultfail')) await phoneCall('sack');
     else if (row.tags.includes('sacked') && rc) await showScene('sacked', `Clearing your desk at ${rc.name}`, {});
+    if (row.rivalScene) { await wait(250); await showScene(row.rivalScene.kind, row.rivalScene.caption, row.rivalScene.o); }
     $('#desk').classList.remove('dim'); $('#shapes').classList.remove('dim');
     renderDesk(); renderShapes(); renderCard(); renderRival(); floatDelta(0); hideSkipHint();
     busy = false; hurry = false;
@@ -2003,6 +2026,36 @@
           <rect x="140" y="150" width="360" height="56" rx="6" fill="#1f2937"/>${[175, 230, 285, 340, 395, 450].map(x2 => `<rect x="${x2}" y="168" width="40" height="30" rx="5" fill="${p}" opacity=".85"/>`).join('')}
           ${o.boss ? him(380, 238, 0.9, { pose: 'one' }) + you(262, 238, 0.86, { pose: 'down' }) : you(262, 238, 0.9, { pose: 'down' }) + him(380, 238, 0.9, { pose: 'down' })}
           <path d="M120 150 Q320 96 520 150 L520 160 Q320 108 120 160z" fill="#bfdbfe" opacity=".35" stroke="#e2e8f0" stroke-width="2"/>`;
+      } else if (kind === 'rivaltv') {
+        const cup = o.trophy ? place(A.trophySvg(o.trophy, 40), 342, 60, 34, 41) : '';
+        const theirs = o.other ? club(o.other) : null;
+        let tape = ''; for (let k = 0; k < 18; k++) tape += `<rect class="tick t${k % 4}" x="${232 + (k * 23) % 176}" y="${40 + (k * 13) % 30}" width="3" height="6" fill="${['#fcd34d', '#f8fafc', theirs ? theirs.p : '#ef4444', '#60a5fa'][k % 4]}"/>`;
+        body = `<defs>${grad('room', '#1e1b4b', '#0b1020')}<radialGradient id="glow${n}"><stop offset="0" stop-color="#fbbf24" stop-opacity=".4"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient></defs>
+          <rect width="640" height="260" fill="url(#room${n})"/><ellipse cx="320" cy="96" rx="230" ry="110" fill="url(#glow${n})"/>
+          <rect x="222" y="34" width="196" height="112" rx="8" fill="#020617" stroke="#334155" stroke-width="4"/><rect x="230" y="42" width="180" height="96" fill="${theirs ? theirs.p : '#7f1d1d'}"/>
+          <g transform="translate(0 0)">${figureSvg(300, 136, 0.55, { look: rl, pose: 'up', tie: '#475569' })}</g>${cup}${tape}
+          <rect x="234" y="120" width="172" height="16" fill="#0f172a" opacity=".85"/><text x="320" y="132" text-anchor="middle" font-size="10" font-weight="900" fill="#fde68a" font-family="system-ui">LIVE · ${nm.toUpperCase().slice(0, 10)} LIFTS THE TROPHY</text>
+          <rect x="300" y="146" width="40" height="10" fill="#334155"/>
+          <rect x="110" y="168" width="420" height="40" rx="14" fill="#7c2d12"/><rect x="96" y="160" width="40" height="70" rx="14" fill="#9a3412"/><rect x="504" y="160" width="40" height="70" rx="14" fill="#9a3412"/>
+          ${figureSvg(320, 246, 0.62, { tie: p, pose: 'box' })}<rect x="110" y="222" width="420" height="20" rx="8" fill="#9a3412"/>${tag(320, 236, 'You')}`;
+      } else if (kind === 'rivalsacked') {
+        let rain = ''; for (let k = 0; k < 60; k++) rain += `<path class="rain r${k % 3}" d="M${(k * 37) % 660} ${(k * 53) % 260}l-8 18" stroke="#93c5fd" stroke-width="1.6" opacity=".6"/>`;
+        const box = `<g transform="translate(0 -70)"><path d="M-26 0h52l-5 34h-42z" fill="#b45309"/><path d="M-26 0l8 -8h36l8 8z" fill="#d97706"/><circle cx="-8" cy="-6" r="7" fill="#16a34a"/><rect x="4" y="-12" width="10" height="12" rx="2" fill="#f8fafc"/></g>`;
+        const old = o.other ? club(o.other) : null;
+        body = `<defs>${grad('night', '#020617', '#1e293b')}</defs><rect width="640" height="260" fill="url(#night${n})"/>
+          <rect x="300" y="40" width="300" height="150" fill="#0f172a" stroke="#1e293b" stroke-width="4"/>${old ? place(shieldSvg(old), 425, 62, 50, 58) : ''}<rect x="420" y="130" width="60" height="60" fill="#111827"/>
+          <rect y="180" width="640" height="80" fill="#0b1120"/>
+          ${figureSvg(450, 236, 0.85, { look: rl, pose: 'box', tie: '#475569', extra: box })}${tag(450, 236, nm, true)}
+          <rect x="60" y="90" width="150" height="100" rx="10" fill="#1e293b" stroke="#334155" stroke-width="3"/><rect x="70" y="100" width="130" height="70" fill="#38bdf8" opacity=".25"/>
+          ${figureSvg(135, 190, 0.5, { tie: p, pose: 'one' })}${tag(135, 190, 'You')}${rain}`;
+      } else if (kind === 'rivalhandshake') {
+        const mine = o.clubId ? club(o.clubId) : null; const theirs = o.other ? club(o.other) : null;
+        let stand = ''; for (let r = 0; r < 5; r++) for (let k = 0; k < 34; k++) stand += `<circle cx="${8 + k * 19 + (r % 2) * 9}" cy="${18 + r * 17}" r="6" fill="${k < 17 ? (mine ? mine.p : p) : (theirs ? theirs.p : '#7f1d1d')}" opacity=".7"/>`;
+        body = `<defs>${grad('pitch', '#15803d', '#166534')}</defs><rect width="640" height="260" fill="#0f172a"/>${stand}
+          <rect y="100" width="640" height="160" fill="url(#pitch${n})"/><path d="M320 100 v160" stroke="#f8fafc" stroke-width="2" opacity=".55"/><circle cx="320" cy="200" r="46" stroke="#f8fafc" stroke-width="2" fill="none" opacity=".55"/>
+          <rect x="220" y="36" width="200" height="32" rx="6" fill="#0f172a" stroke="#fde68a" stroke-width="2"/><text x="320" y="57" text-anchor="middle" font-size="13" font-weight="900" fill="#fff" font-family="system-ui">${mine ? mine.short : 'YOU'} ${ordinal(o.myPos || 1)} · ${ordinal(o.hisPos || 2)} ${theirs ? theirs.short : ''}</text>
+          ${figureSvg(240, 238, 0.95, { tie: p, pose: o.won ? 'up' : 'down' })}${figureSvg(400, 238, 0.95, { look: rl, tie: '#475569', pose: o.won ? 'down' : 'up' })}
+          ${tag(240, 236, 'You')}${tag(400, 236, nm, true)}`;
       } else if (kind === 'rivalbooth') {
         body = `<defs>${grad('wood', '#78350f', '#451a03')}${grad('hall', '#1e3a8a', '#0f172a')}</defs><rect width="640" height="260" fill="url(#wood${n})"/>
           <rect x="40" y="20" width="560" height="150" rx="10" fill="url(#hall${n})" stroke="#1c1917" stroke-width="8"/>
