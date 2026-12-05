@@ -93,6 +93,7 @@
     if (t.type === 'league') { shape = L ? L.trophy : 'classic'; kind = shape === 'plate' ? 'silver' : 'gold'; a = L ? L.a : '#1e3a8a'; b = L ? L.b : '#fbbf24'; }
     else if (t.type === 'cup') { shape = 'urn'; kind = 'silver'; a = L ? L.a : '#1e3a8a'; b = L ? L.b : '#e2e8f0'; }
     else if (t.type === 'continental') { const s = SOUTH.includes(t.country); shape = s ? 'ball' : 'ears'; kind = s ? 'gold' : 'silver'; a = s ? '#0b3d91' : '#0a1f5c'; b = s ? '#ffd400' : '#c6d4ff'; }
+    else if (t.type === 'playoff') { shape = 'urn'; kind = 'silver'; a = '#e4002b'; b = '#0b1f4d'; }
     else if (t.type === 'shield') { shape = 'tall'; kind = 'silver'; a = '#f26b00'; b = '#1f1f1f'; }
     else if (t.name && t.name !== 'World Cup') { shape = 'urn'; kind = 'gold'; a = '#0f7a3b'; b = '#f4c430'; }
     else { shape = 'globe'; kind = 'gold'; a = '#0f7a3b'; b = '#f4c430'; }

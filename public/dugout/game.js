@@ -29,6 +29,7 @@
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     ntChance: 0.08, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
+    ownGrowth: 0.3,      // your own club: extra squad growth every season from the owner's investment
     caretakerChance: 0.35, // only after the club has a poor season, so it stays rare
     giantQ: 85, giantWeight: 0.45, giantGap: 8, // how often the very biggest clubs come calling
     regionalTop: 86, smallLeagueEdge: 0.4, // regional tournaments and titles outside the top five leagues
@@ -89,7 +90,7 @@
   let hurry = false;
   let revealing = false; // true while a season's results are being revealed (keeps spoilers hidden) // set by a tap during the season animation to fast-forward it
   const wait = ms => new Promise(r => setTimeout(r, hurry ? Math.min(ms, 40) : ms));
-  const trophyName = type => ({ league: 'League titles', cup: 'Domestic cups', continental: 'Champions Cups', shield: 'Continental Shields', world: 'International' }[type]);
+  const trophyName = type => ({ league: 'League titles', cup: 'Domestic cups', continental: 'Champions Cups', shield: 'Continental Shields', playoff: 'Play-off finals', world: 'International' }[type]);
 
   // ---------- Portrait ----------
   function lum(hex) { const n = parseInt(hex.slice(1), 16); const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
@@ -126,10 +127,13 @@
     };
     const specs = glasses === 'Round' ? `<g fill="none" stroke="#111827" stroke-width="2"><circle cx="51" cy="54" r="6"/><circle cx="69" cy="54" r="6"/><path d="M57 54 h6"/></g>`
       : glasses === 'Square' ? `<g fill="#0ea5e922" stroke="#111827" stroke-width="2.2"><rect x="43" y="49" width="15" height="10" rx="2"/><rect x="62" y="49" width="15" height="10" rx="2"/><path d="M58 53 h4"/></g>` : '';
-    const mouth = beard === 'Full beard' ? '' : `<path d="M53 74 Q60 78 67 74" stroke="#7f1d1d" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
-    const face = `<rect x="52" y="72" width="16" height="17" rx="5" fill="${skin}"/><ellipse cx="38" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="82" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="60" cy="54" rx="22" ry="26" fill="${skin}"/>${hairPaths[hair] || ''}<path d="M45 46 q6 -3 11 0 M64 46 q6 -3 11 0" stroke="${hc}" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="51" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><ellipse cx="69" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><path d="M60 56 Q57 65 60 66 Q62 66 63 64" stroke="#0003" stroke-width="1.6" fill="none"/>${beards[beard] || ''}${mouth}${specs}`;
+    // The evil twin: same face, arched brows and a crooked grin.
+    const mouth = look.evil ? `<path d="M47 70 Q58 85 74 67 Q61 79 47 70Z" fill="#fff" stroke="#7f1d1d" stroke-width="1.8" stroke-linejoin="round"/><path d="M53 74.5 l.6 3 M58 76.5 v3 M63 76 l-.3 3 M68 73.5 l-.6 2.6" stroke="#7f1d1d" stroke-width=".9"/><path d="M74 67 l2.5 -2.5" stroke="#7f1d1d" stroke-width="1.8" stroke-linecap="round"/><path d="M46.5 51.2 h9 M64.5 51.2 h9" stroke="${skin}" stroke-width="3.2"/>`
+      : beard === 'Full beard' ? '' : `<path d="M53 74 Q60 78 67 74" stroke="#7f1d1d" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+    const brows = look.evil ? `<path d="M44 43 l12 5 M76 43 l-12 5" stroke="${hc}" stroke-width="2.8" fill="none" stroke-linecap="round"/>` : `<path d="M45 46 q6 -3 11 0 M64 46 q6 -3 11 0" stroke="${hc}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
+    const face = `<rect x="52" y="72" width="16" height="17" rx="5" fill="${skin}"/><ellipse cx="38" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="82" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="60" cy="54" rx="22" ry="26" fill="${skin}"/>${hairPaths[hair] || ''}${brows}<ellipse cx="51" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><ellipse cx="69" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><path d="M60 56 Q57 65 60 66 Q62 66 63 64" stroke="#0003" stroke-width="1.6" fill="none"/>${beards[beard] || ''}${mouth}${specs}`;
     if (headOnly) return `<svg viewBox="26 14 68 78">${backHair}${face}</svg>`;
-    return `<svg viewBox="0 0 120 120" class="portrait" role="img" aria-label="Manager portrait"><defs><clipPath id="${clip}"><circle cx="60" cy="60" r="60"/></clipPath></defs><g clip-path="url(#${clip})"><rect width="120" height="120" fill="${bg}"/><circle cx="60" cy="60" r="44" fill="#ffffff0d"/>${backHair}${body}<rect x="52" y="72" width="16" height="17" rx="5" fill="${skin}"/><ellipse cx="38" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="82" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="60" cy="54" rx="22" ry="26" fill="${skin}"/>${hairPaths[hair] || ''}<path d="M45 46 q6 -3 11 0 M64 46 q6 -3 11 0" stroke="${hc}" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="51" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><ellipse cx="69" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><path d="M60 56 Q57 65 60 66 Q62 66 63 64" stroke="#0003" stroke-width="1.6" fill="none"/>${beards[beard] || ''}${mouth}${specs}</g></svg>`;
+    return `<svg viewBox="0 0 120 120" class="portrait" role="img" aria-label="Manager portrait"><defs><clipPath id="${clip}"><circle cx="60" cy="60" r="60"/></clipPath></defs><g clip-path="url(#${clip})"><rect width="120" height="120" fill="${bg}"/><circle cx="60" cy="60" r="44" fill="#ffffff0d"/>${backHair}${body}<rect x="52" y="72" width="16" height="17" rx="5" fill="${skin}"/><ellipse cx="38" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="82" cy="56" rx="4" ry="6" fill="${skin}"/><ellipse cx="60" cy="54" rx="22" ry="26" fill="${skin}"/>${hairPaths[hair] || ''}${brows}<ellipse cx="51" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><ellipse cx="69" cy="54" rx="2.3" ry="2.6" fill="#1f2937"/><path d="M60 56 Q57 65 60 66 Q62 66 63 64" stroke="#0003" stroke-width="1.6" fill="none"/>${beards[beard] || ''}${mouth}${specs}</g></svg>`;
   }
   const portrait = (look, bg, cls = '') => h('span', { class: 'portrait-wrap ' + cls, html: portraitSvg(look, bg) });
   const randomLook = () => Object.fromEntries(Object.entries(D.LOOK).map(([k, arr]) => [k, Math.floor(rnd() * arr.length)]));
@@ -537,6 +541,76 @@
     return outs;
   }
 
+  // ---------- Promotion play-offs ----------
+  // Real formats, lightly simplified. auto: places promoted outright. seeds: the play-off places.
+  // final: 'single' (one match at a neutral ground) or 'double' (two legs). barrage: the winner then
+  // meets the 16th-placed side of the division above. seedWins: a draw sends the higher seed through.
+  const PLAYOFFS = {
+    ENG2: { auto: 2, seeds: [3, 6], name: 'Championship play-offs', final: 'single', trophy: 'Championship play-off final' },
+    ENG3: { auto: 2, seeds: [3, 6], name: 'League One play-offs', final: 'single', trophy: 'League One play-off final' },
+    ENG4: { auto: 3, seeds: [4, 7], name: 'League Two play-offs', final: 'single', trophy: 'League Two play-off final' },
+    ESP2: { auto: 2, seeds: [3, 6], name: 'Segunda play-offs', final: 'double' },
+    ESP3: { auto: 1, seeds: [2, 5], name: 'Primera Federación play-offs', final: 'double' },
+    ITA2: { auto: 2, seeds: [3, 8], name: 'Serie B play-offs', final: 'double', seedWins: true },
+    ITA3: { auto: 1, seeds: [2, 5], name: 'Serie C play-offs', final: 'double', seedWins: true },
+    GER2: { auto: 2, seeds: [3, 3], name: 'Relegation play-off', barrage: true },
+    GER3: { auto: 2, seeds: [3, 3], name: 'Relegation play-off', barrage: true },
+    FRA2: { auto: 2, seeds: [3, 5], name: 'Ligue 2 play-offs', barrage: true, ladder: true },
+    FRA3: { auto: 2, seeds: [3, 3], name: 'Barrage', barrage: true },
+    BRA2: { auto: 4 },
+  };
+  const playoffRules = key => PLAYOFFS[key] || { auto: 2 };
+  // One match: goals from each side's strength, with a small home edge.
+  function poisson(l) { let k = 0, p = 1; const e = Math.exp(-l); do { k += 1; p *= rnd(); } while (p > e && k < 10); return k - 1; }
+  const playMatch = (h, a, home = true) => [poisson(clamp(1.25 + (h.str - a.str) / 13 + (home ? 0.15 : 0), 0.25, 3.2)), poisson(clamp(1.1 + (a.str - h.str) / 13, 0.25, 3.2))];
+  // A tie of one or two legs between a (the higher seed) and b. Returns the tie with its winner.
+  function playTie(a, b, legs, seedWins) {
+    const t = { a, b, legs: [], pens: null, w: null };
+    if (legs === 2) { const [x1, y1] = playMatch(b, a); t.legs.push([y1, x1]); const [x2, y2] = playMatch(a, b); t.legs.push([x2, y2]); }
+    else { const [x, y] = playMatch(a, b, legs !== 'neutral'); t.legs.push([x, y]); }
+    const ga = t.legs.reduce((s2, l) => s2 + l[0], 0), gb = t.legs.reduce((s2, l) => s2 + l[1], 0);
+    if (ga !== gb) t.w = ga > gb ? 'a' : 'b';
+    else if (seedWins) { t.w = 'a'; t.seed = true; }
+    else { t.w = rnd() < clamp(0.5 + (a.str - b.str) / 60, 0.3, 0.7) ? 'a' : 'b'; t.pens = t.w; }
+    return t;
+  }
+  // Plays the whole bracket for a club that finished in the play-off places. Returns null otherwise.
+  function playoffSeason(c, rank, myStr) {
+    const key = c.league; const L = D.LEAGUES[key]; const R = playoffRules(key);
+    if (!L.up || !R.seeds || rank < R.seeds[0] || rank > R.seeds[1]) return null;
+    // The rest of the table: the league's other clubs, strongest first, fill the places around you.
+    const others = D.CLUBS.map(x => club(x.id)).filter(x => x.league === key && x.id !== c.id).sort((x, y) => y.q + gauss() * 3 - x.q);
+    const filler = D.CLUBS.map(x => club(x.id)).filter(x => D.LEAGUES[x.league].c === L.c && x.league !== key && x.id !== c.id).sort((x, y) => Math.abs(x.q - L.hi) - Math.abs(y.q - L.hi));
+    const at = pos => { const o = others[pos < rank ? pos - 1 : pos - 2] || filler.shift() || pick(D.CLUBS); return { id: o.id, name: o.name, short: o.short, p: o.p, s: o.s, pos, str: o.q + gauss() * 2 }; };
+    const me = { id: c.id, name: c.name, short: c.short, p: c.p, s: c.s, pos: rank, str: myStr, me: true };
+    const team = pos => (pos === rank ? me : at(pos));
+    const seeds = []; for (let k = R.seeds[0]; k <= R.seeds[1]; k++) seeds.push(team(k));
+    const rounds = []; const rk = (name, ties) => { rounds.push({ name, ties }); return ties.map(t => t[t.w]); };
+    let alive;
+    if (seeds.length === 1) alive = seeds;
+    else if (R.ladder) { // France: 4th v 5th, the winner away at 3rd
+      const [w1] = rk('Round 1', [playTie(seeds[1], seeds[2], 1, false)]);
+      alive = rk('Round 2', [playTie(seeds[0], w1, 1, false)]);
+    } else {
+      let field = seeds;
+      if (seeds.length === 6) { // Italy: 5th v 8th and 6th v 7th, then the top two join
+        const w = rk('Preliminary', [playTie(seeds[2], seeds[5], 1, true), playTie(seeds[3], seeds[4], 1, true)]).sort((x, y) => x.pos - y.pos);
+        field = [seeds[0], seeds[1], w[0], w[1]];
+      }
+      const sf = rk('Semi-finals', [playTie(field[0], field[3], 2, R.seedWins), playTie(field[1], field[2], 2, R.seedWins)]);
+      const [hi, lo] = sf.sort((x, y) => x.pos - y.pos);
+      alive = rk('Final', [playTie(hi, lo, R.final === 'single' ? 'neutral' : 2, R.seedWins)]);
+    }
+    if (R.barrage) { // against the side that finished 16th in the division above
+      const UL = D.LEAGUES[L.up]; const ups = D.CLUBS.map(x => club(x.id)).filter(x => x.league === L.up).sort((x, y) => y.q - x.q);
+      const o = ups[Math.min(ups.length - 1, UL.size - 3)] || pick(ups); const top = { id: o.id, name: o.name, short: o.short, p: o.p, s: o.s, pos: UL.size - 2, up: true, str: o.q - 3 + gauss() * 2 };
+      const t = playTie(top, alive[0], 2, false); alive = rk('Play-off vs ' + UL.name, [t]).map(x => x === top ? null : x);
+    }
+    const won = !!(alive[0] && alive[0].me);
+    const reached = rounds.filter(r => r.ties.some(t => t.a.me || t.b.me)).length;
+    return { name: R.name, trophy: R.trophy || null, rank, won, reached, rounds };
+  }
+
   // ---------- Simulation ----------
   function simulateSeason() {
     const job = S.job; const c = club(job.clubId); const L = league(c); const bg = D.BACKGROUNDS[S.mgr.bg];
@@ -595,13 +669,19 @@
     const table = { pos: rank, pts: lW * 3 + lD, W: lW, D: lD, L: lL, size: L.size, key: c.league, down: !!L.down && rank > L.size - 3, up: !!L.up && rank <= 2 };
     const tags = [];
     let patch = { lastRank: rank };
-    if (L.up && rank <= 2) { const up = D.LEAGUES[L.up]; patch = { ...patch, league: L.up, q: Math.max(c.q + 2, up.lo + 1), lastRank: undefined }; tags.push('up'); }
+    const PR = playoffRules(c.league);
+    const playoff = playoffSeason(c, rank, c.q + mgrBonus + (assistant ? 0 : S.form * BAL.formWeight * 0.5 + shapeBonus(c)));
+    if (playoff && playoff.won && playoff.trophy) won.push({ type: 'playoff', name: playoff.trophy, league: c.league });
+    const promoted = !!L.up && (rank <= PR.auto || (playoff && playoff.won));
+    table.up = promoted; if (playoff) table.playoff = playoff;
+    if (promoted) { const up = D.LEAGUES[L.up]; patch = { ...patch, league: L.up, q: Math.max(c.q + 2, up.lo + 1 + (c.own ? (up.hi - up.lo) * 0.2 : 0)), lastRank: undefined }; tags.push('up'); } // an owner reinvests after going up
     else if (L.down && rank > L.size - 3) { const dn = D.LEAGUES[L.down]; patch = { ...patch, league: L.down, q: Math.min(c.q - 2, dn.hi - 2), lastRank: undefined }; tags.push('down'); }
     else if (!assistant) {
       const growth = (rank === 1 ? 1 : 0) + (bg.develop ? 0.6 : 0) + (has('youth') ? 0.5 : 0) + (won.length ? 0.4 : 0) - (rank > exp + 4 ? 0.8 : 0);
       // Squads turn over: quality drifts back toward the club's natural level for its league.
-      const natural = clamp(clubBase(c.id).q, L.lo - 2, L.hi);
-      patch.q = clamp(c.q + growth + (natural - c.q) * 0.12, 35, 95);
+      // Your own club grows with you: the owner keeps investing, so it climbs toward the top of its league instead.
+      const natural = c.own ? (L.top ? L.hi - 15 : L.hi - 6) : clamp(clubBase(c.id).q, L.lo - 2, L.hi);
+      patch.q = clamp(c.q + growth + (c.own ? BAL.ownGrowth : 0) + (natural - c.q) * (c.own ? 0.14 : 0.12), 35, 95);
     }
     setClub(c.id, patch);
 
@@ -627,9 +707,9 @@
       let up = BAL.expGain * bg.learn * prime + (S.mgr.age < 52 ? BAL.youngGain * bg.learn : 0);
       let down = 0;
       const swing = perf * BAL.repSwing * P; if (swing > 0) up += swing * bg.learn; else down += swing;
-      won.forEach(t => { up += { league: L.top ? R.topTitle : R.title * P, cup: R.cup * Math.max(P, prestige(TF)), continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: R.shield }[t.type]; });
+      won.forEach(t => { up += { league: L.top ? R.topTitle : R.title * P, cup: R.cup * Math.max(P, prestige(TF)), continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: R.shield, playoff: R.cup * P }[t.type] || 0; });
       // Giant-killing: the further the squad sits below the usual winners, the bigger the name it makes you.
-      const ref = t => t.type === 'league' ? L.hi : t.type === 'cup' ? TF.hi : (A.isSouth(L.c) ? BAL.upsetRef[t.type] - 8 : BAL.upsetRef[t.type]);
+      const ref = t => t.type === 'playoff' ? 0 : t.type === 'league' ? L.hi : t.type === 'cup' ? TF.hi : (A.isSouth(L.c) ? BAL.upsetRef[t.type] - 8 : BAL.upsetRef[t.type]);
       const upset = won.reduce((a, t) => a + (ref(t) ? BAL.upset * clamp((ref(t) - c.q - 4) / 12, 0, 1.5) * (t.type === 'league' && !L.top ? P : 1) : 0), 0);
       if (tags.includes('up')) up += R.promotion * Math.max(P, 0.5);
       if (tags.includes('down')) down -= R.relegation;
@@ -647,13 +727,13 @@
     if (!assistant) {
       // Big clubs expect results: bad seasons cost far more trust and the sack comes sooner.
       // The board judges the season by its grade and remembers bad runs. Big clubs react harder.
-      const gScore = (exp - rank) / Math.max(1, L.size - 1) * 10 + won.reduce((a, t) => a + ({ league: 4, cup: 2, continental: 5, shield: 2 }[t.type] || 0), 0) + (tags.includes('up') ? 3 : 0) - (tags.includes('down') ? 4 : 0);
+      const gScore = (exp - rank) / Math.max(1, L.size - 1) * 10 + won.reduce((a, t) => a + ({ league: 4, cup: 2, continental: 5, shield: 2, playoff: 1 }[t.type] || 0), 0) + (tags.includes('up') ? 3 : 0) - (tags.includes('down') ? 4 : 0);
     table.grade = gradeOf(gScore); table.target = Math.round(exp); table.league = L.name;
       const pressure = clamp((c.q - BAL.pressureFrom) / 12, 0, 1.3); const miss = rank - exp;
       const gradeTrust = { 'A+': 12, A: 9, 'A-': 6, 'B+': 4, B: 2, 'B-': 0, 'C+': -4, C: -8, 'C-': -12, D: -22, F: -32 }[table.grade];
       job.badRun = table.grade[0] >= 'C' && table.grade !== 'C+' ? (job.badRun || 0) + 1 : 0; // a C+ is a warning, not a bad season
       job.trust += (gradeTrust < 0 ? gradeTrust * (1 + pressure) : gradeTrust) - (job.badRun >= 2 ? BAL.badRunCost * job.badRun : 0);
-      job.trust += won.reduce((a, t) => a + ({ league: 28, cup: 10, continental: 32, shield: 14 }[t.type]), 0) + (tags.includes('up') ? 25 : 0) - (tags.includes('down') ? 45 : 0) - (miss > 1 ? miss * BAL.missCost * pressure : 0) + (has('loyalist') && job.seasons >= 2 ? 4 : 0);
+      job.trust += won.reduce((a, t) => a + ({ league: 28, cup: 10, continental: 32, shield: 14, playoff: 6 }[t.type] || 0), 0) + (tags.includes('up') ? 25 : 0) - (tags.includes('down') ? 45 : 0) - (miss > 1 ? miss * BAL.missCost * pressure : 0) + (has('loyalist') && job.seasons >= 2 ? 4 : 0);
       if (job.ultimatum) {
         job.ultimatum = false;
         if (rank <= exp + 0.5 || won.length) { job.trust = Math.max(job.trust, 38); tags.push('saved'); } else { sacked = true; tags.push('ultfail'); }
@@ -754,14 +834,24 @@
     const sameCountry = pool.filter(x => D.LEAGUES[x.league].c === (S.job ? D.LEAGUES[club(S.job.clubId).league].c : (home && home.code)));
     return pick(local.length && rnd() < 0.35 ? local : sameCountry.length && rnd() < 0.5 ? sameCountry : pool).id;
   }
+  // Founder easter egg: your lookalike evil twin starts his own club, AFC <your name>, in your division.
+  function makeBrother(mine) {
+    const last = S.mgr.last || 'Manager'; const id = 'evil-' + mine.league;
+    S.custom[id] = { id, name: 'AFC ' + last, short: ('A' + mine.short).slice(0, 3), league: mine.league, q: mine.q, p: '#111111', s: '#dc2626', profile: pick(Object.keys(D.PHILOSOPHIES)), own: true, evil: true };
+    setClub(id, { league: mine.league, q: mine.q });
+    const first = pick(['Damien', 'Victor', 'Lucian', 'Dexter', 'Silas', 'Mordecai', 'Vance', 'Draven']);
+    S.rival = { name: `${first} ${last}`, nation: S.mgr.nation, look: { ...S.mgr.look, evil: true }, brother: true, rep: S.mgr.rep, talent: 0.35, peakAge: 58, peak: S.mgr.rep, clubId: id, trophies: [], news: `Your twin brother ${first} has bought a club to spite you: ${S.custom[id].name}, same division.`, last: null, path: [], seasons: [] };
+    rivalJoin(S.rival, id, S.mgr.age);
+  }
   function rivalJoin(R, id, age) { if (!id) return; R.path = R.path || []; const last = R.path[R.path.length - 1]; if (last && last.clubId === id) return; if (last) last.to = age; R.path.push({ clubId: id, from: age, to: age }); }
-  function rivalTick() {
+  function rivalTick(myT = null) {
     const R = S.rival; if (!R) return;
     if (!R.clubId) { R.clubId = rivalClub(R, R.rep - 2); rivalJoin(R, R.clubId, S.mgr.age - 1); }
     if (!R.clubId) return;
     const rc = club(R.clubId); const RL = league(rc); const ex = expectedRank(rc);
     const eff = rc.q + BAL.rivalEdge + gauss() * 1.6;
-    const rank = 1 + leagueRivals(rc).filter(q => q + gauss() * BAL.rivalNoise > eff).length;
+    let rank = 1 + leagueRivals(rc).filter(q => q + gauss() * BAL.rivalNoise > eff).length;
+    if (myT && myT.key === rc.league && myT.pos === rank) rank += rank < RL.size ? 1 : -1; // two clubs cannot share a place
     const won = [];
     if (rank === 1) won.push({ type: 'league', name: RL.name });
     if (rnd() < (rank <= 3 ? 0.07 : 0.025)) won.push({ type: 'cup', name: A.CUPS[RL.c] || 'Cup' });
@@ -776,6 +866,15 @@
     let line = `${R.name}'s ${rc.name} finished ${ordinal(rank)} (${RL.name})` + (won.length ? ` and won the ${won.map(t => t.type === 'league' ? t.name + ' title' : t.name).join(' and the ')}` : '') + '.';
     // Moves: sacked after a flop, poached after a great season, or your old club comes calling.
     let to = null, why = '';
+    if (R.brother) { // the twin owns his club: it climbs and falls with him, and he never leaves
+      const PR = playoffRules(rc.league); const upNow = RL.up && (rank <= PR.auto || (PR.seeds && rank >= PR.seeds[0] && rank <= PR.seeds[1] && rnd() < 0.3));
+      if (upNow) { const U = D.LEAGUES[RL.up]; setClub(rc.id, { league: RL.up, q: Math.max(rc.q + 2, U.lo + 1 + (U.hi - U.lo) * 0.2) }); line += ` Promoted to the ${U.name}.`; }
+      else if (RL.down && rank > RL.size - 3) { const Dn = D.LEAGUES[RL.down]; setClub(rc.id, { league: RL.down, q: Math.min(rc.q - 2, Dn.hi - 2) }); line += ` Relegated to the ${Dn.name}.`; }
+      else { const nat = RL.top ? RL.hi - 15 : RL.hi - 6; setClub(rc.id, { q: clamp(rc.q + BAL.ownGrowth + (rank === 1 ? 1 : 0) + (nat - rc.q) * 0.14, 35, 95) }); }
+      (R.seasons = R.seasons || []).push({ age: S.mgr.age - 1, clubId: rc.id, league: rc.league, pos: rank, won: won.map(t => t.type), rep: Math.round(R.rep) });
+      if (R.path && R.path.length) R.path[R.path.length - 1].to = S.mgr.age - 1;
+      R.news = line.replace(R.name + "'s ", 'Your evil twin ' + R.name.split(' ')[0] + "'s "); return;
+    }
     if (rank > ex + 4 && rnd() < 0.6) { to = rivalClub(R, R.rep - 6); why = 'Sacked, then hired by'; R.rep = clamp(R.rep - 1.5, 30, 96); }
     else if (S.lastLeft && S.lastLeft !== R.clubId && Math.abs(club(S.lastLeft).q - R.rep) < 10 && rnd() < 0.4) { to = S.lastLeft; why = 'Now in charge of your old club,'; S.lastLeft = null; }
     else if (R.rep > rc.q + 2 && rnd() < (won.length ? 0.45 : 0.18)) { to = rivalClub(R, R.rep + 1); why = 'Poached by'; }
@@ -812,7 +911,7 @@
     row.league = club(job.clubId).league;
     row.headline = headline(row);
     if (S.rival) {
-      rivalTick(); row.rival = S.rival.news;
+      rivalTick((row.table || []).slice(-1)[0]); row.rival = S.rival.news;
       const mine = (row.table || []).slice(-1)[0]; const L2 = S.rival.last;
       if (mine && L2 && job.role === 'head' && L2.league === mine.league && !row.tags.includes('sacked')) { row.rival += mine.pos < L2.pos ? ' You finished above them.' : ' They finished above you.'; row.h2h = mine.pos < L2.pos ? 'win' : 'loss'; }
     }
@@ -846,6 +945,7 @@
     if (t.includes('world')) { const w = r.cups.find(x => x.type === 'world'); return `${nationBy(r.nt || S.mgr.nation).name} win the ${w ? w.name : 'tournament'}, and ${N} is the hero`; }
     if (t.includes('league') && t.includes('cup')) return `Double! ${c.own ? c.name : N + "'s " + c.name} sweep the board`;
     if (t.includes('league')) return pick([`Champions! ${N} guides ${c.name} to the ${L.name} title`, `${c.short} crowned kings as ${N} delivers the title`]);
+    { const po = (r.table || []).map(x => x.playoff).filter(Boolean).pop(); if (po && po.won && r.tags.includes('up')) return pick([`Play-off heroes: ${N} takes ${c.name} up through the ${po.name}`, `${c.name} win the ${po.name}, and ${N} is going up`]); }
     if (r.tags.includes('up')) return `Promotion party: ${N} takes ${c.name} up`;
     if (r.tags.includes('sacked')) return `${N} sacked by ${c.name} after ${ordinal(r.best)}-place finish`;
     if (r.tags.includes('down')) return `Relegated: ${c.name} lose their ${((r.table || []).slice(-1)[0] || {}).league || L.name} place`;
@@ -913,7 +1013,7 @@
     return fresh;
   }
   function legacy() {
-    const weights = { league: 12, cup: 5, continental: 25, shield: 8, world: 30 };
+    const weights = { league: 12, cup: 5, continental: 25, shield: 8, playoff: 3, world: 30 };
     const trophyScore = S.trophies.reduce((a, t) => a + (weights[t.type] || 0) * (t.type === 'league' && t.clubId && D.LEAGUES[clubBase(t.clubId).league].top ? 1.3 : 1), 0);
     const goalScore = (S.goals || []).filter(g => g.done).reduce((a, g) => a + GOAL_REWARD[g.tier], 0);
     const score = Math.round(trophyScore + S.mgr.peak * 2 + S.totals.W / 10 + S.promotions * 4 + goalScore);
@@ -1016,6 +1116,7 @@
     const c = club(clubId); const bg = D.BACKGROUNDS[S.mgr.bg];
     S.job = { clubId, role, owner: !!card.owner, trust: card.trust || (62 + bg.trust - (c.q > S.mgr.rep + 4 ? 8 : 0) + (has('motivator') ? 6 : 0) - (has('disciplinarian') ? 5 : 0)), sacked: false, seasons: 0, pay: card.pay || 1 };
     if (card.pay > 1) S.flags.bigmoney = true;
+    if (card.owner && S.origin === 'founder' && !(S.rival && S.rival.brother)) makeBrother(c);
     S.squad = null;
   }
   // Pure state change for a decision. Returns { flash, skip, retired }.
@@ -1497,6 +1598,8 @@
       renderCard();
       if (card.type === 'head' && !skip && S.job && S.job.clubId === c.id) { await preseasonStep(c); renderCard(); }
     }
+    // Your own club: every summer the owner (you) puts money into the squad.
+    if (card && card.type === 'stay' && !skip && S.job && S.job.owner && S.mode !== 'simple' && (S.ownBudget = !S.ownBudget)) { await playMinigame(club(card.clubId), 'signing', true); renderCard(); } // every other summer
     await wait(reduceMotion ? 150 : flash ? 1100 : 380);
     if (skip) { save(); if (S.phone) { const k = S.phone; S.phone = null; if (k === 'sack') await showScene('sacked', 'Clearing your desk', {}); await phoneCall(k); } busy = false; renderAll(); return; }
     const lbl = $('#now-label');
@@ -1507,6 +1610,7 @@
     const before = snapshot(); const had = S.trophies.length; const hadAwards = S.awards.length; const tierBefore = tier(before.rep);
     const row = advance(); save();
     if (S.mode !== 'simple' && !reduceMotion && row && row.table && row.table.length && !row.sabbatical) await seasonTicker(row);
+    if (S.mode !== 'simple' && row && (row.table || []).some(t => t.playoff)) await playPlayoffs(row);
     const after = snapshot();
     revealing = true; renderCard(before, had, hadAwards); renderTable(true); const rolled = rollPositions();
     await tween(before, after, 1500); await rolled; revealing = false; renderReport(); renderRival();
@@ -1516,7 +1620,7 @@
     if (row.won.includes('league')) slam('Champions', 'gold');
     else if (row.tags.includes('sacked')) slam('Sacked', 'bad');
     else if (row.tags.includes('down')) slam('Relegated', 'bad');
-    else if (row.tags.includes('up')) slam('Promoted', 'good');
+    else if (row.tags.includes('up') && !(S.mode !== 'simple' && (row.table || []).some(t => t.playoff && t.playoff.won))) slam('Promoted', 'good');
     const tierAfter = tier(after.rep);
     if (tierAfter !== tierBefore && after.rep > before.rep) { setTimeout(() => showToast('▲', 'Reputation up', tierName(after.rep) + ' manager'), 300); const b = $('#mcard .rep-badge'); if (b) b.classList.add('shine'); }
     await wait(reduceMotion ? 0 : row.won.length ? 1100 : 450);
@@ -1596,9 +1700,9 @@
 
   // ---------- New-job mini-games ----------
   // One quick, single-tap game each time you take charge of a new club.
-  function playMinigame(c) {
+  function playMinigame(c, force = null, owner = false) {
     return new Promise(resolve => {
-      const kind = pick(['negotiate', 'press', 'signing']);
+      const kind = force || pick(['negotiate', 'press', 'signing']);
       const box = $('#desk');
       const memo = h('article', { class: 'memo minigame memo-offer' });
       const result = h('div', { class: 'mg-result' });
@@ -1642,15 +1746,15 @@
         setTimeout(() => { if (!answered) { answered = true; buttons.forEach(b => { b.disabled = true; }); finish('Lost for words', { trust: -3 }, false); } }, reduceMotion ? 8000 : 5200);
       } else {
         const pos = ['ST', 'CAM', 'CB', 'LW', 'CM', 'GK', 'RB'];
-        const deals = [{ t: 'Superstar', q: 5, rep: 1, good: true }, { t: 'Solid pro', q: 3, good: true }, { t: 'Squad player', q: 1, good: null }].sort(() => rnd() - 0.5);
+        const deals = (owner ? [{ t: 'Superstar', q: 3, rep: 1, good: true }, { t: 'Solid pro', q: 2, good: true }, { t: 'Squad player', q: 1, good: null }] : [{ t: 'Superstar', q: 5, rep: 1, good: true }, { t: 'Solid pro', q: 3, good: true }, { t: 'Squad player', q: 1, good: null }]).sort(() => rnd() - 0.5);
         const names = deals.map(() => `${String.fromCharCode(65 + Math.floor(rnd() * 26))}. ${pick(SURNAMES)} · ${pick(pos)}`);
         let picked = false;
         const cards = deals.map((d, k) => h('button', { type: 'button', class: 'mg-card', onclick: () => {
           if (picked) return; picked = true;
-          cards.forEach((el, j) => { el.disabled = true; el.classList.add('flipped', deals[j].q >= 5 ? 'star' : deals[j].q >= 3 ? 'solid' : 'flop'); if (j === k) el.classList.add('mine'); });
+          cards.forEach((el, j) => { el.disabled = true; el.classList.add('flipped', deals[j].t === 'Superstar' ? 'star' : deals[j].t === 'Solid pro' ? 'solid' : 'flop'); if (j === k) el.classList.add('mine'); });
           setTimeout(() => finish(d.t + ' signed', { q: d.q, rep: d.rep || 0 }, d.good), reduceMotion ? 50 : 700);
         } }, h('span', { class: 'mg-back' }, '?'), h('span', { class: 'mg-front' }, h('b', {}, deals[k].t), h('small', {}, names[k]), h('em', {}, deals[k].q ? `Squad +${deals[k].q}` : 'Squad +0'))));
-        memo.append(...head('Deadline day', 'Your marquee signing', 'The chairman found money for one player. Every file is an upgrade; one is a superstar.'), h('div', { class: 'mg-cards' }, cards), result);
+        memo.append(...head(owner ? 'Owner’s budget' : 'Deadline day', owner ? 'Summer transfer budget' : 'Your marquee signing', owner ? 'It is your club and your money. Pick a file: every one is an upgrade, one is a superstar.' : 'The chairman found money for one player. Every file is an upgrade; one is a superstar.'), h('div', { class: 'mg-cards' }, cards), result);
       }
       box.replaceChildren(memo);
     });
@@ -1680,6 +1784,69 @@
       if (row.tags.includes('ntout') && !finalNext && t === row.tourneys[row.tourneys.length - 1]) res.append(h('p', { class: 'tour-fired' }, `The ${nat.name} federation has let you go.`));
       await wait(reduceMotion ? 300 : 1600);
     }
+  }
+
+  // ---------- Play-off bracket ----------
+  // The play-offs are decided in the season; here they are played out leg by leg on a knockout bracket.
+  async function playPlayoffs(row) {
+    const desk = $('#desk');
+    for (const t of row.table) {
+      const po = t.playoff; if (!po) continue;
+      desk.classList.remove('dim');
+      const c = club(row.clubId); const fromPrev = new Set();
+      po.rounds.forEach((r, k) => { if (k) po.rounds[k - 1].ties.forEach(x => fromPrev.add(k + ':' + x[x.w].name)); });
+      const status = h('div', { class: 'po-status' }, `Finished ${ordinal(po.rank)}. ${po.rounds.length > 1 ? 'Win the bracket to go up.' : 'One tie for promotion.'}`);
+      const slot = (team, k) => {
+        const hidden = fromPrev.has(k + ':' + team.name);
+        const el = h('div', { class: 'po-team' + (team.me ? ' me' : '') + (hidden ? ' tbd' : '') },
+          h('span', { class: 'po-crest' }, hidden ? h('span', { class: 'po-q' }, '?') : shield(team, 20)),
+          h('span', { class: 'po-name' }, hidden ? 'Winner' : team.name, !hidden ? h('small', {}, team.up ? '16th, top flight' : ordinal(team.pos)) : null),
+          h('span', { class: 'po-legs' }), h('b', { class: 'po-agg' }));
+        el._team = team; return el;
+      };
+      const cols = po.rounds.map((r, k) => h('div', { class: 'po-round' }, h('small', { class: 'po-rname' }, r.name),
+        ...r.ties.map(tie => { const box = h('div', { class: 'po-tie' + (tie.a.me || tie.b.me ? ' mine' : '') }, slot(tie.a, k), slot(tie.b, k), h('em', { class: 'po-note' })); box._tie = tie; return box; })));
+      const bracket = h('div', { class: 'po-bracket', style: `--rounds:${cols.length}` }, cols);
+      const res = h('div', { class: 'po-res' });
+      desk.replaceChildren(h('article', { class: 'memo memo-po', style: `--club:${c.p};--club2:${c.s}` },
+        h('header', {}, h('span', { class: 'stamp' }, 'Play-offs'), h('small', {}, `${t.league} · age ${t.age}`)),
+        h('div', { class: 'memo-title' }, shield(c, 40), h('div', {}, h('h3', {}, po.name), h('p', { class: 'dtext' }, po.trophy ? `Win the final and lift the trophy. ${c.name} are in it.` : `Promotion is on the line for ${c.name}.`))),
+        status, bracket, res));
+      await wait(900);
+      let out = false;
+      for (let k = 0; k < cols.length; k++) {
+        for (const box of [...cols[k].querySelectorAll('.po-tie')]) {
+          const tie = box._tie; const [ea, eb] = box.querySelectorAll('.po-team'); const mine = tie.a.me || tie.b.me;
+          // Reveal teams that came through the previous round.
+          [ea, eb].forEach(el => { if (el.classList.contains('tbd')) { el.classList.remove('tbd'); el.querySelector('.po-crest').replaceChildren(shield(el._team, 20)); el.querySelector('.po-name').replaceChildren(el._team.name, h('small', {}, el._team.up ? '16th, top flight' : ordinal(el._team.pos))); el.classList.add('arrive'); } });
+          box.classList.add('live'); const pace = mine && !out ? 1150 : 380;
+          for (let l = 0; l < tie.legs.length; l++) {
+            const [x, y] = tie.legs[l]; const legName = tie.legs.length === 2 ? (l ? 'second leg' : 'first leg') : po.rounds[k].name === 'Final' && po.trophy ? 'at Wembley' : '';
+            if (mine && !out) status.textContent = `${po.rounds[k].name}${legName ? ', ' + legName : ''}: ${l === 0 && tie.legs.length === 2 ? tie.b.name + ' v ' + tie.a.name : tie.a.name + ' v ' + tie.b.name}…`;
+            await wait(pace * 0.6);
+            ea.querySelector('.po-legs').append(h('i', { class: 'pop' }, String(x))); eb.querySelector('.po-legs').append(h('i', { class: 'pop' }, String(y)));
+            if (mine && !out) status.textContent = `${po.rounds[k].name}${legName ? ', ' + legName : ''}: ${tie.a.name} ${x}–${y} ${tie.b.name}`;
+            await wait(pace);
+          }
+          const ga = tie.legs.reduce((a, l) => a + l[0], 0), gb = tie.legs.reduce((a, l) => a + l[1], 0);
+          if (tie.legs.length === 2) { ea.querySelector('.po-agg').textContent = ga; eb.querySelector('.po-agg').textContent = gb; }
+          box.querySelector('.po-note').textContent = tie.pens ? `${tie[tie.w].short} win on penalties` : tie.seed ? `${tie[tie.w].short} through as higher seed` : tie.legs.length === 2 ? `${ga}–${gb} on aggregate` : '';
+          const [win, lose] = tie.w === 'a' ? [ea, eb] : [eb, ea];
+          win.classList.add('win'); lose.classList.add('out'); box.classList.remove('live');
+          if (mine && !out) {
+            if (lose._team.me) { out = true; status.textContent = `Out in the ${po.rounds[k].name.toLowerCase()}. So close.`; await wait(900); }
+            else { status.textContent = k === cols.length - 1 ? 'Full time!' : `Through! ${po.rounds[k + 1].name} next.`; await wait(700); }
+          }
+        }
+      }
+      const finalRound = po.rounds[po.rounds.length - 1].name;
+      if (po.won) {
+        res.replaceChildren(h('div', { class: 'verdict po-good' }, po.trophy ? h('span', { class: 'po-trophy', html: A.trophySvg({ type: 'playoff', name: po.trophy }, 34) }) : null, h('div', {}, h('small', {}, po.name), h('b', {}, `${c.name} are promoted through the play-offs!`))));
+        confetti(); slam(po.trophy ? 'Play-off winners' : 'Promoted', 'gold');
+      } else res.replaceChildren(h('div', { class: 'verdict po-bad' }, h('div', {}, h('small', {}, po.name), h('b', {}, po.reached >= po.rounds.length ? `Beaten in the ${finalRound.toLowerCase()}. Another season down here.` : 'Knocked out. Another season down here.'))));
+      await wait(2000);
+    }
+    desk.classList.add('dim');
   }
 
   // ---------- Team panel ----------
@@ -1949,7 +2116,7 @@
   }
   function celebrate(won) {
     if (reduceMotion) return;
-    const order = ['world', 'continental', 'league', 'shield', 'cup'];
+    const order = ['world', 'continental', 'league', 'shield', 'cup', 'playoff'];
     const best = [...won].sort((x, y) => order.indexOf(x.type) - order.indexOf(y.type))[0];
     const pop = h('div', { class: 'celebrate', 'aria-hidden': 'true', html: A.trophySvg(best, 110) }, h('b', {}, best.name || ''));
     document.body.append(pop); setTimeout(() => pop.remove(), 1600);
@@ -1967,7 +2134,7 @@
     const m = S.mgr; const nat = nationBy(m.nation); const box = $('#summary'); box.innerHTML = '';
     const t = S.totals; const lg = S.legacy || legacy(); const best = bestClub();
     const seasons = S.rows.reduce((a, r) => a + (r.seasons || 0), 0);
-    const order = ['world', 'continental', 'shield', 'league', 'cup'];
+    const order = ['world', 'continental', 'shield', 'league', 'cup', 'playoff'];
     const groups = {}; S.trophies.forEach(x => { const k = x.type + '|' + (x.name || ''); (groups[k] = groups[k] || []).push(x); });
     const ag = {}; S.awards.forEach(a => { (ag[a.name] = ag[a.name] || []).push(a); });
     const awardGroups = Object.values(ag).sort((a, b) => ['world', 'intl', 'league'].indexOf(a[0].kind) - ['world', 'intl', 'league'].indexOf(b[0].kind));
@@ -2110,7 +2277,7 @@
     // Trophy shelf
     label('Trophy cabinet', 64, 652, '#fcd34d', 18);
     const groups = {}; S.trophies.forEach(tr => { const k = tr.type + '|' + tr.name; (groups[k] = groups[k] || []).push(tr); });
-    const order = ['world', 'continental', 'shield', 'league', 'cup']; const hon = Object.values(groups).sort((a, b) => order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length).slice(0, 6);
+    const order = ['world', 'continental', 'shield', 'league', 'cup', 'playoff']; const hon = Object.values(groups).sort((a, b) => order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length).slice(0, 6);
     glass(64, 670, W - 128, 190, 24, '#fcd34d0d', '#fcd34d26');
     x.fillStyle = '#fcd34d33'; x.fillRect(96, 820, W - 192, 4);
     if (!hon.length) { x.fillStyle = '#94a3b8'; x.font = font(700, 26); x.textAlign = 'center'; x.fillText('The cabinet stayed empty. Next career.', W / 2, 772); x.textAlign = 'left'; }
@@ -2179,5 +2346,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { ui: { phoneCall: k => phoneCall(k), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { ui: { phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();

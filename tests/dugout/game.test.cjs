@@ -230,7 +230,7 @@ test('careers peak in the 50s and fade late; league awards go to champions or to
     let best = 0, at = 40;
     G.state.rows.forEach(r => {
       if ((r.repEnd || 0) > best) { best = r.repEnd; at = r.age; }
-      (r.awards || []).filter(a => a.kind === 'league').forEach(() => { const top = Math.min(...r.table.map(x => x.pos)); assert.ok(top <= 4, 'league award needs a top-four finish'); if (top === 1) champ += 1; else others += 1; });
+      (r.awards || []).filter(a => a.kind === 'league').forEach(() => { const top = Math.min(...r.table.map(x => x.pos)); assert.ok(top <= 4 || r.table.some(x => x.up), 'league award needs a top-four finish or promotion (play-off winners included)'); if (top === 1) champ += 1; else others += 1; });
     });
     if (at >= 65) late += 1; if (at >= 50 && at < 60) prime += 1;
   }
@@ -501,4 +501,52 @@ test('staff jobs are at mid-sized clubs, and caretaker spells only follow a poor
     }
   }
   assert.ok(asst > 100 && care > 5, JSON.stringify({ asst, care }));
+});
+
+test('promotion play-offs follow each league\'s format, and English winners lift a trophy', () => {
+  const { G, D } = load();
+  const seen = {}; let won = 0, efl = 0;
+  for (let n = 0; n < 160; n++) {
+    G.newCareer({ k: 1, phil: 'press', nation: ['ENG', 'ESP', 'ITA', 'GER', 'FRA', 'BRA'][n % 6] });
+    for (let s = 0; !G.state.done && s < 120; s++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) { const lower = p.cards.map((c, j) => (c.clubId && D.LEAGUES[G.club(c.clubId).league].up ? j : -1)).filter(j => j >= 0); i = lower.length ? lower[0] : 0; } else if (p.kind === 'event') i = 1;
+      const r = G.applyChoice(i); if (r.retired) break; if (r.skip) continue;
+      const row = G.advance();
+      (row.table || []).forEach(t => {
+        const L = D.LEAGUES[t.key];
+        if (!L.up) return;
+        if (t.key === 'ENG4' && t.pos === 3) assert.ok(t.up, 'third in League Two goes up automatically');
+        if (t.key === 'BRA2' && t.pos <= 4) assert.ok(t.up, 'top four go up in Série B');
+        if (t.pos <= 2 && t.key !== 'ESP3' && t.key !== 'ITA3') assert.ok(t.up, 'top two go up');
+        if (!t.playoff) return;
+        seen[t.key] = (seen[t.key] || 0) + 1;
+        const po = t.playoff; const me = po.rounds.flatMap(r2 => r2.ties).filter(x => x.a.me || x.b.me);
+        assert.ok(me.length >= 1, 'you play in the bracket');
+        assert.equal(!!t.up, po.won, 'winning the play-offs is promotion');
+        po.rounds.forEach(r2 => r2.ties.forEach(x => { assert.ok(x.legs.length === 1 || x.legs.length === 2); assert.ok(x.w === 'a' || x.w === 'b'); }));
+        if (po.won) { won += 1; if (po.trophy) { efl += 1; assert.ok(row.won.includes('playoff') || row.role !== 'head', 'the play-off final trophy is in the cabinet'); } }
+      });
+    }
+  }
+  assert.ok(Object.keys(seen).length >= 5 && won > 10 && efl > 3, JSON.stringify({ seen, won, efl }));
+});
+
+test('founders get an evil twin: AFC <name>, same division, never leaves his club', () => {
+  const { G } = load();
+  for (let n = 0; n < 40; n++) {
+    G.newCareer({ k: 1, phil: 'press', nation: ['ENG', 'ESP', 'GER'][n % 3], origin: 'founder', first: 'Sam', last: 'Adams' }); G.applyChoice(n % 3);
+    const R = G.state.rival; const mine = G.club(G.state.job.clubId);
+    assert.ok(R.brother && R.look.evil && R.name.endsWith('Adams'), 'the rival is your twin');
+    assert.equal(G.club(R.clubId).name, 'AFC Adams'); assert.equal(G.club(R.clubId).league, mine.league, 'same division at the start');
+    const id = R.clubId;
+    for (let s = 0; !G.state.done && s < 120; s++) {
+      const p = G.state.pending; let i = 0; if (p.cards) { const st = p.cards.findIndex(c => c.type === 'stay'); i = st >= 0 ? st : 0; } else if (p.kind === 'event') i = 1;
+      const r = G.applyChoice(i); if (r.retired) break; if (r.skip) continue;
+      const row = G.advance(); const t = (row.table || []).slice(-1)[0];
+      assert.equal(G.state.rival.clubId, id, 'he never leaves AFC Adams');
+      const last = G.state.rival.seasons.slice(-1)[0];
+      if (t && last && last.league === t.key && last.age === t.age) assert.notEqual(last.pos, t.pos, 'two clubs never share a place');
+    }
+  }
 });
