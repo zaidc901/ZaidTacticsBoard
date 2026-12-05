@@ -271,12 +271,19 @@
     return c ? base * (0.6 + (c.q - 40) / 60) * (S.job.role === 'assistant' ? 0.35 : 1) * (S.job.pay || 1) : base * 0.2;
   }
 
+  // Careers started before the 2025-26 club update keep the divisions they began with.
+  function keepDivisions(st) {
+    if (!st || st.d25) return st;
+    st.clubs = st.clubs || {};
+    D.CLUBS.forEach(c => { const m = D.MOVED[c.name]; if (!m) return; const o = st.clubs[c.id] || {}; st.clubs[c.id] = { ...o, league: o.league || m[0], q: o.q != null ? o.q : m[1] }; });
+    st.d25 = true; return st;
+  }
   function newCareer(spec) {
     const bg = D.BACKGROUNDS[spec.bg] || D.BACKGROUNDS.journeyman;
     const startAge = clamp(spec.age || START_AGE, 30, 45);
     const rep = bg.rep;
     S = {
-      v: 2, pace: spec.pace || 'normal', k: spec.k || PACE[spec.pace || 'normal'].k, mode: spec.mode === 'simple' ? 'simple' : 'intense',
+      v: 2, d25: true, pace: spec.pace || 'normal', k: spec.k || PACE[spec.pace || 'normal'].k, mode: spec.mode === 'simple' ? 'simple' : 'intense',
       mgr: {
         first: spec.first || '', last: spec.last || spec.name || 'Manager', nick: spec.nick || '', nation: spec.nation || 'ENG',
         phil: spec.phil || 'possession', formation: spec.formation || '4-3-3', bg: spec.bg || 'journeyman',
@@ -1840,7 +1847,7 @@
     if (!NET().valid(code)) { showToast('⚠', 'Online', 'A game code is 4 letters'); return; }
     try {
       const saved = store.get(onlineKey());
-      if (saved && saved.online && saved.online.code === code && !saved.done) { S = saved; await onlineResume(); return; }
+      if (saved && saved.online && saved.online.code === code && !saved.done) { S = keepDivisions(saved); await onlineResume(); return; }
       const room = await NET().get(code);
       if (!room) { showToast('⚠', 'Online', `No game with code ${code}`); return; }
       if (room.guest && room.guest.p) { showToast('⚠', 'Online', 'That game already has two players'); return; }
@@ -2983,13 +2990,13 @@
     $('#q-name').addEventListener('input', e => { quick.name = e.target.value; });
     $('#q-nation').addEventListener('change', e => { quick.nation = e.target.value; });
     $('#q-form').addEventListener('submit', e => { e.preventDefault(); quickStart(); });
-    $('#resume-go').addEventListener('click', () => { S = store.get(SAVE_KEY); show('s-career'); renderAll(); });
+    $('#resume-go').addEventListener('click', () => { S = keepDivisions(store.get(SAVE_KEY)); show('s-career'); renderAll(); });
     $('#resume-drop').addEventListener('click', () => { store.del(SAVE_KEY); renderStart(); });
     $('#on-create').addEventListener('click', () => onlineCreate());
     $('#on-join').addEventListener('click', () => onlineJoin($('#on-code').value));
     $('#on-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); onlineJoin($('#on-code').value); } });
     $('#on-code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); });
-    $('#on-resume-go').addEventListener('click', () => { S = store.get(onlineKey()); onlineResume().catch(recover); });
+    $('#on-resume-go').addEventListener('click', () => { S = keepDivisions(store.get(onlineKey())); onlineResume().catch(recover); });
     $('#on-resume-drop').addEventListener('click', () => { if (confirm('Leave this online game? Your side of it is deleted from this device.')) { store.del(onlineKey()); renderStart(); } });
     $('#help-open').addEventListener('click', () => $('#help').showModal());
     $('#help-close').addEventListener('click', () => $('#help').close());

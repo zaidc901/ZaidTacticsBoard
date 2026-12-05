@@ -51,9 +51,9 @@
     SCO1: { name: 'Scottish Premiership', c: 'SCO', size: 12, games: 38, lo: 45, hi: 77, cont: true },
     BEL1: { name: 'Pro League', c: 'BEL', size: 16, games: 30, lo: 50, hi: 75, cont: true },
     GRE1: { name: 'Super League', c: 'GRE', size: 14, games: 30, lo: 48, hi: 74, cont: true },
-    USA1: { name: 'MLS', c: 'USA', size: 29, games: 34, lo: 52, hi: 72 },
+    USA1: { name: 'MLS', c: 'USA', size: 30, games: 34, lo: 52, hi: 72 },
     BRA1: { name: 'Série A', c: 'BRA', size: 20, games: 38, lo: 58, hi: 80, cont: true },
-    ARG1: { name: 'Liga Profesional', c: 'ARG', size: 28, games: 27, lo: 55, hi: 78, cont: true },
+    ARG1: { name: 'Liga Profesional', c: 'ARG', size: 30, games: 27, lo: 55, hi: 78, cont: true },
     MEX1: { name: 'Liga MX', c: 'MEX', size: 18, games: 34, lo: 55, hi: 74 },
     KSA1: { name: 'Saudi Pro League', c: 'KSA', size: 18, games: 34, lo: 50, hi: 80 },
     JPN1: { name: 'J1 League', c: 'JPN', size: 20, games: 38, lo: 50, hi: 70 },
@@ -213,6 +213,49 @@
     TUR1: 'Alanyaspor|ALA|60|#f47b20|#00843d|co;Kayserispor|KAY|58|#e2001a|#fff200|de;Gaziantep|GAZ|58|#e2001a|#000000|di;Eyüpspor|EYU|58|#5b2b82|#fff200|co;Hatayspor|HAT|56|#7a1e2d|#ffffff|de;Bodrum|BOD|55|#00843d|#ffffff|de',
     ARG1: 'Atlético Tucumán|ATU|59|#5b9bd5|#ffffff|di;Platense|PLA|58|#7a1e2d|#ffffff|de;Instituto|INS|58|#e2001a|#ffffff|co;Independiente Rivadavia|IRI|57|#0033a0|#ffffff|de;Barracas Central|BAR|57|#e2001a|#ffffff|de;Sarmiento|SAR|56|#00843d|#ffffff|de;Central Córdoba|CCO|56|#000000|#ffffff|di;Deportivo Riestra|RIE|55|#000000|#ffffff|de;Aldosivi|ALD|55|#fff200|#00843d|de',
   }).forEach(([league, list]) => list.split(';').forEach(row => { const [name, short, q, p, s, prof] = row.split('|'); C.push([name, short, league, +q, p, s, PROF[prof]]); }));
+  // Filling every league with its real clubs (2025-26). New clubs go last: a club's id is its place in this list, so saves keep working.
+  const FILL = {
+    ENG3: 'Crawley Town|CRA|44|#e2001a|#ffffff|di;Cardiff City|CAR|53|#0070b5|#ffffff|di',
+    ENG4: 'Barnet|BNT|37|#f5a12d|#000000|di;Oldham Athletic|OLD|39|#0033a0|#ffffff|di',
+    ESP2: 'FC Andorra|AND|52|#002d72|#f2c500|po',
+    ITA2: 'Virtus Entella|ENT|50|#5b9bd5|#ffffff|de',
+    ARG1: 'San Martín de San Juan|SMJ|56|#00843d|#000000|di',
+    FRA1: '',
+    FRA2: 'Clermont Foot|CLE|55|#a50044|#0033a0|po;Dunkerque|DUN|51|#0033a0|#ffffff|pr',
+    FRA3: 'Stade Briochin|BRI|37|#e2001a|#ffffff|di',
+    BEL1: 'Dender|DEN|56|#0033a0|#ffffff|de;La Louvière|RAL|54|#00843d|#ffffff|di;Zulte Waregem|ZWA|57|#e2001a|#ffffff|co',
+    GRE1: 'Levadiakos|LEV|54|#00843d|#ffffff|de;Kifisia|KIF|51|#ffffff|#0033a0|co;Panserraikos|PSR|50|#e2001a|#ffffff|de;AEL Larissa|AEL|52|#7a1e2d|#ffffff|di',
+    USA1: 'CF Montréal|MTL|57|#000000|#0033a0|co;Chicago Fire|CHI|59|#e2001a|#0a174e|co;Colorado Rapids|COL|58|#862633|#8bb8e8|di;D.C. United|DCU|56|#000000|#e2001a|di;FC Dallas|DAL|59|#e2001a|#0033a0|po;New England Revolution|NER|57|#0a2240|#ce0e2d|co;San Jose Earthquakes|SJE|59|#0067b1|#000000|pr;St. Louis City SC|STL|58|#dd004a|#0a1e3c|pr',
+    BRA2: 'Botafogo-SP|BSP|51|#e2001a|#ffffff|di;Volta Redonda|VRE|49|#fbee23|#000000|de',
+    MEX1: 'FC Juárez|JUA|58|#e2001a|#00843d|co;Mazatlán|MAZ|56|#5b2a86|#ffffff|di;Atlético San Luis|ASL|58|#e2001a|#0033a0|pr',
+    KSA1: 'Al-Kholood|KHO|56|#f5a12d|#000000|de;Al-Okhdood|OKH|54|#ffffff|#e2001a|de;Al-Hazem|HAZ|53|#fbee23|#000000|di;Al-Najma|NAJ|52|#0033a0|#ffffff|de;NEOM SC|NEO|58|#000000|#00b2a9|co',
+    JPN1: 'Kyoto Sanga|KYO|61|#5b2a86|#e2001a|pr;Avispa Fukuoka|AVI|59|#0033a0|#ffffff|de;Fagiano Okayama|OKA|56|#7a1e2d|#ffffff|de;Shimizu S-Pulse|SHI|58|#f5a12d|#0033a0|co;Tokyo Verdy|VER|57|#00843d|#ffffff|po',
+    GER3: 'MSV Duisburg|MSV|49|#0033a0|#ffffff|di;Schweinfurt|SCH|42|#00843d|#ffffff|de;TSV Havelse|HAV|41|#0033a0|#ffffff|de;SV Sandhausen|SAN|45|#000000|#ffffff|di;Unterhaching|UNT|43|#e2001a|#0033a0|co',
+    AUT1: 'Grazer AK|GAK|53|#e2001a|#ffffff|de;WSG Tirol|WSG|55|#00843d|#ffffff|co;SV Ried|RIE|54|#000000|#00843d|di',
+    SUI1: 'FC Thun|THU|58|#e2001a|#ffffff|di;Lausanne-Sport|LAU|58|#0033a0|#ffffff|po;Winterthur|WIN|54|#e2001a|#ffffff|de',
+    DEN1: 'Sønderjyske|SJE|55|#0033a0|#ffffff|de;Vejle|VEJ|55|#e2001a|#ffffff|co;OB|OB|57|#0033a0|#ffffff|po;Fredericia|FRE|52|#e2001a|#ffffff|de',
+    NOR1: 'Sarpsborg 08|SAR|55|#0033a0|#ffffff|di;Fredrikstad|FRE|55|#e2001a|#ffffff|co;KFUM Oslo|KFU|52|#000000|#e2001a|po;Sandefjord|SAN|53|#0033a0|#ffffff|co;HamKam|HAM|51|#00843d|#ffffff|de;Strømsgodset|SIF|54|#0033a0|#ffffff|po;Kristiansund|KBK|50|#0033a0|#ffffff|de;Bryne|BRY|49|#e2001a|#ffffff|de',
+    SWE1: 'IK Sirius|SIR|54|#0033a0|#000000|po;GAIS|GAI|55|#00843d|#000000|co;IFK Norrköping|NOR|55|#ffffff|#0033a0|po;IFK Värnamo|VAR|51|#0033a0|#ffffff|de;Halmstads BK|HBK|51|#0033a0|#ffffff|de;Degerfors|DEG|50|#e2001a|#ffffff|de;Östers IF|OST|49|#e2001a|#ffffff|di;Brommapojkarna|BP|52|#e2001a|#000000|po',
+    POL1: 'Widzew Łódź|WID|57|#e2001a|#ffffff|pr;Zagłębie Lubin|ZAG|55|#f5a12d|#00843d|co;Piast Gliwice|PIA|56|#0033a0|#e2001a|de;Korona Kielce|KOR|54|#fbee23|#e2001a|di;Radomiak Radom|RAD|54|#00843d|#ffffff|co;GKS Katowice|GKS|54|#fbee23|#00843d|di;Motor Lublin|MOT|54|#fbee23|#0033a0|pr;Arka Gdynia|ARK|52|#fbee23|#0033a0|di;Bruk-Bet Termalica|TER|50|#f5a12d|#000000|de',
+    CRO1: 'HNK Gorica|GOR|52|#0033a0|#ffffff|de;Istra 1961|IST|52|#fbee23|#00843d|co;Slaven Belupo|SLB|51|#0033a0|#ffffff|de;Vukovar 1991|VUK|48|#0033a0|#ffffff|de',
+    SRB1: 'Novi Pazar|NPA|50|#e2001a|#ffffff|di;Spartak Subotica|SPA|49|#0033a0|#ffffff|de;IMT|IMT|50|#e2001a|#0033a0|co;Radnik Surdulica|RSU|47|#e2001a|#0033a0|de;OFK Beograd|OFK|49|#0033a0|#ffffff|co;Železničar Pančevo|ZEL|50|#0033a0|#ffffff|co;Napredak Kruševac|NAP|48|#e2001a|#ffffff|de;Mladost Lučani|MLA|48|#e2001a|#ffffff|de;Javor Ivanjica|JAV|46|#0033a0|#ffffff|de;Radnički 1923|RKG|50|#e2001a|#ffffff|di',
+    UKR1: 'Karpaty Lviv|KAR|56|#00843d|#ffffff|po;Kolos Kovalivka|KOL|54|#fbee23|#00843d|de;Rukh Lviv|RUK|52|#fbee23|#000000|co;Obolon Kyiv|OBO|50|#0033a0|#ffffff|de;Veres Rivne|VER|51|#00843d|#000000|de;Epitsentr|EPI|49|#fbee23|#0033a0|de;Metalist 1925|MET|54|#fbee23|#0033a0|co;Kudrivka|KUD|48|#00843d|#ffffff|de;Poltava|POL|47|#ffffff|#e2001a|de',
+    KOR1: 'Daejeon Hana Citizen|DAE|58|#5b2a86|#00843d|co;Gwangju FC|GWA|57|#fbee23|#e2001a|pr;Jeju SK|JEJ|56|#f5a12d|#000000|co',
+    AUS1: 'Newcastle Jets|NEW|51|#0033a0|#e2001a|co;Auckland FC|AUC|56|#000000|#00b2a9|de',
+    EGY1: 'Ceramica Cleopatra|CER|57|#0033a0|#fbee23|co;ENPPI|ENP|53|#e2001a|#ffffff|de;El Gouna|GOU|50|#0033a0|#f5a12d|de;Ghazl El Mahalla|GHA|50|#e2001a|#ffffff|de;Haras El Hodoud|HAR|49|#0033a0|#ffffff|de;Ittihad Alexandria|ITT|54|#00843d|#ffffff|di;Modern Sport|MOD|53|#000000|#f5a12d|co;National Bank of Egypt|NBE|51|#e2001a|#000000|de;Pharco|PHA|50|#0033a0|#ffffff|de;Petrojet|PET|50|#fbee23|#000000|de;Talaea El Gaish|TAL|51|#e2001a|#ffffff|de',
+    MAR1: 'Hassania Agadir|HUS|52|#e2001a|#00843d|di;Olympique Safi|OCS|52|#e2001a|#0033a0|co;Difaâ El Jadidi|DHJ|51|#00843d|#ffffff|de;Renaissance Zemamra|RCZ|49|#e2001a|#000000|de;Union Touarga|UTS|50|#e2001a|#0033a0|co;Ittihad Tanger|IRT|52|#0033a0|#ffffff|di;CODM Meknès|COD|51|#e2001a|#00843d|de;Kawkab Marrakech|KAC|50|#e2001a|#ffffff|di;Olympic Khouribga|OCK|49|#00843d|#ffffff|de;Yacoub El Mansour|YEM|48|#0033a0|#ffffff|de',
+    COL1: 'Deportes Tolima|TOL|60|#7a1e2d|#fbee23|pr;Atlético Bucaramanga|BUC|59|#fbee23|#00843d|de;Deportivo Pasto|PAS|55|#e2001a|#0033a0|de;Envigado|ENV|51|#f5a12d|#00843d|co;Águilas Doradas|AGU|54|#fbee23|#000000|co;Alianza FC|ALI|52|#0033a0|#ffffff|de;Fortaleza CEIF|FOR|53|#e2001a|#000000|po;Boyacá Chicó|BOY|50|#0033a0|#ffffff|de;Llaneros|LLA|51|#e2001a|#ffffff|di;Internacional de Bogotá|IBO|52|#e2001a|#ffffff|co;Deportivo Pereira|PER|54|#e2001a|#fbee23|di;Unión Magdalena|UMA|52|#0033a0|#e2001a|di',
+    URU1: 'Cerro Largo|CLA|52|#0033a0|#ffffff|de;Boston River|BOS|53|#00843d|#e2001a|co;Racing Montevideo|RMO|52|#00843d|#000000|po;River Plate Montevideo|RPM|52|#e2001a|#ffffff|co;Plaza Colonia|PLA|50|#00843d|#ffffff|de;Progreso|PRO|49|#e2001a|#fbee23|de;Cerro|CER|51|#5b9bd5|#e2001a|di;Juventud de Las Piedras|JLP|50|#0033a0|#ffffff|de;Miramar Misiones|MIR|47|#000000|#ffffff|de;Montevideo City Torque|MCT|53|#5b9bd5|#ffffff|po',
+    CHI1: 'Audax Italiano|AUD|54|#00843d|#ffffff|co;Coquimbo Unido|COQ|56|#fbee23|#000000|pr;O’Higgins|OHI|54|#5b9bd5|#ffffff|co;Everton de Viña|EVV|52|#0033a0|#fbee23|di;Unión La Calera|ULC|52|#e2001a|#ffffff|de;Ñublense|NUB|51|#e2001a|#ffffff|de;Deportes Iquique|IQU|50|#5b9bd5|#ffffff|di;Deportes La Serena|SER|50|#e2001a|#ffffff|de;Deportes Limache|LIM|49|#e2001a|#000000|de;Unión Española|UES|52|#e2001a|#fbee23|co',
+    ECU1: 'Orense|ORE|54|#00843d|#fbee23|co;Mushuc Runa|MUS|52|#e2001a|#0033a0|de;Técnico Universitario|TEC|51|#e2001a|#ffffff|de;Libertad FC|LIB|52|#0033a0|#fbee23|co;Macará|MAC|51|#5b9bd5|#ffffff|de;Delfín|DEL|52|#fbee23|#0033a0|di;Vinotinto|VIN|49|#7a1e2d|#ffffff|de;Manta FC|MAN|49|#0033a0|#ffffff|de;Católica del Ecuador|UCQ|55|#0033a0|#ffffff|po;El Nacional|NAC|52|#e2001a|#0033a0|di',
+    CZE1: 'Hradec Králové|HRA|56|#000000|#fbee23|de;Teplice|TEP|53|#fbee23|#0033a0|de;Karviná|KAR|54|#00843d|#fbee23|co;Jablonec|JAB|55|#00843d|#000000|co;Zlín|ZLI|52|#fbee23|#e2001a|de;Pardubice|PAR|52|#e2001a|#ffffff|di;Slovácko|SLO|53|#e2001a|#0033a0|de;Dukla Prague|DUK|51|#fbee23|#e2001a|de',
+  };
+  Object.entries(FILL).forEach(([league, list]) => list && list.split(';').forEach(row => { const [name, short, q, p, s, prof] = row.split('|'); C.push([name, short, league, +q, p, s, PROF[prof]]); }));
+  // Promoted and relegated in 2025: the same club, now in its 2025-26 division.
+  const MOVES = { 'Leeds United': 'ENG1', 'Sunderland': 'ENG1', 'Ipswich Town': 'ENG2', 'Elche': 'ESP1', 'Levante': 'ESP1', 'Oviedo': 'ESP1', 'Las Palmas': 'ESP2', 'Leganés': 'ESP2', 'Cremonese': 'ITA1', 'Pisa': 'ITA1', 'Monza': 'ITA2', 'Empoli': 'ITA2', 'Hamburger SV': 'GER1', '1. FC Köln': 'GER1', 'Bochum': 'GER2', 'Holstein Kiel': 'GER2', 'Lorient': 'FRA1', 'Paris FC': 'FRA1', 'Metz': 'FRA1', 'Montpellier': 'FRA2', 'Mirassol': 'BRA1', 'Ceará': 'BRA1', 'Athletico Paranaense': 'BRA2' };
+  // Their squads settle near the level of the new division.
+  const MOVED = {}; // name -> [old league, old quality], so careers started before the move keep their world
+  C.forEach(row => { if (MOVES[row[0]]) { MOVED[row[0]] = [row[2], row[3]]; const L = LEAGUES[(row[2] = MOVES[row[0]])]; row[3] = Math.min(Math.max(row[3], L.lo + 2), L.hi - 2); } });
   const CLUBS = C.map(([name, short, league, q, p, s, profile], i) => ({ id: 'c' + i, name, short, league, q, p, s, profile }));
 
   // [code, name, strength, confederation]
@@ -400,5 +443,5 @@
     ['thousand', 'A Thousand Games', 'Manage 1,000 games'], ['reinvent', 'Reinvented', 'Change your style of play mid-career'],
   ].map(([id, name, desc]) => ({ id, name, desc }));
 
-  window.DUGOUT_DATA = { FORMATIONS, PHILOSOPHIES, BACKGROUNDS, LEAGUES, CLUBS, NATIONS, EVENTS, NT_EVENT, ULTIMATUM, TRAITS, TRAIT_EVENTS, INSTRUCTIONS, IDEAL, LOOK, NICKNAMES, ACHIEVEMENTS };
+  window.DUGOUT_DATA = { MOVED, FORMATIONS, PHILOSOPHIES, BACKGROUNDS, LEAGUES, CLUBS, NATIONS, EVENTS, NT_EVENT, ULTIMATUM, TRAITS, TRAIT_EVENTS, INSTRUCTIONS, IDEAL, LOOK, NICKNAMES, ACHIEVEMENTS };
 })();

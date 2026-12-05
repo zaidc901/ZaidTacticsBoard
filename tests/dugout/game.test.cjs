@@ -603,3 +603,11 @@ test('after a sacking (and a year out straight after one) no club above your lev
   }
   assert.ok(sackOffers > 100 && returnOffers > 30, JSON.stringify({ sackOffers, returnOffers }));
 });
+
+test('every league is full of real clubs, each with one name', () => {
+  const { D } = load();
+  for (const [k, L] of Object.entries(D.LEAGUES)) assert.equal(D.CLUBS.filter(c => c.league === k).length, L.size, k + ' has a club for every place');
+  const names = D.CLUBS.map(c => `${c.name}|${D.LEAGUES[c.league].c}`);
+  assert.equal(new Set(names).size, names.length, 'no club twice in one country');
+  Object.keys(D.MOVED).forEach(n => assert.ok(D.CLUBS.some(c => c.name === n), 'moved club exists: ' + n));
+});
