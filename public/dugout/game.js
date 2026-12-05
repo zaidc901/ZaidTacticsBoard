@@ -6,8 +6,8 @@
   let SQ = null; // squad helpers, created once rnd exists
   const SAVE_KEY = 'dugout:career-v2';
   const ONLINE_KEY = 'dugout:online-v1'; // an online game saves apart, so it never overwrites your solo career
-  // In local test mode (two windows, one browser) each window keeps its own online save.
-  const onlineKey = () => { const net = typeof window !== 'undefined' && window.DUGOUT_NET; if (!net || !net.local) return ONLINE_KEY; let id = null; try { id = sessionStorage.getItem('dugout-tab'); if (!id) { id = Math.random().toString(36).slice(2, 7); sessionStorage.setItem('dugout-tab', id); } } catch { id = 'x'; } return ONLINE_KEY + ':' + id; };
+  // Each window keeps its own online save when testing two players in one browser (local backend, or ?tabs).
+  const onlineKey = () => { const net = typeof window !== 'undefined' && window.DUGOUT_NET; if (!net || !(net.local || /[?&]tabs\b/.test(location.search))) return ONLINE_KEY; let id = null; try { id = sessionStorage.getItem('dugout-tab'); if (!id) { id = Math.random().toString(36).slice(2, 7); sessionStorage.setItem('dugout-tab', id); } } catch { id = 'x'; } return ONLINE_KEY + ':' + id; };
   const HOF_KEY = 'dugout:hall-v2';
   const ACH_KEY = 'dugout:achievements-v1';
   const HANDOFF_KEY = 'ztb:dugout-handoff';
@@ -329,7 +329,8 @@
   }
   function pickClubs(n, lo, hi, exclude, taken = [], maxBase = Infinity) {
     let pool = candidateClubs(lo, hi, exclude, maxBase).filter(c => !taken.includes(c.id)); let widen = 0;
-    while (pool.length < n && widen < 30) { widen += 4; pool = candidateClubs(lo - widen, hi + widen / 2, exclude, maxBase).filter(c => !taken.includes(c.id)); }
+    // Short of clubs: look further down, and further up too unless offers are capped (straight after a sacking).
+    while (pool.length < n && widen < 30) { widen += 4; pool = candidateClubs(lo - widen, maxBase < Infinity ? hi : hi + widen / 2, exclude, maxBase).filter(c => !taken.includes(c.id)); }
     // One club per country where possible, so careers travel like real ones do.
     const out = []; const countries = new Set(taken.map(id => D.LEAGUES[club(id).league].c));
     for (const c of pool) { if (out.length >= n) break; const k = D.LEAGUES[c.league].c; if (countries.has(k)) continue; out.push(c); countries.add(k); }
@@ -368,8 +369,9 @@
     const home = D.CLUBS.filter(c => D.LEAGUES[c.league].c === S.mgr.nation);
     if (o === 'legend') {
       const old = pick(home.filter(c => c.q >= r + 2 && c.q <= r + 14)) || pickClubs(1, r + 2, r + 14, null)[0];
-      const other = homeClubs(1, r - 4, r + 8, [old.id, big.id])[0];
-      return remember({ kind: 'first', stamp: 'Homecoming', title: 'A club legend returns', text: 'You were a hero here as a player. The fans want you in the dugout.', cards: [{ type: 'head', clubId: old.id, tag: '❤ Your old club', trust: 78 }, { type: 'head', clubId: other.id }, { type: 'assistant', clubId: big.id }] });
+      const staff = big.id !== old.id ? big : pick(D.CLUBS.filter(c => c.q >= ASST[0] && c.q <= ASST[1] && c.id !== old.id));
+      const other = homeClubs(1, r - 4, r + 8, [old.id, staff.id])[0];
+      return remember({ kind: 'first', stamp: 'Homecoming', title: 'A club legend returns', text: 'You were a hero here as a player. The fans want you in the dugout.', cards: [{ type: 'head', clubId: old.id, tag: '❤ Your old club', trust: 78 }, { type: 'head', clubId: other.id }, { type: 'assistant', clubId: staff.id }] });
     }
     if (o === 'abroad') {
       const countries = [...new Set(D.CLUBS.filter(c => c.q >= r - 8 && c.q <= r + 12).map(c => D.LEAGUES[c.league].c))].filter(k => k !== S.mgr.nation);

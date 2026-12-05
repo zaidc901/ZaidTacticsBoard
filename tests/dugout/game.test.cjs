@@ -581,6 +581,7 @@ test('your rival starts like you: same staff as an assistant, same league or you
 test('after a sacking (and a year out straight after one) no club above your level calls, not even a giant in a slump', () => {
   const { G, D } = load();
   const base = id => (D.CLUBS.find(c => c.id === id) || { q: 0 }).q;
+  const bottom = Math.min(...D.CLUBS.map(c => c.q)) + 3; // below this REP every club is above you, so the bottom clubs are fair game
   let sackOffers = 0, returnOffers = 0;
   for (let n = 0; n < 200; n++) {
     G.newCareer({ k: 1, phil: Object.keys(D.PHILOSOPHIES)[n % 5], nation: ['ENG', 'ESP', 'GER', 'ITA', 'POR'][n % 5] });
@@ -590,7 +591,7 @@ test('after a sacking (and a year out straight after one) no club above your lev
       if (p.cards) {
         const r = G.state.mgr.rep; const heads = p.cards.filter(c => c.type === 'head');
         if (p.title === 'Clear your desk' || (rest && p.title === 'Back on the market')) {
-          heads.forEach(c => { assert.ok(G.club(c.clubId).q <= r + 2.5 && base(c.clubId) <= r + 6.5, `${G.club(c.clubId).name} (${Math.round(G.club(c.clubId).q)}, usually ${base(c.clubId)}) offered at REP ${Math.round(r)}`); });
+          heads.forEach(c => { assert.ok(G.club(c.clubId).q <= Math.max(r, bottom) + 2.5 && base(c.clubId) <= Math.max(r, bottom) + 6.5, `${G.club(c.clubId).name} (${Math.round(G.club(c.clubId).q)}, usually ${base(c.clubId)}) offered at REP ${Math.round(r)}`); });
           if (p.title === 'Clear your desk') sackOffers += heads.length; else { returnOffers += heads.length; rest = false; }
         }
         const sb = p.cards.findIndex(c => c.type === 'sabbatical');

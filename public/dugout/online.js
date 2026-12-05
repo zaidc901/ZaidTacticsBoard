@@ -4,8 +4,8 @@
    A room is { v, created, seed, asst, host: { p, r, s }, guest: { p, r, s } }. Every value under host/guest is a JSON string,
    so Firebase never reshapes arrays or drops empty objects. Each player only writes its own side. */
 (function () {
-  // Paste your Firebase Realtime Database URL here, e.g. 'https://dugout-online-default-rtdb.europe-west1.firebasedatabase.app'.
-  const DB = '';
+  // Paste your Firebase Realtime Database URL here, e.g. 'https://dugout-online-2a0df-default-rtdb.europe-west1.firebasedatabase.app'.
+  const DB = 'https://dugout-online-2a0df-default-rtdb.europe-west1.firebasedatabase.app';
   const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O, they look like 1 and 0
   const newCode = () => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
   const valid = code => /^[A-HJ-NP-Z]{4}$/.test(code || '');
