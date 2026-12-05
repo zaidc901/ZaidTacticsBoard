@@ -1600,6 +1600,10 @@
       ONL.room = room || {};
       ONL.waiters = ONL.waiters.filter(f => !f());
       if (S && S.online && (!S.rival || !S.rival.online) && otherProfile()) { adoptRival(otherProfile()); renderRival(); }
+      // Their job right now and last seasons refresh live (the rest waits for the season's end, so cutscenes still see the change).
+      if (S && S.online && S.rival && S.rival.online && !S.done && otherProfile()) { const p2 = otherProfile(); const sig = JSON.stringify([p2.t, p2.live, p2.done]); if (sig !== ONL.sig) { ONL.sig = sig; S.rival.live = p2.live || null; S.rival.recent = p2.recent || []; renderRival(); } }
+      // Retired but they play on: the end screen follows their career live.
+      if (S && S.online && S.done && otherProfile() && $('#s-summary').classList.contains('on')) { const p2 = otherProfile(); const sig = JSON.stringify([p2.t, p2.live, !!p2.done]); if (sig !== ONL.seenT) { const was = ONL.seenT; ONL.seenT = sig; adoptRival(p2); const old = $('#sx-live'); if (old && S.rival.live) old.replaceChildren(liveEl(S.rival)); if (p2.done && old && was) { old.remove(); showToast('🏁', 'Final whistle', `${p2.name} has retired too.`); } } }
       renderOnlineBar();
     });
   }
@@ -1617,13 +1621,25 @@
       t: S.rows.length, name: fullName(S.mgr), nation: S.mgr.nation, look: S.mgr.look, rep: S.mgr.rep, peak: S.mgr.peak, age: S.mgr.age,
       clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, done: !!S.done,
       trophies: S.trophies.map(t => ({ type: t.type, name: t.name, age: t.age, league: t.league, country: t.country, nation: t.nation, clubId: t.clubId, club: t.clubId && clubBase(t.clubId) ? club(t.clubId).name : '' })),
-      stats: careerStats(),
+      stats: careerStats(), live: liveInfo(), recent: recentSeasons(),
       path: S.stintOrder.map(id => ({ clubId: id, from: S.stints[id].from, to: S.stints[id].to })),
       seasons: S.rows.filter(r => r.table && r.table.length).map(r => { const t = r.table[r.table.length - 1]; return { age: r.age, clubId: r.clubId, league: t.key, pos: t.pos, won: r.won, rep: r.repEnd, asst: r.role === 'assistant' }; }),
       last: lt ? { club: lastRow.clubId, pos: lt.pos, size: lt.size, league: D.LEAGUES[lt.key] ? D.LEAGUES[lt.key].name : '', won: (lastRow.cups || []).map(t => t.name), age: lastRow.age } : null,
       news: row ? row.headline : '', tags: row ? row.tags : [],
       clubs: Object.fromEntries(Object.entries(S.clubs).filter(([, v]) => v._t)), custom: S.custom || {},
     };
+  }
+  // What you are doing right now, for the other player's rival card.
+  function liveInfo() {
+    const j = S.job; const c = j ? club(j.clubId) : null; const head = !!(j && j.role === 'head');
+    const now = { sacked: 'Sacked · weighing offers', expired: 'Contract up · weighing offers', resigned: 'Walked out · weighing offers', return: 'Ready to come back', window: 'Weighing up offers', event: 'Dealing with a situation', final: 'Preparing for a final', first: 'Picking a first job', end: 'Retired' };
+    return { trust: head && !j.sacked ? Math.round(j.trust) : null, expect: head && c ? expectationLabel(c) : '', seasons: j ? j.seasons : 0, q: c ? Math.round(c.q) : null,
+      must: !!(j && (j.ultimatum || j.finalUltimatum)), owner: !!(j && j.owner), nt: S.nt ? S.nt.code : null, now: S.done ? 'Retired' : (S.pending && now[S.pending.kind]) || 'Planning next season',
+      goals: (S.goals || []).map(g => ({ text: g.text, done: !!g.done, tier: g.tier })), sab: !j };
+  }
+  function recentSeasons() {
+    return S.rows.slice(-6).map(r => { const lt = (r.table || []).slice(-1)[0];
+      return { age: r.age, clubId: r.clubId, role: r.role, sab: !!r.sabbatical, pos: lt && lt.pos, size: lt && lt.size, league: lt && lt.key, grade: lt && lt.grade, target: lt && lt.target, news: r.headline || '', cups: (r.cups || []).map(c => c.name), sacked: (r.tags || []).includes('sacked') }; });
   }
   // Your whole career in numbers, for the other player's end screen.
   function careerStats() {
@@ -1640,7 +1656,7 @@
     const clubId = p.clubId || (p.path && p.path.length ? p.path[p.path.length - 1].clubId : null);
     S.custom = { ...(p.custom || {}), ...(S.custom || {}) };
     S.rival = { ...(S.rival && S.rival.online ? S.rival : {}), online: true, name: p.name, nation: p.nation, look: p.look, rep: p.rep, peak: p.peak, clubId: clubId && clubBase(clubId) ? clubId : null, role: p.role || 'head',
-      trophies: p.trophies || [], stats: p.stats || null, path: (p.path || []).filter(x => clubBase(x.clubId)), seasons: p.seasons || [], last: p.last, news: p.done ? `${p.name} has retired.` : (p.news || ''), done: !!p.done, talent: 0, peakAge: 99 };
+      trophies: p.trophies || [], stats: p.stats || null, live: p.live || null, recent: p.recent || [], path: (p.path || []).filter(x => clubBase(x.clubId)), seasons: p.seasons || [], last: p.last, news: p.done ? `${p.name} has retired.` : (p.news || ''), done: !!p.done, talent: 0, peakAge: 99 };
   }
   // The shared world: club changes travel with a turn stamp, and the newest one wins.
   function mergeWorld(p) {
@@ -1876,6 +1892,20 @@
     out.forEach(st => { st.cups = S.trophies.filter(t => t.clubId === st.clubId && t.age >= st.from && t.age <= st.to + 1); });
     return out;
   }
+  function liveEl(R) {
+    const L = R.live; if (!L) return null; const c = R.clubId && clubBase(R.clubId) ? club(R.clubId) : null; const nm = R.name.split(' ')[0];
+    const mood = L.trust == null ? '' : L.trust < 25 ? 'On the brink' : L.trust < 45 ? 'Under pressure' : L.trust < 70 ? 'Steady' : 'Safe';
+    return h('div', { class: 'rvl' },
+      h('div', { class: 'rvl-head' }, h('small', { class: 'rv-eyebrow' }, R.done ? `${nm} has retired` : `${nm} right now`), h('span', { class: 'rvl-now' + (R.done ? '' : ' live') }, R.done ? 'Career over' : L.now)),
+      c && !R.done ? h('div', { class: 'rvl-job' }, shield(c, 30), h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, `${R.role === 'assistant' ? 'Assistant' : L.owner ? 'Owner-manager' : 'Head coach'} · ${L.seasons} season${L.seasons === 1 ? '' : 's'} in · squad ${L.q}`)), leagueEl(c.league, 16)) : null,
+      L.trust != null && !R.done ? h('div', { class: 'rvl-trust' }, h('small', {}, 'Job security'), h('div', { class: 'meter' }, h('i', { style: `width:${L.trust}%`, class: L.trust < 30 ? 'low' : L.trust > 70 ? 'high' : '' })), h('b', { class: 'rvl-mood ' + (L.trust < 30 ? 'low' : L.trust > 70 ? 'high' : '') }, `${mood} · ${L.trust}%`), h('span', { class: 'goal' }, (L.must ? '⚠ Must-win season · ' : '') + `Board wants: ${L.expect}`)) : null,
+      L.nt && !R.done ? h('div', { class: 'rvl-nt' }, h('span', { class: 'flag' }, A.flag(L.nt)), h('small', {}, `Also manages ${nationBy(L.nt).name}`)) : null,
+      (L.goals || []).length ? h('div', { class: 'goals rvl-goals' }, h('small', {}, 'Their goals'), L.goals.map(g => h('span', { class: 'goal-chip t' + g.tier + (g.done ? ' done' : '') }, h('i', {}, g.done ? '✓' : '★'.repeat(g.tier)), g.text))) : null,
+      (R.recent || []).length ? h('div', { class: 'rvl-seasons' }, h('small', {}, 'Last seasons'), [...R.recent].reverse().map(x => { const xc = x.clubId && clubBase(x.clubId) ? club(x.clubId) : null;
+        return h('div', { class: 'rvl-season' + (x.sacked ? ' sacked' : '') }, h('small', { class: 'rvl-age' }, String(x.age)), xc ? shield(xc, 16) : h('span', {}, '🏖️'),
+          h('span', { class: 'grow' }, x.sab ? 'Year out' : x.pos ? `${ordinal(x.pos)} of ${x.size}${x.role === 'assistant' ? ' (asst)' : ''}` : (xc ? xc.name : ''), x.cups.length ? h('em', { class: 'gold-text' }, ' · ' + x.cups.join(', ')) : null, x.sacked ? h('em', { class: 'bad-text' }, ' · sacked') : null),
+          x.grade ? h('b', { class: 'score-grade-mini ' + gradeTone(x.grade) }, x.grade) : null); })) : null);
+  }
   function rivalPop(R, withChart = false) {
     const mine = { name: 'You', look: S.mgr.look, nat: S.mgr.nation, rep: S.mgr.rep, peak: S.mgr.peak, cups: S.trophies,
       titles: S.trophies.filter(t => t.type === 'league').length, majors: S.trophies.filter(t => t.type === 'continental' || t.type === 'world').length,
@@ -1890,6 +1920,7 @@
       h('div', { class: 'rvc-path' }, p.path.slice(-6).map(st => h('div', { class: 'rvc-stop' }, shield(club(st.clubId), 16), h('span', { class: 'grow' }, club(st.clubId).name + (st.asst ? ' (asst)' : '')), h('small', {}, st.from === st.to ? String(st.from) : `${st.from}–${st.to}`))),
         p.path.length > 6 ? h('small', { class: 'muted' }, `+${p.path.length - 6} earlier clubs`) : null));
     return h('div', { class: 'rv-pop', role: 'region', 'aria-label': 'You compared with your rival' },
+      R.online ? liveEl(R) : null,
       h('div', { class: 'rvc-score' }, row('REP now', Math.round(mine.rep), Math.round(theirs.rep)), row('Peak REP', Math.round(mine.peak), Math.round(theirs.peak)), row('Trophies', mine.cups.length, theirs.cups.length), row('League titles', mine.titles, theirs.titles), row('Continental & world', mine.majors, theirs.majors), row('Clubs', new Set(mine.path.map(x => x.clubId)).size, new Set(theirs.path.map(x => x.clubId)).size)),
       withChart && S.rows.length ? h('div', { class: 'rvc-chart' }, h('div', { class: 'rvc-legend' }, h('small', {}, 'REP season by season'), h('span', { class: 'you' }, 'You'), h('span', { class: 'them' }, R.name)), h('div', { class: 'sx-chart', html: repSvg(520, 170, 1) })) : null,
       h('div', { class: 'rvc-sides' }, side(mine, 'me'), side(theirs, 'them')));
@@ -2776,6 +2807,7 @@
           h('div', { class: 'sx-badges' }, h('div', { class: 'rep-badge ' + tier(m.peak) }, h('small', {}, 'Peak'), h('b', {}, String(Math.round(m.peak)))), h('div', { class: 'legacy-score' }, h('small', {}, 'Legacy'), h('b', {}, String(lg.score))))),
         h('div', { class: 'sx-ribbon' }, [['Seasons', seasons], ['Games', t.P], ['Wins', t.W], ['Win %', winp], ['Trophies', S.trophies.length], ['Clubs', S.stintOrder.length], ['Countries', S.countries.length]]
           .map(([k, v]) => h('div', {}, h('b', {}, String(v)), h('small', {}, k))))),
+      duel && !R.done ? h('section', { class: 'sx-card sx-live', id: 'sx-live' }, liveEl(R)) : null,
       duel ? duelCard() : null,
       // Trophy cabinet (online: yours and theirs, side by side)
       duel ? h('div', { class: 'sx-duo' },

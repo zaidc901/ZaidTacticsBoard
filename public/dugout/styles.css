@@ -936,3 +936,26 @@ dialog b { color: var(--ink); }
   .sx-duo { grid-template-columns: minmax(0, 1fr); }
   .duel-row { grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 6px; } .duel-row .dv { font-size: 14px; }
 }
+
+/* Online rival: what they are doing right now, and their last seasons */
+.rvl { display: grid; gap: 10px; padding: 12px; margin-bottom: 12px; border-radius: 12px; background: linear-gradient(180deg, #f871710f, transparent), #ffffff05; border: 1px solid #f8717133; }
+.rvl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.rvl-now { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 99px; background: #ffffff10; color: var(--muted); }
+.rvl-now.live::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 0 #34d39988; animation: rvlpulse 1.6s infinite; vertical-align: 1px; }
+@keyframes rvlpulse { 70% { box-shadow: 0 0 0 7px #34d39900; } 100% { box-shadow: 0 0 0 0 #34d39900; } }
+.rvl-job { display: flex; align-items: center; gap: 10px; } .rvl-job b { display: block; font-size: 15px; } .rvl-job small { color: var(--muted); font-size: 11.5px; }
+.rvl-trust { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px; }
+.rvl-trust > small { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.rvl-trust .meter { height: 8px; } .rvl-trust .goal { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); }
+.rvl-mood { font-size: 12px; color: var(--warn); } .rvl-mood.low { color: var(--bad); } .rvl-mood.high { color: var(--good); }
+.rvl-nt { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.rvl-goals { margin: 0; }
+.rvl-seasons { display: grid; gap: 3px; } .rvl-seasons > small { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.rvl-season { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 3px 6px; border-radius: 8px; } .rvl-season:nth-child(even) { background: #ffffff05; }
+.rvl-season.sacked { background: #f871710f; } .rvl-season .bad-text { color: var(--bad); font-style: normal; } .rvl-season em.gold-text { font-style: normal; }
+.rvl-age { width: 22px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.score-grade-mini { min-width: 26px; text-align: center; font: 900 12px var(--display); padding: 2px 5px; border-radius: 6px; }
+.score-grade-mini.ga { background: #34d39926; color: var(--good); } .score-grade-mini.gb { background: #60a5fa26; color: var(--blue2); }
+.score-grade-mini.gc { background: #fbbf2426; color: var(--warn); } .score-grade-mini.gd { background: #f8717126; color: var(--bad); }
+.sx-live .rvl { margin: 0; border: 0; background: none; padding: 0; }
+.sx-live { background: linear-gradient(180deg, #f8717112, transparent 70%), var(--panel); }
