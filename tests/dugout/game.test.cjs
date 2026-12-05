@@ -343,6 +343,7 @@ test('no finals after a sacking, later staff jobs appear, and formations change 
       else if (p.cards) { if (p.cards.some(c => c.tag === '🎓 Back on the staff')) { lateAsst += 1; assert.ok(['sacked', 'expired', 'resigned', 'return'].includes(p.kind), 'staff jobs are only offered when out of work, not in a ' + p.kind + ' window'); } const a = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = a[(n + steps) % a.length]; }
       else i = (n + steps) % 2;
       const r = G.applyChoice(i); if (r.retired) break;
+      if (n % 2 && G.state.job && G.state.job.role === 'head' && G.state.job.seasons > 0 && !G.state.job.grace) G.state.job.trust = Math.min(G.state.job.trust, 18); // half the managers are under pressure, so last-chance finals turn up
       if (!r.skip) { const row = G.advance(); if (row.tags.includes('lastchance')) { lastChance += 1; assert.equal(G.state.pending.kind, 'final', 'a last-chance season goes straight to the final'); } }
     }
   }

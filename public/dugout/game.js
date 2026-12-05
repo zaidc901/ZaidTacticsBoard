@@ -16,13 +16,14 @@
     titleEdge: 5.2,      // how far above the league's best squad you must play to finish top
     noise: 4.6,          // season-to-season randomness in match strength
     repWeight: 0.1,      // how much your REP lifts a squad
+    standing: 0.08, standingCap: 15, // REP against the squad: a big name gets more from a club, a novice at a giant gets less
     baseline: -1,        // fit and trait bonuses are relative to an average manager
     styleFit: 2,         // bonus when the squad was built for your philosophy
     cupMax: 0.07, cupSlope: 0.12,
     cont: [[92, 0.11], [88, 0.045], [83, 0.012], [0, 0.003]], contSmall: [0.03, 0.008],
     shield: [0.09, 0.03],
     expGain: 2.1,        // steady REP from experience every season in charge, like a player's rating rising with age
-    perfGain: 0.55, youngGain: 1.0,
+    perfGain: 0.55, youngGain: 1.5, // young managers rise fast
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
     titleRace: 0.33,      // chance a side that tops the table on paper actually holds on for the title
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
@@ -544,7 +545,7 @@
     let mgrBonus = 0;
     if (!assistant) {
       // -1.5 baseline: fit and trait bonuses are relative, so an average manager at an average fit doesn't overperform.
-      mgrBonus = BAL.baseline + (S.mgr.rep - 60) * BAL.repWeight + fitOf(c) + (bg.edge ? 1 : 0) + (has('tactician') ? 0.6 : 0) - Math.max(0, S.mgr.age - BAL.touchAge) * BAL.touchLoss;
+      mgrBonus = BAL.baseline + (S.mgr.rep - 60) * BAL.repWeight + clamp(S.mgr.rep - c.q, -BAL.standingCap, BAL.standingCap) * BAL.standing + fitOf(c) + (bg.edge ? 1 : 0) + (has('tactician') ? 0.6 : 0) - Math.max(0, S.mgr.age - BAL.touchAge) * BAL.touchLoss;
       if (has('firefighter') && exp > L.size * 0.6) mgrBonus += 2;
       if (coherence(S.mgr.phil, S.mgr.tactics) === 3) mgrBonus += 0.3;
       if (S.mgr.signature && S.mgr.phil !== S.mgr.signature) mgrBonus -= BAL.offStyle; // not your football
