@@ -914,3 +914,25 @@ dialog b { color: var(--ink); }
 .online-bar .ob-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px #22c55e33; }
 .online-bar .ob-dot.wait { background: #fbbf24; box-shadow: 0 0 0 3px #fbbf2433; animation: obpulse 1.2s ease-in-out infinite; }
 @keyframes obpulse { 50% { opacity: .35; } }
+
+/* Online end screen: the other player's career beside yours */
+.sx-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.sx-duo > .them { background: linear-gradient(180deg, #f871710d, transparent 60%), var(--panel); }
+.sx-duo .sx-shelf { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.sx-duel { background: radial-gradient(120% 90% at 0% 0%, #5eead414, transparent 60%), radial-gradient(120% 90% at 100% 0%, #f8717114, transparent 60%), var(--panel); }
+.duel-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin: 6px 0 14px; }
+.duel-who { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.duel-who b { font: 900 16px var(--display); } .duel-who small { color: var(--muted); font-size: 12px; }
+.duel-rows { display: grid; gap: 7px; }
+.duel-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; align-items: center; gap: 10px; }
+.duel-row .dv { font: 900 17px var(--display); font-variant-numeric: tabular-nums; color: var(--muted); }
+.duel-row .dv.me { text-align: right; } .duel-row .dv.them { text-align: left; }
+.duel-row.me .dv.me { color: #5eead4; } .duel-row.them .dv.them { color: #f87171; }
+.duel-bar { position: relative; display: flex; height: 22px; border-radius: 999px; overflow: hidden; background: #ffffff0a; }
+.duel-bar i { display: block; height: 100%; } .duel-bar i.me { background: linear-gradient(90deg, #5eead433, #5eead4aa); } .duel-bar i.them { background: linear-gradient(90deg, #f87171aa, #f8717133); }
+.duel-bar small { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 2px #000a; }
+.duel-sum { margin: 12px 0 0; text-align: center; color: var(--muted); font-weight: 700; }
+@media (max-width: 760px) {
+  .sx-duo { grid-template-columns: minmax(0, 1fr); }
+  .duel-row { grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 6px; } .duel-row .dv { font-size: 14px; }
+}

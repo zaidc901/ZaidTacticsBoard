@@ -34,7 +34,7 @@
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
     ownGrowth: 0.3,      // your own club: extra squad growth every season from the owner's investment
     caretakerChance: 0.35, // only after the club has a poor season, so it stays rare
-    rivalAsst: 0.3, // chance your rival starts as your assistant when you take a head job
+    rivalAsst: 0.3, onlineUnder: 0.35 /* online: after a sacking, a staff job under the other player (if their REP is higher) */, // chance your rival starts as your assistant when you take a head job
     rivalOld: 0.15, rivalOldMax: 2, // chance he takes over the club you just left (once per move), and at most this many times a career
     giantQ: 85, giantWeight: 0.45, giantGap: 8, // how often the very biggest clubs come calling
     regionalTop: 86, smallLeagueEdge: 0.4, // regional tournaments and titles outside the top five leagues
@@ -459,6 +459,12 @@
       const big = pick(D.CLUBS.filter(x => x.q >= Math.max(ASST[0], r - 4) && x.q <= ASST[1] + 2 && !taken.includes(x.id)));
       if (big) { cards.push({ type: 'assistant', clubId: big.id, tag: '🎓 Back on the staff' }); taken.push(big.id); }
     }
+    // Online: sacked, and the other player is a bigger name with a club of their own? They might take you on their staff.
+    const OR = S.online && S.rival && S.rival.online && !S.rival.done ? S.rival : null;
+    if (kind === 'sacked' && OR && OR.role === 'head' && OR.clubId && clubBase(OR.clubId) && OR.clubId !== cur && OR.rep > r && rnd() < BAL.onlineUnder) {
+      const k = cards.findIndex(c => c.type === 'assistant'); const card = { type: 'assistant', clubId: OR.clubId, tag: `🤝 ${OR.name.split(' ')[0]}'s staff`, under: true };
+      if (k >= 0) cards[k] = card; else cards.push(card);
+    }
     if (S.mgr.age >= RETIRE_AGE || (kind === 'sacked' && S.mgr.age >= 60 && r < 45)) cards.push({ type: 'retire' });
     else if (cur && !out && (S.job.role === 'head' || (kind === 'graduate' && (S.job.asstCycles || 0) < 3))) cards.push({ type: 'stay', clubId: cur });
     else { const c = extra(); if (c) cards.push({ type: 'head', clubId: c.id }); }
@@ -693,19 +699,31 @@
     const mid = (L.lo + L.hi) / 2; const big = has('biggame') && !assistant ? 1.35 : 1;
     const won = [];
     // A final is played out as a penalty shootout by the player (one per stretch of seasons).
+    // Online: every final is noted, and if the other player reached the same final earlier this season, you meet them in it.
+    const fins = [];
+    const finKey = t => (t.type === 'cup' ? `cup|${L.c}` : `${t.type}|${t.name}`);
     const final = (t, oppOf) => {
-      if (assistant || S.cycleFinal || S.mode === 'simple' || (t.type === 'cup' && rnd() > BAL.cupShootout)) { if (rnd() < BAL.autoFinal) won.push(t); return; }
-      S.cycleFinal = { ...t, clubId: c.id, opp: oppOf(), leagueWon: rank === 1, myQ: c.q, mode: rnd() < BAL.talkFinal ? 'talk' : 'pens' };
+      const key = finKey(t); const lead = O && O.first && !O.copy ? (O.first.fins || []).find(e => e.key === key && e.clubId !== c.id && clubBase(e.clubId)) : null;
+      if (lead) {
+        const oc = club(lead.clubId); const opp = { name: oc.name, short: oc.short, p: oc.p, s: oc.s, q: oc.q };
+        if (!lead.play) { const w = !lead.won; if (w) won.push(t); fins.push({ key, clubId: c.id, play: false, won: w }); return; }
+        if (!assistant && !S.cycleFinal && S.mode !== 'simple') { S.cycleFinal = { ...t, clubId: c.id, opp, leagueWon: rank === 1, myQ: c.q, mode: lead.mode, key }; fins.push({ key, clubId: c.id, play: true, q: c.q, mode: lead.mode }); return; }
+        S.online.follow = { t: O.t, key, same: false, fin: { ...t, clubId: c.id } }; fins.push({ key, clubId: c.id, follow: true }); return;
+      }
+      if (assistant || S.cycleFinal || S.mode === 'simple' || (t.type === 'cup' && rnd() > BAL.cupShootout)) { const w = rnd() < BAL.autoFinal; if (w) won.push(t); fins.push({ key, clubId: c.id, play: false, won: w }); return; }
+      S.cycleFinal = { ...t, clubId: c.id, opp: oppOf(), leagueWon: rank === 1, myQ: c.q, mode: rnd() < BAL.talkFinal ? 'talk' : 'pens', key };
+      fins.push({ key, clubId: c.id, play: true, q: c.q, mode: S.cycleFinal.mode });
     };
+    const otherId = O && O.other && O.other.clubId; // a random final opponent is never the other player's club
     // Cup finals are usually against one of the country's stronger sides.
     const domesticOpp = () => {
-      const pool = D.CLUBS.map(x => club(x.id)).filter(x => D.LEAGUES[x.league].c === L.c && x.id !== c.id);
+      const pool = D.CLUBS.map(x => club(x.id)).filter(x => D.LEAGUES[x.league].c === L.c && x.id !== c.id && x.id !== otherId);
       const weights = pool.map(x => Math.pow(Math.max(1, x.q - 45), 3)); let roll = rnd() * weights.reduce((a, b) => a + b, 0);
       const o = pool.find((x, k) => (roll -= weights[k]) <= 0) || pool[0] || pick(D.CLUBS);
       return { name: o.name, short: o.short, p: o.p, s: o.s, q: o.q };
     };
     const TF = topFlight(L.c) || L; const cupMid = (TF.lo + TF.hi) / 2;
-    const continentalOpp = () => { const south = A.isSouth(L.c); const ok = x => { const XL = D.LEAGUES[x.league]; return x.id !== c.id && x.q >= (south ? 62 : 74) && (XL.top || XL.cont) && A.isSouth(XL.c) === south && XL.c !== L.c; }; const o = pick(D.CLUBS.filter(ok)) || pick(D.CLUBS.filter(x => x.q >= 80)); return { name: o.name, short: o.short, p: o.p, s: o.s, q: o.q }; };
+    const continentalOpp = () => { const south = A.isSouth(L.c); const ok = x => { const XL = D.LEAGUES[x.league]; return x.id !== c.id && x.id !== otherId && x.q >= (south ? 62 : 74) && (XL.top || XL.cont) && A.isSouth(XL.c) === south && XL.c !== L.c; }; const o = pick(D.CLUBS.filter(ok)) || pick(D.CLUBS.filter(x => x.q >= 80)); return { name: o.name, short: o.short, p: o.p, s: o.s, q: o.q }; };
     if (rank === 1) won.push({ type: 'league', name: L.name, league: c.league });
     let games = L.games + 2 + Math.floor(rnd() * 4);
     if (rnd() < clamp(0.0005 + (eff - cupMid) / (TF.hi - TF.lo) * BAL.cupSlope, 0.0005, BAL.cupMax) * big * BAL.finalBoost) { final({ type: 'cup', name: A.CUPS[L.c] || 'Domestic cup', league: c.league }, domesticOpp); games += 2; }
@@ -713,12 +731,12 @@
     if ((L.top && lastRank <= 4) || (L.cont && lastRank <= 2)) {
       games += 6 + Math.floor(rnd() * 7);
       const ch = L.top ? BAL.cont.find(([t]) => eff >= t)[1] : (eff >= 80 ? BAL.contSmall[0] : BAL.contSmall[1]);
-      if (rnd() < ch * big * BAL.finalBoost) { const t = { type: 'continental', name: A.continental(L.c), country: L.c }; if (S.cycleFinal && S.cycleFinal.type === 'cup' && !assistant) { const old = S.cycleFinal; S.cycleFinal = null; if (rnd() < BAL.autoFinal) won.push({ type: old.type, name: old.name, league: old.league }); } final(t, continentalOpp); games += 2; }
+      if (rnd() < ch * big * BAL.finalBoost) { const t = { type: 'continental', name: A.continental(L.c), country: L.c }; if (S.cycleFinal && S.cycleFinal.type === 'cup' && !assistant) { const old = S.cycleFinal; S.cycleFinal = null; const w = rnd() < BAL.autoFinal; if (w) won.push({ type: old.type, name: old.name, league: old.league }); const e = fins.find(x => x.key === old.key); if (e) { e.play = false; e.won = w; } if (old.key && S.online && S.online.follow && S.online.follow.key === old.key) S.online.follow = null; } final(t, continentalOpp); games += 2; }
     } else if (L.top && lastRank <= 7) {
       games += 6 + Math.floor(rnd() * 6);
       if (rnd() < (eff >= 82 ? BAL.shield[0] : BAL.shield[1]) * big) won.push({ type: 'shield', name: A.secondTier(L.c), country: L.c });
     }
-    if (O && O.copy) { won.length = 0; O.copy.won.forEach(t => won.push({ ...t })); }
+    if (O && O.copy) { won.length = 0; O.copy.won.forEach(t => won.push({ ...t })); const lf = (O.copy.fins || []).find(e => e.play && e.clubId === c.id); if (lf) S.online.follow = { t: O.t, key: lf.key, same: true, fin: { ...lf.t, clubId: c.id } }; }
     // League record follows the finishing position; cup and continental games add to the totals.
     const LG = L.games;
     const ppg = clamp(2.25 - (rank - 1) / (L.size - 1) * 1.6 + gauss() * 0.05, 0.45, 2.3);
@@ -747,7 +765,7 @@
     }
     if (O && O.copy) patch = { ...O.copy.patch };
     setClub(c.id, patch);
-    if (O) ONL.out = { clubId: c.id, league: c.league, rank, won: won.map(t => ({ ...t })), table: { ...table }, playoff, patch, poWon: !!(playoff && playoff.won) };
+    if (O) ONL.out = { fins: fins.map(e => (e.play ? { ...e, t: S.cycleFinal && S.cycleFinal.key === e.key ? { type: S.cycleFinal.type, name: S.cycleFinal.name, league: S.cycleFinal.league, country: S.cycleFinal.country } : null } : e)), clubId: c.id, league: c.league, rank, won: won.map(t => ({ ...t })), table: { ...table }, playoff, patch, poWon: !!(playoff && playoff.won) };
 
     // Achievement flags for this season
     const types = won.map(t => t.type);
@@ -1328,7 +1346,7 @@
     if (card.type === 'retire') { S.done = true; S.pending = { kind: 'end' }; S.endReason = 'chose'; S.endText = `You retired at ${S.mgr.age}.`; finishCareer(); return { retired: true }; }
     if (card.type === 'sabbatical') { S.job = null; return {}; }
     if (card.type === 'stay') S.job.trust = clamp(card.permanent ? Math.max(S.job.trust, 62) : S.job.trust + 2, 0, 100);
-    else { const first = S.pending && S.pending.kind === 'first'; startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card); if (card.type === 'assistant' && S.mgr.age >= 50) S.flags.caretaker = false; if (first && !S.online) rivalStart(card); }
+    else { const first = S.pending && S.pending.kind === 'first'; startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card); if (card.type === 'assistant' && S.mgr.age >= 50) S.flags.caretaker = false; if (first && !S.online) rivalStart(card); if (card.under && S.rival) { const c = club(card.clubId); const nm = S.rival.name.split(' ')[0]; S.rivalIntro = { kind: 'rivaldugout', caption: `Swallow your pride: ${nm} takes you on at ${c.name}. You are on their staff now.`, o: { p: c.p, s: c.s, clubId: c.id, boss: true } }; } }
     return {};
   }
   function advance() {
@@ -1598,7 +1616,8 @@
     return {
       t: S.rows.length, name: fullName(S.mgr), nation: S.mgr.nation, look: S.mgr.look, rep: S.mgr.rep, peak: S.mgr.peak, age: S.mgr.age,
       clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, done: !!S.done,
-      trophies: S.trophies.map(t => ({ type: t.type, name: t.name, age: t.age, club: t.clubId && clubBase(t.clubId) ? club(t.clubId).name : '' })),
+      trophies: S.trophies.map(t => ({ type: t.type, name: t.name, age: t.age, league: t.league, country: t.country, nation: t.nation, clubId: t.clubId, club: t.clubId && clubBase(t.clubId) ? club(t.clubId).name : '' })),
+      stats: careerStats(),
       path: S.stintOrder.map(id => ({ clubId: id, from: S.stints[id].from, to: S.stints[id].to })),
       seasons: S.rows.filter(r => r.table && r.table.length).map(r => { const t = r.table[r.table.length - 1]; return { age: r.age, clubId: r.clubId, league: t.key, pos: t.pos, won: r.won, rep: r.repEnd, asst: r.role === 'assistant' }; }),
       last: lt ? { club: lastRow.clubId, pos: lt.pos, size: lt.size, league: D.LEAGUES[lt.key] ? D.LEAGUES[lt.key].name : '', won: (lastRow.cups || []).map(t => t.name), age: lastRow.age } : null,
@@ -1606,12 +1625,22 @@
       clubs: Object.fromEntries(Object.entries(S.clubs).filter(([, v]) => v._t)), custom: S.custom || {},
     };
   }
+  // Your whole career in numbers, for the other player's end screen.
+  function careerStats() {
+    let lg = null; try { lg = S.legacy || legacy(); } catch { lg = null; }
+    return {
+      seasons: S.rows.reduce((a, r) => a + (r.seasons || 0), 0), P: S.totals.P, W: S.totals.W, countries: (S.countries || []).length, clubs: S.stintOrder.length,
+      legacy: lg ? lg.score : 0, title: lg ? lg.title : '', phil: S.mgr.phil, formation: S.mgr.formation,
+      awards: S.awards.map(a => ({ name: a.name, kind: a.kind, age: a.age })),
+      journey: myPath().map(st => ({ clubId: st.clubId, role: st.role, from: st.from, to: st.to, P: st.P, W: st.W, cups: st.cups.map(x => ({ type: x.type, name: x.name, league: x.league, country: x.country, nation: x.nation })) })),
+    };
+  }
   function adoptRival(p) {
     if (!p) return;
     const clubId = p.clubId || (p.path && p.path.length ? p.path[p.path.length - 1].clubId : null);
     S.custom = { ...(p.custom || {}), ...(S.custom || {}) };
     S.rival = { ...(S.rival && S.rival.online ? S.rival : {}), online: true, name: p.name, nation: p.nation, look: p.look, rep: p.rep, peak: p.peak, clubId: clubId && clubBase(clubId) ? clubId : null, role: p.role || 'head',
-      trophies: p.trophies || [], path: (p.path || []).filter(x => clubBase(x.clubId)), seasons: p.seasons || [], last: p.last, news: p.done ? `${p.name} has retired.` : (p.news || ''), done: !!p.done, talent: 0, peakAge: 99 };
+      trophies: p.trophies || [], stats: p.stats || null, path: (p.path || []).filter(x => clubBase(x.clubId)), seasons: p.seasons || [], last: p.last, news: p.done ? `${p.name} has retired.` : (p.news || ''), done: !!p.done, talent: 0, peakAge: 99 };
   }
   // The shared world: club changes travel with a turn stamp, and the newest one wins.
   function mergeWorld(p) {
@@ -1629,18 +1658,21 @@
     setOnlineStatus(otherProfile() ? `You're ready · waiting for ${otherName()} (1/2)` : `Waiting for a player to join with code ${S.online.code}`);
     let ot = await onlineWait(() => { const p2 = otherProfile(); if (p2 && p2.done) return { done: true }; const r = roomVal(otherSide(), 'r'); return r && r.t >= t ? r : null; });
     if (ot.done) ot = null;
+    onlineFollow();
     setOnlineStatus('2/2 ready · kick-off');
     const sameClub = !!(ot && !ot.sab && !me.sab && ot.clubId === me.clubId);
     const lead = sameClub ? (me.role === 'head' ? true : ot.role === 'head' ? false : S.online.role === 'host') : S.online.role === 'host';
     let first = null;
     if (ot && !lead) { setOnlineStatus(`2/2 ready · ${otherName()}'s season first…`); first = await onlineWait(() => { const x = roomVal(otherSide(), 's'); if (x && x.t === t) return x; const p2 = otherProfile(); return p2 && p2.done ? { t, season: null } : null; }); }
-    ONL.season = { seed: S.online.seed, t, other: ot, myEff: me.eff, copy: sameClub && first && first.season ? first.season : null,
+    ONL.season = { seed: S.online.seed, t, other: ot, myEff: me.eff, first: first && first.season ? first.season : null, copy: sameClub && first && first.season ? first.season : null,
       blockPO: !!(first && first.season && first.season.poWon && !sameClub && me.league && first.season.league === me.league) };
     ONL.lastOther = ot;
     if (t === 0 && ot && !S.online.introShown) { S.online.introShown = true; await onlineIntro(me, ot); }
   }
   async function onlineAfterSeason(row) {
     const t = S.online.awaiting; const out = ONL.out; ONL.out = null; ONL.season = null;
+    const pf = S.pending && S.pending.kind === 'final' ? S.pending.final : null;
+    if (out && out.fins) out.fins.forEach(e => { if (e.play && !(pf && pf.key === e.key)) { e.play = false; e.won = false; } });
     const res = { t, season: out && row && !row.sabbatical ? out : null, profile: publicProfile() };
     S.online.res = res; save();
     await onlinePut('s', res); await onlinePut('p', res.profile);
@@ -1666,7 +1698,42 @@
       row.rival += mine.pos < ts.rank ? ' You finished above them.' : ' They finished above you.'; row.h2h = mine.pos < ts.rank ? 'win' : 'loss';
     }
     row.rivalScene = onlineMoment(row, prev, theirs, mine, ts);
+    const pf = S.pending && S.pending.kind === 'final' ? S.pending.final : null;
+    const te = pf && pf.key && ts && (ts.fins || []).find(e => e.key === pf.key && e.clubId !== pf.clubId && clubBase(e.clubId));
+    if (te) {
+      const oc = club(te.clubId); pf.opp = { name: oc.name, short: oc.short, p: oc.p, s: oc.s, q: oc.q };
+      pf.vs = { t: S.rows.length - 1, name: R.name, both: !!te.play };
+      row.rival += ` You meet in the ${pf.name} final!`;
+    }
     save();
+  }
+  // A final against the other player: both results are sent, and if you both won (or both lost) your side of it, sudden death decides.
+  async function onlineFinal(i) {
+    const f = S.pending.final; const v = f.vs; const mine = i === 0; const nm = v.name.split(' ')[0];
+    await onlinePut('f', { t: v.t, key: f.key, won: mine, q: f.myQ });
+    if (!v.both) return i;
+    setOnlineStatus(`Waiting for ${nm} to finish the final…`);
+    const th = await onlineWait(() => { const x = roomVal(otherSide(), 'f'); if (x && x.t === v.t && x.key === f.key) return x; const p2 = otherProfile(); return p2 && p2.done ? { won: !mine } : null; });
+    setOnlineStatus('');
+    if (th.won !== mine) return i;
+    const host = S.online.role === 'host'; const hq = host ? f.myQ : th.q; const gq = host ? th.q : f.myQ;
+    const hostWins = seeded(`${S.online.seed}|${v.t}|${f.key}|final`)() < clamp(0.5 + ((hq || 70) - (gq || 70)) * 0.02, 0.2, 0.8);
+    const w = host === hostWins;
+    showToast(w ? '🏆' : '💔', 'Sudden death', mine ? `${nm} won their side of it too. Sudden death: ${w ? 'you hold your nerve!' : nm + ' takes it.'}` : `${nm} slipped up too. Sudden death: ${w ? 'you take it!' : nm + ' takes it.'}`);
+    return w ? 0 : 1;
+  }
+  // You could not play a final yourself (on the staff, or Simple mode): its result follows the other player's.
+  function onlineFollow() {
+    const fl = S.online && S.online.follow; if (!fl) return;
+    const x = roomVal(otherSide(), 'f'); const p2 = otherProfile();
+    if (!(x && x.t === fl.t && x.key === fl.key) && !(p2 && p2.done)) return;
+    S.online.follow = null;
+    const w = x && x.t === fl.t && x.key === fl.key ? (fl.same ? x.won : !x.won) : rnd() < BAL.autoFinal;
+    const row = S.rows[fl.t]; if (!row) return;
+    if (w) winFinal({ ...fl.fin, age: row.age, rowIndex: fl.t }); else row.runnerUp = (row.runnerUp || []).concat(fl.fin.name);
+    const nm = otherName();
+    showToast(w ? '🏆' : '💔', fl.fin.name, fl.same ? (w ? `${nm}'s side won the final, and you were on the bench for it.` : `${nm}'s side lost the final.`) : (w ? `You beat ${nm} in the final!` : `${nm} beat you in the final.`));
+    save(); renderAll();
   }
   // The other player's big moments, as cutscenes in your career.
   function onlineMoment(row, prev, theirs, mine, ts) {
@@ -1678,6 +1745,7 @@
       const t = R.trophies[R.trophies.length - 1]; const big = t.type === 'continental' || t.type === 'league' || t.type === 'world';
       if (big || rnd() < 0.7) return { kind: 'rivaltv', caption: `${nm} lifts the ${t.type === 'league' ? t.name + ' title' : t.name}${t.club ? ' with ' + t.club : ''}. You watch it on TV.`, o: { ...base, trophy: { type: t.type, name: t.name, league: rc.league } } };
     }
+    if (you && R.clubId === you.id && R.role === 'assistant' && prev.clubId !== R.clubId && S.job.role === 'head') return { kind: 'rivaldugout', caption: `Sacked, and out of options: ${nm} joins your staff at ${you.name}. Try not to smile.`, o: { ...base, lead: true } };
     if (tags.includes('sacked') && prev.clubId && clubBase(prev.clubId)) return { kind: 'rivalsacked', caption: `${nm} is sacked by ${club(prev.clubId).name}. You allow yourself a smile.`, o: { ...base, other: prev.clubId } };
     if (prev.clubId !== R.clubId && S.stintOrder.includes(R.clubId) && !(S.job && S.job.clubId === R.clubId)) return { kind: 'rivalface', caption: `${nm} takes over your old club, ${rc.name}`, o: base };
     if (prev.role === 'assistant' && R.role === 'head' && prev.clubId !== R.clubId) return { kind: 'rivalface', caption: `${nm} leaves the staff to take charge of ${rc.name}`, o: base };
@@ -1767,6 +1835,7 @@
   async function onlineResume() {
     onlineConnect(); show('s-career'); renderAll();
     await onlinePublish(); if (S.online.res) await onlinePut('s', S.online.res);
+    if (S.online.follow) { await onlineWait(() => !!ONL.room); onlineFollow(); }
     const last = S.rows[S.rows.length - 1];
     if (S.online.awaiting != null && S.online.awaiting === S.rows.length && !S.done) { busy = true; try { await simulateStep(); } catch (err) { recover(err); } }
     else if (S.online.awaiting != null && last && !last.onl) {
@@ -1941,6 +2010,7 @@
       if (res === 'fail') { S.pending.cards.splice(i, 1); save(); busy = false; renderDesk(); showToast('✖', 'Interview', `${club(card.clubId).name} went another way`); return; }
       if (res === 'great') { card.trust = 75; addRep(1); }
     }
+    if (S.online && S.pending && S.pending.kind === 'final' && S.pending.final.vs) i = await onlineFinal(i);
     const { flash, retired, skip } = applyChoice(i);
     if (flash) $('#desk .memo').append(h('div', { class: 'verdict' }, h('small', {}, 'Outcome'), h('b', {}, flash)));
     if (retired) { save(); if (S.online) onlinePublish(); await wait(flash ? 1300 : 400); slam(S.endReason === 'forced' ? 'Forced out' : 'Retired', S.endReason === 'forced' ? 'bad' : 'gold'); busy = false; renderAll(); return; }
@@ -2646,19 +2716,55 @@
   // ---------- Summary ----------
   function showSummary() {
     show('s-summary');
+    if (S.online && ONL.room && otherProfile()) adoptRival(otherProfile()); // the other player's latest career
     const m = S.mgr; const nat = nationBy(m.nation); const box = $('#summary'); box.innerHTML = '';
     const t = S.totals; const lg = S.legacy || legacy(); const best = bestClub();
     const seasons = S.rows.reduce((a, r) => a + (r.seasons || 0), 0);
     const order = ['world', 'continental', 'shield', 'league', 'cup', 'playoff'];
-    const groups = {}; S.trophies.forEach(x => { const k = x.type + '|' + (x.name || ''); (groups[k] = groups[k] || []).push(x); });
-    const ag = {}; S.awards.forEach(a => { (ag[a.name] = ag[a.name] || []).push(a); });
-    const awardGroups = Object.values(ag).sort((a, b) => ['world', 'intl', 'league'].indexOf(a[0].kind) - ['world', 'intl', 'league'].indexOf(b[0].kind));
-    const honours = Object.values(groups).sort((a, b) => order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length);
+    // A trophy shelf and a club-by-club journey, for you (and, online, for the other player too).
+    const shelf = (trophies, awards, empty) => {
+      const groups = {}; trophies.forEach(x => { const k = x.type + '|' + (x.name || ''); (groups[k] = groups[k] || []).push(x); });
+      const ag = {}; awards.forEach(a => { (ag[a.name] = ag[a.name] || []).push(a); });
+      const awardGroups = Object.values(ag).sort((a, b) => ['world', 'intl', 'league'].indexOf(a[0].kind) - ['world', 'intl', 'league'].indexOf(b[0].kind));
+      const honours = Object.values(groups).sort((a, b) => order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length);
+      return honours.length || awardGroups.length ? h('div', { class: 'sx-shelf' },
+        honours.map(list => h('div', { class: 'sx-cup' }, trophyEl(list[0], 54), list.length > 1 ? h('span', { class: 'sx-count' }, '×' + list.length) : null, h('b', {}, list[0].name || trophyName(list[0].type)), h('small', {}, list.map(x => x.age).filter(Boolean).join(', ')))),
+        awardGroups.map(list => h('div', { class: 'sx-cup medal-cup' }, medalEl(list[0], 40), list.length > 1 ? h('span', { class: 'sx-count' }, '×' + list.length) : null, h('b', {}, list[0].name), h('small', {}, list.map(x => x.age).filter(Boolean).join(', ')))))
+        : h('p', { class: 'case-empty' }, empty);
+    };
+    const journey = path => h('ol', { class: 'sx-journey' }, path.filter(st => clubBase(st.clubId)).map(st => {
+      const c = club(st.clubId); const tr = st.cups || [];
+      return h('li', { class: 'sx-stop' + (st.role === 'assistant' ? ' asst' : ''), style: `--club:${heroColor(c)}` }, shield(c, 40),
+        h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, (st.role === 'assistant' ? 'Assistant · ' : '') + `Age ${st.from}–${st.to} · ${st.P} games · ${st.P ? Math.round(st.W / st.P * 100) : 0}% wins`)),
+        h('div', { class: 'tile-cups' }, tr.map(x => trophyEl(x, 20))));
+    }));
     const sumStat = (label, value) => h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, String(value)));
     const winp = t.P ? Math.round(t.W / t.P * 100) + '%' : '—';
     const R = S.rival;
     const meScore = m.peak + S.trophies.length * 2, rvScore = R ? R.peak + R.trophies.length * 2 : 0;
-    box.append(
+    // Online: the other player's whole career next to yours.
+    const duel = !!(S.online && R && R.online && R.stats);
+    const X = duel ? R.stats : null; const rnm = R ? R.name.split(' ')[0] : '';
+    const duelCard = () => {
+      const h2hW = S.rows.filter(r => r.h2h === 'win').length, h2hL = S.rows.filter(r => r.h2h === 'loss').length;
+      const rows = [['Seasons', seasons, X.seasons], ['Games', t.P, X.P], ['Wins', t.W, X.W], ['Win %', t.P ? Math.round(t.W / t.P * 100) : 0, X.P ? Math.round(X.W / X.P * 100) : 0, '%'],
+        ['Trophies', S.trophies.length, R.trophies.length], ['Awards', S.awards.length, (X.awards || []).length], ['Peak REP', Math.round(m.peak), Math.round(R.peak)], ['Legacy', lg.score, X.legacy],
+        ['Clubs', S.stintOrder.length, X.clubs], ['Countries', S.countries.length, X.countries], ['Finished above them', h2hW, h2hL]];
+      const lead = rows.slice(0, 8).reduce((a, [, x, y]) => a + (x > y ? 1 : x < y ? -1 : 0), 0);
+      return h('section', { class: 'sx-card sx-duel' },
+        h('div', { class: 'sx-head' }, h('b', {}, 'Head to head'), h('span', { class: 'vs-mid ' + (meScore >= rvScore ? 'up' : 'down') }, meScore >= rvScore ? 'You won the rivalry' : `${rnm} won the rivalry`)),
+        h('div', { class: 'duel-top' },
+          h('div', { class: 'duel-who' }, portrait(m.look, best ? best.p : '#1e3a8a', 'md'), h('b', {}, fullName()), h('small', {}, lg.title)),
+          h('span', { class: 'vs-x' }, 'VS'),
+          h('div', { class: 'duel-who' }, portrait(R.look, '#7f1d1d', 'md'), h('b', {}, R.name), h('small', {}, R.done ? (X.title || 'Retired') : `Still in the dugout · age ${R.stats && R.seasons.length ? R.seasons[R.seasons.length - 1].age + 1 : ''}`))),
+        h('div', { class: 'duel-rows' }, rows.map(([k, a, b, unit = '']) => {
+          const tot = a + b || 1;
+          return h('div', { class: 'duel-row' + (a > b ? ' me' : b > a ? ' them' : '') },
+            h('b', { class: 'dv me' }, a + unit), h('div', { class: 'duel-bar' }, h('i', { class: 'me', style: `width:${a / tot * 100}%` }), h('i', { class: 'them', style: `width:${b / tot * 100}%` }), h('small', {}, k)), h('b', { class: 'dv them' }, b + unit));
+        })),
+        h('p', { class: 'duel-sum' }, lead > 0 ? `You lead ${rnm} on ${rows.slice(0, 8).filter(([, x, y]) => x > y).length} of 8 counts.` : lead < 0 ? `${rnm} leads you on ${rows.slice(0, 8).filter(([, x, y]) => y > x).length} of 8 counts.` : 'Dead level across the board.'));
+    };
+    box.append(...[ // missing sections drop out instead of printing "null"
       // Hero: who you were, in your defining club's colours
       h('section', { class: 'sx-hero', style: `--club:${heroColor(best)}` },
         h('div', { class: 'sx-hero-main' },
@@ -2670,36 +2776,34 @@
           h('div', { class: 'sx-badges' }, h('div', { class: 'rep-badge ' + tier(m.peak) }, h('small', {}, 'Peak'), h('b', {}, String(Math.round(m.peak)))), h('div', { class: 'legacy-score' }, h('small', {}, 'Legacy'), h('b', {}, String(lg.score))))),
         h('div', { class: 'sx-ribbon' }, [['Seasons', seasons], ['Games', t.P], ['Wins', t.W], ['Win %', winp], ['Trophies', S.trophies.length], ['Clubs', S.stintOrder.length], ['Countries', S.countries.length]]
           .map(([k, v]) => h('div', {}, h('b', {}, String(v)), h('small', {}, k))))),
-      // Trophy cabinet
-      h('section', { class: 'sx-card sx-cabinet' }, h('div', { class: 'sx-head' }, h('b', {}, 'Trophy cabinet'), h('small', {}, `${S.trophies.length} troph${S.trophies.length === 1 ? "y" : "ies"} · ${S.awards.length} award${S.awards.length === 1 ? "" : "s"}`)),
-        honours.length || awardGroups.length ? h('div', { class: 'sx-shelf' },
-          honours.map(list => h('div', { class: 'sx-cup' }, trophyEl(list[0], 54), list.length > 1 ? h('span', { class: 'sx-count' }, '×' + list.length) : null, h('b', {}, list[0].name || trophyName(list[0].type)), h('small', {}, list.map(x => x.age).filter(Boolean).join(', ')))),
-          awardGroups.map(list => h('div', { class: 'sx-cup medal-cup' }, medalEl(list[0], 40), list.length > 1 ? h('span', { class: 'sx-count' }, '×' + list.length) : null, h('b', {}, list[0].name), h('small', {}, list.map(x => x.age).filter(Boolean).join(', ')))))
-          : h('p', { class: 'case-empty' }, 'The cabinet stayed empty. There is always next career.')),
-      h('div', { class: 'sx-grid' + (R ? '' : ' solo') }, h('div', { class: 'sx-col' },
+      duel ? duelCard() : null,
+      // Trophy cabinet (online: yours and theirs, side by side)
+      duel ? h('div', { class: 'sx-duo' },
+        h('section', { class: 'sx-card sx-cabinet' }, h('div', { class: 'sx-head' }, h('b', {}, 'Your trophy cabinet'), h('small', {}, `${S.trophies.length} troph${S.trophies.length === 1 ? 'y' : 'ies'} · ${S.awards.length} award${S.awards.length === 1 ? '' : 's'}`)), shelf(S.trophies, S.awards, 'Your cabinet stayed empty.')),
+        h('section', { class: 'sx-card sx-cabinet them' }, h('div', { class: 'sx-head' }, h('b', {}, `${rnm}'s trophy cabinet`), h('small', {}, `${R.trophies.length} troph${R.trophies.length === 1 ? 'y' : 'ies'} · ${(X.awards || []).length} award${(X.awards || []).length === 1 ? '' : 's'}`)), shelf(R.trophies, X.awards || [], `${rnm}'s cabinet stayed empty.`)))
+      : h('section', { class: 'sx-card sx-cabinet' }, h('div', { class: 'sx-head' }, h('b', {}, 'Trophy cabinet'), h('small', {}, `${S.trophies.length} troph${S.trophies.length === 1 ? "y" : "ies"} · ${S.awards.length} award${S.awards.length === 1 ? "" : "s"}`)),
+        shelf(S.trophies, S.awards, 'The cabinet stayed empty. There is always next career.')),
+      h('div', { class: 'sx-grid' + (R && !duel ? '' : ' solo') }, h('div', { class: 'sx-col' },
         h('section', { class: 'sx-card' }, h('div', { class: 'sx-head' }, h('b', {}, 'REP through the years'), R ? h('small', { class: 'sx-legend' }, h('i', { class: 'me' }), 'You', h('i', { class: 'rv' }), R.name) : null), repChart()),
         h('section', { class: 'sx-card' }, h('div', { class: 'sx-head' }, h('b', {}, 'International career')),
           (S.ntOrder || []).length ? h('div', { class: 'nt-list' }, S.ntOrder.map(code => { const st = S.ntStints[code] || { P: 0, W: 0, best: '' }; const nn = nationBy(code); return h('div', { class: 'nt-item' }, h('span', { class: 'flag big' }, A.flag(code)), h('div', { class: 'grow' }, h('b', {}, nn.name), h('small', {}, `Age ${st.from}–${st.to} · best ${st.best || '—'}`)), h('span', {}, h('small', {}, 'P'), h('b', {}, String(st.P))), h('span', {}, h('small', {}, 'W'), h('b', {}, String(st.W)))); })) : h('span', { class: 'case-empty' }, 'Never managed a national team'))),
-        R ? h('section', { class: 'sx-card sx-rival' }, h('div', { class: 'sx-head' }, h('b', {}, 'You vs your rival'), h('span', { class: 'vs-mid ' + (meScore >= rvScore ? 'up' : 'down') }, meScore >= rvScore ? 'You won the rivalry' : 'They won the rivalry')),
+        R && !duel ? h('section', { class: 'sx-card sx-rival' }, h('div', { class: 'sx-head' }, h('b', {}, 'You vs your rival'), h('span', { class: 'vs-mid ' + (meScore >= rvScore ? 'up' : 'down') }, meScore >= rvScore ? 'You won the rivalry' : 'They won the rivalry')),
           h('div', { class: 'vs' }, h('div', { class: 'vs-side' }, portrait(m.look, '#1e3a8a', 'md'), h('b', {}, 'You'), h('small', {}, `Peak ${Math.round(m.peak)} · ${S.trophies.length} trophies`)),
             h('span', { class: 'vs-x' }, 'VS'),
             h('div', { class: 'vs-side' }, portrait(R.look, '#7f1d1d', 'md'), h('b', {}, R.name), h('small', {}, `Peak ${Math.round(R.peak)} · ${R.trophies.length} trophies`))),
           rivalPop(R)) : null),
       // The journey, club by club
-      h('section', { class: 'sx-card' }, h('div', { class: 'sx-head' }, h('b', {}, 'The journey'), h('small', {}, `${S.stintOrder.length} clubs · ${S.countries.length} countries`)),
-        h('ol', { class: 'sx-journey' }, myPath().map(st => {
-          const c = club(st.clubId); const tr = st.cups;
-          return h('li', { class: 'sx-stop' + (st.role === 'assistant' ? ' asst' : ''), style: `--club:${c.p}` }, shield(c, 40),
-            h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, (st.role === 'assistant' ? 'Assistant · ' : '') + `Age ${st.from}–${st.to} · ${st.P} games · ${st.P ? Math.round(st.W / st.P * 100) : 0}% wins`)),
-            h('div', { class: 'tile-cups' }, tr.map(x => trophyEl(x, 20))));
-        }))),
+      duel ? h('div', { class: 'sx-duo' },
+        h('section', { class: 'sx-card' }, h('div', { class: 'sx-head' }, h('b', {}, 'Your journey'), h('small', {}, `${S.stintOrder.length} clubs · ${S.countries.length} countries`)), journey(myPath())),
+        h('section', { class: 'sx-card them' }, h('div', { class: 'sx-head' }, h('b', {}, `${rnm}'s journey`), h('small', {}, `${X.clubs} clubs · ${X.countries} countries`)), journey(X.journey || [])))
+      : h('section', { class: 'sx-card' }, h('div', { class: 'sx-head' }, h('b', {}, 'The journey'), h('small', {}, `${S.stintOrder.length} clubs · ${S.countries.length} countries`)), journey(myPath())),
       S.goals ? h('section', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('b', {}, `Career goals · ${S.goals.filter(g => g.done).length}/3`)), h('div', { class: 'goals big' }, S.goals.map(g => h('span', { class: 'goal-chip t' + g.tier + (g.done ? ' done' : '') }, h('i', {}, g.done ? '✓' : '✗'), g.text, h('em', {}, `+${GOAL_REWARD[g.tier]}`))))) : null,
       (S.careerAch || []).length ? h('section', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('b', {}, 'Achievements this career')), h('div', { class: 'ach-list' }, [...S.careerAch].sort((x, y) => ((S.achAt || {})[x] || {}).season - ((S.achAt || {})[y] || {}).season).map(id => { const a = D.ACHIEVEMENTS.find(x => x.id === id); const at = (S.achAt || {})[id]; return a ? h('span', { class: 'ach got', title: a.desc }, '★ ' + a.name, at ? h('em', {}, `Season ${Math.max(1, at.season)} · age ${at.age}`) : null) : null; }))) : null,
       h('div', { class: 'board-handoff' }, miniPitch(m.formation, best ? best.p : '#e2e8f0', best ? best.s : '#0b1220'),
         h('div', {}, h('small', { class: 'eyebrow' }, 'ZaidTacticsBoard'), h('h3', {}, 'Take your system to the board'),
           h('p', { class: 'muted' }, `Opens the tactics board with ${best ? best.name : 'your side'} lined up in your ${m.formation}.`),
           h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: restart }, 'Play again'), h('button', { class: 'btn ghost', onclick: () => openBoard(best) }, 'Open on Tactics Board ↗'), h('button', { class: 'btn ghost', id: 'copy-career', onclick: shareCareer }, 'Share image')))),
-    );
+    ].filter(Boolean));
   }
   // A club colour that reads well behind white text: white or pale kits use their second colour.
   const lumOf = hex => { const m2 = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m2) return 0.5; const n = parseInt(m2[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
@@ -2867,5 +2971,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { ui: { phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { BAL, ui: { phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();
