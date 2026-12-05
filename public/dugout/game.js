@@ -258,7 +258,8 @@
     };
     S.goals = pickGoals();
     S.mgr.signature = S.mgr.phil;
-    { const rn = pick(D.NATIONS).code; S.rival = { name: squadLib().name(rn), nation: rn, look: randomLook(), rep: clamp(S.mgr.rep + 2 + gauss() * 5, 30, 70), talent: gauss() * 0.55, peakAge: 50 + Math.floor(rnd() * 12), peak: 0, clubId: null, trophies: [], news: '', last: null, path: [], seasons: [] }; S.rival.peak = S.rival.rep; S.rival.clubId = rivalClub(S.rival, S.rival.rep - 2); rivalJoin(S.rival, S.rival.clubId, S.mgr.age); }
+    // Your rival comes from your country and starts where you start; he is placed when you take your first job.
+    { const rn = D.NATIONS.some(x => x.code === S.mgr.nation) ? S.mgr.nation : pick(D.NATIONS).code; S.rival = { name: squadLib().name(rn), nation: rn, look: randomLook(), rep: clamp(S.mgr.rep + gauss() * 1.5, 25, 70), talent: gauss() * 0.55, peakAge: 50 + Math.floor(rnd() * 12), peak: 0, clubId: null, role: 'head', trophies: [], news: '', last: null, path: [], seasons: [] }; S.rival.peak = S.rival.rep; }
     S.origin = spec.origin || (rnd() < 0.01 ? 'founder' : pickOrigin());
     if (S.origin === 'legend') { S.mgr.rep += 6; S.mgr.peak = S.mgr.rep; }
     if (S.origin === 'teacher' || S.origin === 'gamer') { S.mgr.rep -= 6; S.mgr.peak = S.mgr.rep; }
@@ -834,6 +835,26 @@
     const sameCountry = pool.filter(x => D.LEAGUES[x.league].c === (S.job ? D.LEAGUES[club(S.job.clubId).league].c : (home && home.code)));
     return pick(local.length && rnd() < 0.35 ? local : sameCountry.length && rnd() < 0.5 ? sameCountry : pool).id;
   }
+  // The rival's career mirrors your start: same staff if you join one, a similar club in your league if you take charge.
+  function rivalStart(card) {
+    const R = S.rival; if (!R || R.brother || !S.job) return;
+    const mine = club(S.job.clubId); const o = S.origin; const nm = R.name.split(' ')[0];
+    R.path = []; R.rep = clamp(S.mgr.rep + gauss() * 1.5, 25, 70); R.peak = R.rep;
+    if (card.type === 'assistant') {
+      R.role = 'assistant'; R.clubId = mine.id;
+      const booth = o === 'translator';
+      R.news = booth ? `${R.name} translated in the booth next to you for years. Now you are both on the ${mine.name} staff.` : `${R.name} joins the ${mine.name} staff on the same day as you. Only one of you will get the top job.`;
+      S.rivalIntro = { kind: booth ? 'rivalbooth' : 'rivaldugout', caption: booth ? `Two interpreters, one boss: you and ${nm} at ${mine.name}` : `You and ${nm}: two new assistants on the ${mine.name} bench`, o: { p: mine.p, s: mine.s, clubId: mine.id } };
+    } else {
+      const same = D.CLUBS.map(x => club(x.id)).filter(x => x.league === mine.league && x.id !== mine.id).sort((a, b) => Math.abs(a.q - mine.q) - Math.abs(b.q - mine.q));
+      R.role = 'head'; R.clubId = (pick(same.slice(0, 3)) || {}).id || rivalClub(R, mine.q);
+      const rc = club(R.clubId);
+      const kind = o === 'gamer' ? 'rivalgames' : 'rivalface';
+      R.news = o === 'gamer' ? `${R.name} was your online rival for years. Now he has the ${rc.name} job, in your league.` : `${R.name} takes charge of ${rc.name} the same week, in the same league. The press smell a rivalry.`;
+      S.rivalIntro = { kind, caption: o === 'gamer' ? `Online rivals for years. Now you and ${nm} manage in the same league` : `Same league, same week: you at ${mine.name}, ${nm} at ${rc.name}`, o: { p: mine.p, s: mine.s, clubId: mine.id, other: rc.id } };
+    }
+    rivalJoin(R, R.clubId, S.mgr.age);
+  }
   // Founder easter egg: your lookalike evil twin starts his own club, AFC <your name>, in your division.
   function makeBrother(mine) {
     const last = S.mgr.last || 'Manager'; const id = 'evil-' + mine.league;
@@ -842,6 +863,7 @@
     const first = pick(['Damien', 'Victor', 'Lucian', 'Dexter', 'Silas', 'Mordecai', 'Vance', 'Draven']);
     S.rival = { name: `${first} ${last}`, nation: S.mgr.nation, look: { ...S.mgr.look, evil: true }, brother: true, rep: S.mgr.rep, talent: 0.35, peakAge: 58, peak: S.mgr.rep, clubId: id, trophies: [], news: `Your twin brother ${first} has bought a club to spite you: ${S.custom[id].name}, same division.`, last: null, path: [], seasons: [] };
     rivalJoin(S.rival, id, S.mgr.age);
+    S.rivalIntro = { kind: 'rivalface', caption: `${first} ${last}, your evil twin, founds ${S.custom[id].name} in your division`, o: { p: mine.p, s: mine.s, clubId: mine.id, other: id } };
   }
   function rivalJoin(R, id, age) { if (!id) return; R.path = R.path || []; const last = R.path[R.path.length - 1]; if (last && last.clubId === id) return; if (last) last.to = age; R.path.push({ clubId: id, from: age, to: age }); }
   function rivalTick(myT = null) {
@@ -851,7 +873,20 @@
     const rc = club(R.clubId); const RL = league(rc); const ex = expectedRank(rc);
     const eff = rc.q + BAL.rivalEdge + gauss() * 1.6;
     let rank = 1 + leagueRivals(rc).filter(q => q + gauss() * BAL.rivalNoise > eff).length;
-    if (myT && myT.key === rc.league && myT.pos === rank) rank += rank < RL.size ? 1 : -1; // two clubs cannot share a place
+    const shared = S.job && S.job.clubId === rc.id && myT && myT.key === rc.league; // the same club as you: the same season
+    if (shared) rank = myT.pos;
+    else if (myT && myT.key === rc.league && myT.pos === rank) rank += rank < RL.size ? 1 : -1; // two clubs cannot share a place
+    if (R.role === 'assistant') { // on a staff, like you were: learning, until a head job comes
+      R.rep = clamp(R.rep + 1.7 * clamp((62 - R.rep) / 14, 0.1, 1) + gauss() * 0.4, 25, 94); R.peak = Math.max(R.peak, R.rep);
+      R.last = { club: rc.id, pos: rank, size: RL.size, league: RL.name, won: [], age: S.mgr.age - 1 };
+      let line = `${R.name} is still on the ${rc.name} staff (${rc.name} finished ${ordinal(rank)}).`;
+      (R.seasons = R.seasons || []).push({ age: S.mgr.age - 1, clubId: rc.id, league: rc.league, pos: rank, won: [], rep: Math.round(R.rep), asst: true });
+      if (R.path && R.path.length) R.path[R.path.length - 1].to = S.mgr.age - 1;
+      if ((S.job && S.job.clubId !== rc.id && rnd() < 0.6) || (R.rep > 50 && rnd() < 0.35) || rnd() < 0.12) {
+        const to = rivalClub(R, R.rep + 2); if (to) { R.role = 'head'; R.clubId = to; rivalJoin(R, to, S.mgr.age); line += ` He leaves the staff to take charge of ${club(to).name}.`; R.moves = (R.moves || 0) + 1; }
+      }
+      R.news = line; return;
+    }
     const won = [];
     if (rank === 1) won.push({ type: 'league', name: RL.name });
     if (rnd() < (rank <= 3 ? 0.07 : 0.025)) won.push({ type: 'cup', name: A.CUPS[RL.c] || 'Cup' });
@@ -1103,6 +1138,13 @@
       S.job.asstCycles = (S.job.asstCycles || 0) + 1;
       const lastT = (S.rows[S.rows.length - 1] || {}).table || []; const lt = lastT[lastT.length - 1];
       const struggled = lt && lt.key === club(S.job.clubId).league && lt.pos > expectedRank(club(S.job.clubId)) + 1; // the boss only goes after a poor season
+      const R = S.rival;
+      if (!S.flags.caretaker && struggled && R && R.role === 'assistant' && R.clubId === S.job.clubId && rnd() < BAL.caretakerChance * 0.6) { // your rival gets the call instead
+        S.flags.caretaker = true; const c = club(S.job.clubId); const nm = R.name.split(' ')[0];
+        return { kind: 'event', stamp: 'Boardroom', event: { id: 'rivalcare', img: '😤', title: `${c.name} sack the manager`, text: `A disappointing season (${ordinal(lt.pos)}) costs the boss his job, and the board hands the caretaker role to ${R.name}, not you.`,
+          a: { label: `Shake ${nm}'s hand`, outs: [{ p: 1, e: { rep: 1, rivalCare: 1 }, t: 'Classy. REP +1, and you keep learning' }] },
+          b: { label: 'Go to the board', outs: [{ p: 0.35, e: { caretaker: 1 }, t: 'They change their minds: you are in charge' }, { p: 0.65, e: { trust: -4, rivalCare: 1 }, t: `Snubbed. ${nm} is your boss now` }] } } };
+      }
       if (!S.flags.caretaker && struggled && rnd() < BAL.caretakerChance) { S.flags.caretaker = true; const c = club(S.job.clubId); return { kind: 'event', stamp: 'Boardroom', event: { id: 'caretaker', img: '📋', title: `${c.name} sack the manager`, text: `A disappointing season (${lt ? ordinal(lt.pos) : 'poor'}) costs the boss his job. The board turns to you. Take charge for now, or stay loyal and keep learning.`, a: { label: 'Become caretaker', outs: [{ p: 1, e: { caretaker: 1 }, t: `You are in charge of ${c.name}` }] }, b: { label: 'Stay loyal', outs: [{ p: 1, e: { rep: 1 }, t: 'Respected, REP +1' }] } } }; }
       return windowOffers('graduate');
     }
@@ -1112,7 +1154,7 @@
   }
   function startJob(clubId, role, card = {}) {
     if (S.job && S.job.clubId !== clubId) S.lastLeft = S.job.clubId;
-    if (S.rival && S.rival.clubId === clubId) { S.rival.clubId = rivalClub(S.rival, S.rival.rep - 3); rivalJoin(S.rival, S.rival.clubId, S.mgr.age); S.rival.news = `You replaced ${S.rival.name} at ${club(clubId).name}.`; }
+    if (S.rival && S.rival.clubId === clubId && role === 'head' && !S.rival.brother) { S.rival.role = 'head'; S.rival.clubId = rivalClub(S.rival, S.rival.rep - 3); rivalJoin(S.rival, S.rival.clubId, S.mgr.age); S.rival.news = `You replaced ${S.rival.name} at ${club(clubId).name}.`; }
     const c = club(clubId); const bg = D.BACKGROUNDS[S.mgr.bg];
     S.job = { clubId, role, owner: !!card.owner, trust: card.trust || (62 + bg.trust - (c.q > S.mgr.rep + 4 ? 8 : 0) + (has('motivator') ? 6 : 0) - (has('disciplinarian') ? 5 : 0)), sacked: false, seasons: 0, pay: card.pay || 1 };
     if (card.pay > 1) S.flags.bigmoney = true;
@@ -1183,6 +1225,7 @@
       if (e.ultimatum && S.job) S.job.ultimatum = true;
       if (e.style && p.newStyle) { S.mgr.signature = p.newStyle; S.mgr.phil = p.newStyle; S.mgr.tactics = { ...D.IDEAL[p.newStyle] }; S.mgr.styles = [...new Set([...(S.mgr.styles || []), p.newStyle])]; S.flags.reinvent = true; }
       if (e.caretaker && S.job) { S.job.role = 'head'; S.job.trust = 42; S.job.seasons = 0; S.job.caretaker = true; }
+      if (e.rivalCare && S.job && S.rival) { const R = S.rival; const c = club(S.job.clubId); R.role = 'head'; R.clubId = c.id; R.rep = clamp(R.rep + 2, 25, 94); R.news = `${R.name} is the caretaker at ${c.name}, and you are his assistant.`; S.rivalIntro = { kind: 'rivaldugout', boss: true, caption: `${R.name.split(' ')[0]} takes the ${c.name} dugout. You are his assistant now.`, o: { p: c.p, s: c.s, clubId: c.id, boss: true } }; }
       if (p.event.id === 'nt' && i === 1) S.ntDeclined = 2;
       if (e.retire) { S.done = true; S.pending = { kind: 'end' }; S.endReason = (e.forced ? 'forced' : 'chose'); S.endText = out.t; finishCareer(); return { flash: out.t, retired: true, forced: !!e.forced }; }
       if (e.sack && S.job) { S.job.sacked = true; S.sackCount += 1; S.pending = windowOffers('sacked'); S.lastWasEvent = false; S.phone = 'sack'; return { flash: out.t, skip: true }; }
@@ -1193,7 +1236,7 @@
     if (card.type === 'retire') { S.done = true; S.pending = { kind: 'end' }; S.endReason = 'chose'; S.endText = `You retired at ${S.mgr.age}.`; finishCareer(); return { retired: true }; }
     if (card.type === 'sabbatical') { S.job = null; return {}; }
     if (card.type === 'stay') S.job.trust = clamp(card.permanent ? Math.max(S.job.trust, 62) : S.job.trust + 2, 0, 100);
-    else { startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card); if (card.type === 'assistant' && S.mgr.age >= 50) S.flags.caretaker = false; }
+    else { const first = S.pending && S.pending.kind === 'first'; startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card); if (card.type === 'assistant' && S.mgr.age >= 50) S.flags.caretaker = false; if (first) rivalStart(card); }
     return {};
   }
   function advance() {
@@ -1594,12 +1637,14 @@
     if (card && (card.type === 'head' || card.type === 'assistant') && !skip) {
       const c = club(card.clubId);
       await showScene('signing', `${card.type === 'assistant' ? 'Joining the staff at' : 'Unveiled at'} ${c.name}`, { p: c.p, s: c.s, short: c.short, clubId: c.id });
+      if (S.rivalIntro) { const sc = S.rivalIntro; S.rivalIntro = null; await showScene(sc.kind, sc.caption, sc.o); }
       if (card.type === 'head' && !interviewed && S.mode !== 'simple') { await playMinigame(c); }
       renderCard();
       if (card.type === 'head' && !skip && S.job && S.job.clubId === c.id) { await preseasonStep(c); renderCard(); }
     }
     // Your own club: every summer the owner (you) puts money into the squad.
     if (card && card.type === 'stay' && !skip && S.job && S.job.owner && S.mode !== 'simple' && (S.ownBudget = !S.ownBudget)) { await playMinigame(club(card.clubId), 'signing', true); renderCard(); } // every other summer
+    if (S.rivalIntro) { await wait(flash ? 1200 : 200); const sc = S.rivalIntro; S.rivalIntro = null; await showScene(sc.kind, sc.caption, sc.o); renderRival(); }
     await wait(reduceMotion ? 150 : flash ? 1100 : 380);
     if (skip) { save(); if (S.phone) { const k = S.phone; S.phone = null; if (k === 'sack') await showScene('sacked', 'Clearing your desk', {}); await phoneCall(k); } busy = false; renderAll(); return; }
     const lbl = $('#now-label');
@@ -1650,7 +1695,13 @@
     }
     S.awards.slice(hadAwards).forEach((a, k) => setTimeout(() => showToast('🎖', 'Award', a.name), 500 + k * 400));
   }
-  function showSkipHint() { if (reduceMotion || $('#skip-hint')) return; document.body.append(h('div', { class: 'skip-hint', id: 'skip-hint' }, 'Tap anywhere to skip')); }
+  // Only this button skips: a tap or click anywhere else never cuts the season short.
+  function showSkipHint() {
+    if (reduceMotion || $('#skip-hint')) return;
+    const b = h('button', { type: 'button', class: 'skip-btn', id: 'skip-hint', 'aria-label': 'Skip the animations for this season' }, 'Skip ', h('span', { 'aria-hidden': 'true' }, '⏭'));
+    b.addEventListener('click', e => { e.stopPropagation(); hurry = true; b.classList.add('on'); b.disabled = true; b.firstChild.textContent = 'Skipping '; });
+    document.body.append(b);
+  }
   function hideSkipHint() { const el = $('#skip-hint'); if (el) el.remove(); }
   // League positions spin down to the final standing, slot-machine style.
   // Returns when every position has landed; only then are grades, points and trophies revealed.
@@ -1761,7 +1812,7 @@
   }
 
   // ---------- National team tournaments ----------
-  // Plays each tournament out match by match on the desk. Tap to skip.
+  // Plays each tournament out match by match on the desk. The Skip button speeds it up.
   async function playTournaments(row) {
     const desk = $('#desk'); desk.classList.remove('dim');
     for (const t of row.tourneys) {
@@ -1867,7 +1918,7 @@
   const place = (svg, x, y, w, hh) => svg.replace(/<svg([^>]*)>/, (m, attrs) => `<svg${attrs.replace(/\s(width|height)="[^"]*"/g, '')} x="${x}" y="${y}" width="${w}" height="${hh}">`);
   // A full cartoon figure of your manager: feet at (x, y), about 150 units tall before scaling.
   function figureSvg(x, y, sc, o = {}) {
-    const L = D.LOOK, lk = S.mgr.look; const skin = L.skin[lk.skin], oc = L.outfitColor[lk.outfitColor]; const outfit = L.outfit[lk.outfit];
+    const L = D.LOOK, lk = o.look || S.mgr.look; const skin = L.skin[lk.skin], oc = L.outfitColor[lk.outfitColor]; const outfit = L.outfit[lk.outfit];
     const light = lum(oc) > 0.5; const trim = light ? '#111827' : '#f8fafc';
     const sleeve = outfit === 'Gilet' ? '#e5e7eb' : oc; const pose = o.pose || 'down';
     const arm = (side, up) => { const sx = side * 21; return up
@@ -1926,6 +1977,51 @@
         <path class="beam" d="M280 0 L360 0 L440 260 L200 260z" fill="url(#beam${n})"/>
         <rect y="214" width="640" height="46" fill="#2e1065"/><rect x="250" y="200" width="140" height="18" rx="4" fill="#4c1d95"/>
         ${figureSvg(320, 204, 0.95, { pose: 'one', tie: '#7c3aed' })}${medal}${spark}`;
+    } else if (kind.startsWith('rival')) {
+      // You and your rival, side by side. Your figure on the left, his on the right.
+      const R = S.rival || {}; const rl = R.look || randomLook(); const nm = (R.name || 'Rival').split(' ')[0];
+      const tag = (x, y, t, bad) => `<g><rect x="${x - 44}" y="${y + 5}" width="88" height="19" rx="9.5" fill="${bad ? '#7f1d1d' : '#0f172a'}" opacity=".9"/><text x="${x}" y="${y + 18.5}" text-anchor="middle" font-size="11" font-weight="900" fill="#fff" font-family="system-ui" letter-spacing=".5">${t.toUpperCase().slice(0, 12)}</text></g>`;
+      const pad = '<rect x="-14" y="-73" width="28" height="13" rx="6.5" fill="#111827"/><circle cx="-7" cy="-66.5" r="2.4" fill="#22d3ee"/><circle cx="7" cy="-66.5" r="2.4" fill="#f43f5e"/>';
+      const phones = '<path d="M-24 -126 Q0 -166 24 -126" stroke="#111827" stroke-width="4.5" fill="none"/><rect x="-29" y="-133" width="9" height="15" rx="4" fill="#111827"/><rect x="20" y="-133" width="9" height="15" rx="4" fill="#111827"/><path d="M-25 -120 Q-24 -104 -10 -102" stroke="#111827" stroke-width="2.4" fill="none"/><circle cx="-9" cy="-102" r="2.6" fill="#ef4444"/>';
+      const you = (x, y, sc, o2 = {}) => figureSvg(x, y, sc, { tie: p, ...o2 }) + tag(x, y, 'You');
+      const him = (x, y, sc, o2 = {}) => figureSvg(x, y, sc, { look: rl, tie: R.brother ? '#dc2626' : '#475569', ...o2 }) + tag(x, y, nm, true);
+      if (kind === 'rivalgames') {
+        let px = ''; for (let k = 0; k < 7; k++) px += `<path d="M${262 + k * 20} 52 v76" stroke="#15803d" stroke-width="10" opacity=".35"/>`;
+        body = `<defs>${grad('room', '#1e1b4b', '#0b1020')}<radialGradient id="glow${n}"><stop offset="0" stop-color="#22d3ee" stop-opacity=".45"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></radialGradient></defs>
+          <rect width="640" height="260" fill="url(#room${n})"/><ellipse cx="320" cy="96" rx="230" ry="110" fill="url(#glow${n})"/>
+          <rect x="222" y="34" width="196" height="112" rx="8" fill="#020617" stroke="#334155" stroke-width="4"/><rect x="230" y="42" width="180" height="96" fill="#16a34a"/>${px}
+          <path d="M320 42 v96 M230 90 h180" stroke="#f8fafc" stroke-width="1.6" opacity=".8"/><circle cx="320" cy="90" r="14" stroke="#f8fafc" stroke-width="1.6" fill="none" opacity=".8"/>
+          <circle class="spark s1" cx="352" cy="78" r="4" fill="#fff"/><rect x="290" y="46" width="60" height="14" rx="3" fill="#0f172a" opacity=".85"/><text x="320" y="57" text-anchor="middle" font-size="10" font-weight="900" fill="#fde68a" font-family="system-ui">2 – 2  89'</text>
+          <rect x="300" y="146" width="40" height="10" fill="#334155"/>
+          <rect x="110" y="168" width="420" height="40" rx="14" fill="#7c2d12"/><rect x="96" y="160" width="40" height="70" rx="14" fill="#9a3412"/><rect x="504" y="160" width="40" height="70" rx="14" fill="#9a3412"/>
+          ${you(236, 236, 0.88, { pose: 'box', extra: pad })}${him(404, 236, 0.88, { pose: 'box', extra: pad })}
+          <rect x="110" y="214" width="420" height="22" rx="8" fill="#9a3412"/>`;
+      } else if (kind === 'rivaldugout') {
+        let stand = ''; for (let r = 0; r < 5; r++) for (let k = 0; k < 34; k++) stand += `<circle cx="${8 + k * 19 + (r % 2) * 9}" cy="${18 + r * 17}" r="6" fill="${[p, s2, '#1f2937'][(k + r) % 3]}" opacity=".75"/>`;
+        body = `<defs>${grad('pitch', '#15803d', '#166534')}</defs><rect width="640" height="260" fill="#0f172a"/>${stand}
+          <rect y="100" width="640" height="160" fill="url(#pitch${n})"/><path d="M0 128 h640" stroke="#f8fafc" stroke-width="2" opacity=".6"/>
+          <rect x="140" y="150" width="360" height="56" rx="6" fill="#1f2937"/>${[175, 230, 285, 340, 395, 450].map(x2 => `<rect x="${x2}" y="168" width="40" height="30" rx="5" fill="${p}" opacity=".85"/>`).join('')}
+          ${o.boss ? him(380, 238, 0.9, { pose: 'one' }) + you(262, 238, 0.86, { pose: 'down' }) : you(262, 238, 0.9, { pose: 'down' }) + him(380, 238, 0.9, { pose: 'down' })}
+          <path d="M120 150 Q320 96 520 150 L520 160 Q320 108 120 160z" fill="#bfdbfe" opacity=".35" stroke="#e2e8f0" stroke-width="2"/>`;
+      } else if (kind === 'rivalbooth') {
+        body = `<defs>${grad('wood', '#78350f', '#451a03')}${grad('hall', '#1e3a8a', '#0f172a')}</defs><rect width="640" height="260" fill="url(#wood${n})"/>
+          <rect x="40" y="20" width="560" height="150" rx="10" fill="url(#hall${n})" stroke="#1c1917" stroke-width="8"/>
+          <rect x="250" y="70" width="140" height="40" rx="6" fill="#f8fafc" opacity=".9"/><text x="320" y="95" text-anchor="middle" font-size="12" font-weight="900" fill="#0f172a" font-family="system-ui">PRESS CONFERENCE</text>
+          <path d="M60 30 L160 160 M120 30 L220 160" stroke="#fff" stroke-width="10" opacity=".06"/>
+          ${figureSvg(240, 246, 0.95, { tie: p, pose: 'down', extra: phones })}${figureSvg(400, 246, 0.95, { look: rl, tie: '#475569', pose: 'down', extra: phones })}
+          <rect x="120" y="196" width="400" height="64" fill="#292524"/><rect x="120" y="192" width="400" height="8" fill="#57534e"/>${tag(240, 210, 'You')}${tag(400, 210, nm, true)}
+          ${[240, 400].map(x2 => `<path d="M${x2} 194 l-6 -22" stroke="#111827" stroke-width="3"/><circle cx="${x2 - 7}" cy="169" r="5" fill="#111827"/><circle cx="${x2 + 30}" cy="186" r="4" fill="#ef4444" class="spark"/>`).join('')}`;
+      } else {
+        const mine = o.clubId ? club(o.clubId) : null; const theirs = o.other ? club(o.other) : null;
+        let wall = ''; for (let r = 0; r < 4; r++) for (let k = 0; k < 10; k++) { const c2 = (k + r) % 2 ? theirs : mine; if (c2) wall += place(shieldSvg(c2), 18 + k * 64 + (r % 2) * 32, 12 + r * 44, 22, 26); }
+        body = `<defs>${grad('press', '#334155', '#0f172a')}<radialGradient id="vs${n}"><stop offset="0" stop-color="#fbbf24" stop-opacity=".8"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient></defs>
+          <rect width="640" height="260" fill="url(#press${n})"/><g opacity=".5">${wall}</g>
+          ${figureSvg(190, 236, 0.95, { tie: p, pose: 'one' })}${figureSvg(450, 236, 0.95, { look: rl, tie: R.brother ? '#dc2626' : '#475569', pose: 'one' })}
+          <rect x="140" y="186" width="100" height="74" rx="6" fill="${mine ? mine.p : p}" stroke="${mine ? mine.s : s2}" stroke-width="3"/>${mine ? place(shieldSvg(mine), 174, 196, 32, 37) : ''}
+          <rect x="400" y="186" width="100" height="74" rx="6" fill="${theirs ? theirs.p : '#7f1d1d'}" stroke="${theirs ? theirs.s : '#fca5a5'}" stroke-width="3"/>${theirs ? place(shieldSvg(theirs), 434, 196, 32, 37) : ''}
+          ${tag(190, 234, 'You')}${tag(450, 234, nm, true)}<circle cx="320" cy="120" r="70" fill="url(#vs${n})"/><text x="320" y="138" text-anchor="middle" font-size="54" font-weight="900" fill="#fff" font-family="system-ui" font-style="italic" stroke="#7c2d12" stroke-width="2">VS</text>
+          <circle class="flash" cx="70" cy="60" r="40" fill="#fff" opacity=".0"/><circle class="flash f2" cx="580" cy="70" r="36" fill="#fff" opacity="0"/>`;
+      }
     } else if (kind === 'sacked') {
       let rain = ''; for (let k = 0; k < 60; k++) rain += `<path class="rain r${k % 3}" d="M${(k * 37) % 660} ${(k * 53) % 260}l-8 18" stroke="#93c5fd" stroke-width="1.6" opacity=".6"/>`;
       const box = `<g transform="translate(0 -70)"><path d="M-26 0h52l-5 34h-42z" fill="#b45309"/><path d="M-26 0l8 -8h36l8 8z" fill="#d97706"/><circle cx="-8" cy="-6" r="7" fill="#16a34a"/><rect x="4" y="-12" width="10" height="12" rx="2" fill="#f8fafc"/></g>`;
@@ -2341,7 +2437,7 @@
       tip.style.left = `${r.left + r.width / 2}px`; tip.style.top = `${r.bottom + 8}px`; tip.classList.add('on');
     });
     document.addEventListener('scroll', () => tip.classList.remove('on'), { passive: true });
-    document.addEventListener('pointerdown', e => { if (busy && !preseason && !e.target.closest('.shootout, .minigame, .talk, .preseason')) hurry = true; });
+    // No tap-anywhere skipping: the Skip button (showSkipHint) is the only way to hurry the animations.
     renderQuick(); renderStart();
   });
 
