@@ -31,6 +31,8 @@
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
     ownGrowth: 0.3,      // your own club: extra squad growth every season from the owner's investment
     caretakerChance: 0.35, // only after the club has a poor season, so it stays rare
+    rivalAsst: 0.3, // chance your rival starts as your assistant when you take a head job
+    rivalOld: 0.15, rivalOldMax: 2, // chance he takes over the club you just left (once per move), and at most this many times a career
     giantQ: 85, giantWeight: 0.45, giantGap: 8, // how often the very biggest clubs come calling
     regionalTop: 86, smallLeagueEdge: 0.4, // regional tournaments and titles outside the top five leagues
     // Reactive REP: what each big moment is worth before league prestige and the soft cap near the top.
@@ -287,16 +289,17 @@
     const out = band.slice(0, n);
     return out.length >= n ? out : [...out, ...pickClubs(n - out.length, lo, hi, null, [...taken, ...out.map(c => c.id)])];
   }
-  function candidateClubs(lo, hi, exclude) {
+  // maxBase: skip clubs whose usual level is above this, even in a slump (a giant having a bad year still does not hire a manager it would never normally look at).
+  function candidateClubs(lo, hi, exclude, maxBase = Infinity) {
     const homeK = homeCountries(); const early = S.mgr.age < 48;
     const nationLeagues = Object.entries(D.LEAGUES).filter(([, L]) => homeK.includes(L.c)).map(([k]) => k);
-    return D.CLUBS.map(c => club(c.id)).filter(c => c.id !== exclude && c.q >= lo && c.q <= hi)
+    return D.CLUBS.filter(b => b.q <= maxBase).map(c => club(c.id)).filter(c => c.id !== exclude && c.q >= lo && c.q <= hi)
       .map(c => ({ c, w: (nationLeagues.includes(c.league) ? (early ? 1.8 : 1.15) : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * ((S.seen || []).includes(c.id) ? 0.3 : 1) * (c.q >= BAL.giantQ ? BAL.giantWeight : 1) * (0.4 + rnd()) }))
       .sort((a, b) => b.w - a.w).map(x => x.c);
   }
-  function pickClubs(n, lo, hi, exclude, taken = []) {
-    let pool = candidateClubs(lo, hi, exclude).filter(c => !taken.includes(c.id)); let widen = 0;
-    while (pool.length < n && widen < 30) { widen += 4; pool = candidateClubs(lo - widen, hi + widen / 2, exclude).filter(c => !taken.includes(c.id)); }
+  function pickClubs(n, lo, hi, exclude, taken = [], maxBase = Infinity) {
+    let pool = candidateClubs(lo, hi, exclude, maxBase).filter(c => !taken.includes(c.id)); let widen = 0;
+    while (pool.length < n && widen < 30) { widen += 4; pool = candidateClubs(lo - widen, hi + widen / 2, exclude, maxBase).filter(c => !taken.includes(c.id)); }
     // One club per country where possible, so careers travel like real ones do.
     const out = []; const countries = new Set(taken.map(id => D.LEAGUES[club(id).league].c));
     for (const c of pool) { if (out.length >= n) break; const k = D.LEAGUES[c.league].c; if (countries.has(k)) continue; out.push(c); countries.add(k); }
@@ -308,14 +311,14 @@
     return out;
   }
   // Always exactly three options. Staying, retiring and a sabbatical keep their slot; clubs fill the rest.
-  function three(cards, lo, hi, exclude) {
+  function three(cards, lo, hi, exclude, maxBase = Infinity) {
     const keep = cards.filter(c => ['stay', 'retire'].includes(c.type));
     const rest = cards.filter(c => !['stay', 'retire'].includes(c.type));
     const sab = rest.filter(c => c.type === 'sabbatical'); const clubsOnly = rest.filter(c => c.type !== 'sabbatical').sort((x, y) => (y.tag ? 1 : 0) - (x.tag ? 1 : 0));
     let out = [...clubsOnly.slice(0, Math.max(1, 3 - keep.length - sab.length)), ...sab, ...keep].slice(0, 3);
     if (!out.some(c => c.clubId && c.type !== 'stay') && clubsOnly.length) out = [clubsOnly[0], ...out].slice(0, 3);
     const taken = out.filter(c => c.clubId).map(c => c.clubId);
-    while (out.length < 3) { const c = pickClubs(1, lo, hi, exclude, taken)[0]; if (!c) break; out.unshift({ type: 'head', clubId: c.id }); taken.push(c.id); }
+    while (out.length < 3) { const c = pickClubs(1, lo, hi, exclude, taken, maxBase)[0]; if (!c) break; out.unshift({ type: 'head', clubId: c.id }); taken.push(c.id); }
     return out;
   }
   // Every career starts differently.
@@ -404,15 +407,20 @@
   function windowOffers(kind) {
     const r = S.mgr.rep; const cur = S.job && S.job.clubId; const cards = [];
     const out = ['sacked', 'expired', 'resigned'].includes(kind);
-    const lo = kind === 'sacked' ? r - 13 : r - 12, hi = kind === 'sacked' ? r + 2 : kind === 'return' ? r + BAL.hireAbove + 2 : r + BAL.hireAbove;
+    if (out) S.lastExit = kind;
+    // Fresh from a sacking (or a year out straight after one): no club above your level calls, and no famous club in a slump either.
+    const cold = kind === 'sacked' || (kind === 'return' && S.lastExit === 'sacked');
+    const cap = cold ? r + 6 : Infinity;
+    if (kind === 'return') S.lastExit = 'rested'; // a second year out and clubs warm to you again
+    const lo = cold ? r - 13 : r - 12, hi = cold ? r + 2 : kind === 'return' ? r + BAL.hireAbove + 2 : r + BAL.hireAbove;
     const taken = cur && !out ? [cur] : [];
-    let reach = kind !== 'sacked' && rnd() < (kind === 'return' ? 0.5 : BAL.reachChance) ? pickClubs(1, r + BAL.reach[0], r + BAL.reach[1], cur, taken)[0] : null;
+    let reach = !cold && rnd() < (kind === 'return' ? 0.5 : BAL.reachChance) ? pickClubs(1, r + BAL.reach[0], r + BAL.reach[1], cur, taken)[0] : null;
     if (reach && reach.q >= BAL.giantQ && r < reach.q - BAL.giantGap) reach = null; // giants only call managers close to their level
     if (reach) taken.push(reach.id);
-    const clubs = [...pickClubs(reach ? 1 : 2, lo, hi, cur, taken), ...(reach ? [reach] : [])];
+    const clubs = [...pickClubs(reach ? 1 : 2, lo, hi, cur, taken, cap), ...(reach ? [reach] : [])];
     clubs.filter(Boolean).forEach(c => { cards.push({ type: 'head', clubId: c.id }); if (!taken.includes(c.id)) taken.push(c.id); });
-    const extra = () => pickClubs(1, lo - 8, hi, cur, taken)[0];
-    if (kind !== 'sacked' && S.mgr.age < 64 && rnd() < BAL.moneyChance) { const m = moneyOffer(r, taken); if (m) { cards.unshift(m); taken.push(m.clubId); } }
+    const extra = () => pickClubs(1, lo - 8, hi, cur, taken, cap)[0];
+    if (!cold && S.mgr.age < 64 && rnd() < BAL.moneyChance) { const m = moneyOffer(r, taken); if (m) { cards.unshift(m); taken.push(m.clubId); } }
     // Later in a career, a struggling or older manager can take a staff job at a big club, like at the start.
     // Only when out of work: nobody offers a staff job to a manager who has one.
     if ((out || kind === 'return') && S.mgr.age >= 48 && S.mgr.age < MAX_AGE - 3 && (S.mgr.age >= 58 || S.mgr.rep < S.mgr.peak - 8 || kind === 'sacked') && rnd() < BAL.asstReturn) {
@@ -432,7 +440,7 @@
       return: ['Back on the market', 'A year studying the game has refreshed your reputation.', 'Offers'],
       window: ['Interest from elsewhere', 'Your work got noticed. Take a new challenge or stay put.', 'Offers'],
     };
-    return remember({ kind, title: titles[kind][0], text: titles[kind][1], stamp: titles[kind][2], cards: three(cards, lo, hi, cur) });
+    return remember({ kind, title: titles[kind][0], text: titles[kind][1], stamp: titles[kind][2], cards: three(cards, lo, hi, cur, cap) });
   }
   function eventDecision() {
     if (S.job && S.job.role === 'head' && S.job.trust < 28 && !S.job.ultimatum && rnd() < 0.8) return { kind: 'event', stamp: 'Board memo', event: D.ULTIMATUM };
@@ -845,6 +853,11 @@
       const booth = o === 'translator';
       R.news = booth ? `${R.name} translated in the booth next to you for years. Now you are both on the ${mine.name} staff.` : `${R.name} joins the ${mine.name} staff on the same day as you. Only one of you will get the top job.`;
       S.rivalIntro = { kind: booth ? 'rivalbooth' : 'rivaldugout', caption: booth ? `Two interpreters, one boss: you and ${nm} at ${mine.name}` : `You and ${nm}: two new assistants on the ${mine.name} bench`, o: { p: mine.p, s: mine.s, clubId: mine.id } };
+    } else if (rnd() < BAL.rivalAsst) {
+      // He is no better than you: no club gives him the top job yet, so he joins your staff.
+      R.role = 'assistant'; R.clubId = mine.id;
+      R.news = o === 'gamer' ? `${R.name}, your old online rival, could not land a job of his own. He signs on as your assistant at ${mine.name}.` : `${R.name} could not land a head job anywhere. He joins your ${mine.name} staff as your assistant, and wants your seat.`;
+      S.rivalIntro = { kind: 'rivaldugout', caption: o === 'gamer' ? `From online rival to your assistant: ${nm} joins you at ${mine.name}` : `Your first job, and your new assistant is ${nm}. Keep an eye on him.`, o: { p: mine.p, s: mine.s, clubId: mine.id, lead: true } };
     } else {
       const same = D.CLUBS.map(x => club(x.id)).filter(x => x.league === mine.league && x.id !== mine.id).sort((a, b) => Math.abs(a.q - mine.q) - Math.abs(b.q - mine.q));
       R.role = 'head'; R.clubId = (pick(same.slice(0, 3)) || {}).id || rivalClub(R, mine.q);
@@ -879,11 +892,12 @@
     if (R.role === 'assistant') { // on a staff, like you were: learning, until a head job comes
       R.rep = clamp(R.rep + 1.7 * clamp((62 - R.rep) / 14, 0.1, 1) + gauss() * 0.4, 25, 94); R.peak = Math.max(R.peak, R.rep);
       R.last = { club: rc.id, pos: rank, size: RL.size, league: RL.name, won: [], age: S.mgr.age - 1 };
-      let line = `${R.name} is still on the ${rc.name} staff (${rc.name} finished ${ordinal(rank)}).`;
+      const yours = S.job && S.job.role === 'head' && S.job.clubId === rc.id;
+      let line = yours ? `${R.name} is still your assistant at ${rc.name}, and still wants your job.` : `${R.name} is still on the ${rc.name} staff (${rc.name} finished ${ordinal(rank)}).`;
       (R.seasons = R.seasons || []).push({ age: S.mgr.age - 1, clubId: rc.id, league: rc.league, pos: rank, won: [], rep: Math.round(R.rep), asst: true });
       if (R.path && R.path.length) R.path[R.path.length - 1].to = S.mgr.age - 1;
       if ((S.job && S.job.clubId !== rc.id && rnd() < 0.6) || (R.rep > 50 && rnd() < 0.35) || rnd() < 0.12) {
-        const to = rivalClub(R, R.rep + 2); if (to) { R.role = 'head'; R.clubId = to; rivalJoin(R, to, S.mgr.age); line += ` He leaves the staff to take charge of ${club(to).name}.`; R.moves = (R.moves || 0) + 1; }
+        const to = rivalClub(R, R.rep + 2); if (to) { R.role = 'head'; R.clubId = to; rivalJoin(R, to, S.mgr.age); line += yours ? ` He leaves your staff to take charge of ${club(to).name}. Now he is a rival, not a colleague.` : ` He leaves the staff to take charge of ${club(to).name}.`; R.moves = (R.moves || 0) + 1; }
       }
       R.news = line; return;
     }
@@ -910,8 +924,9 @@
       if (R.path && R.path.length) R.path[R.path.length - 1].to = S.mgr.age - 1;
       R.news = line.replace(R.name + "'s ", 'Your evil twin ' + R.name.split(' ')[0] + "'s "); return;
     }
+    const leftNow = S.lastLeft; S.lastLeft = null; // your old club only looks at him in the season after you leave
     if (rank > ex + 4 && rnd() < 0.6) { to = rivalClub(R, R.rep - 6); why = 'Sacked, then hired by'; R.rep = clamp(R.rep - 1.5, 30, 96); }
-    else if (S.lastLeft && S.lastLeft !== R.clubId && Math.abs(club(S.lastLeft).q - R.rep) < 10 && rnd() < 0.4) { to = S.lastLeft; why = 'Now in charge of your old club,'; S.lastLeft = null; }
+    else if (leftNow && leftNow !== R.clubId && (R.oldClubs || 0) < BAL.rivalOldMax && Math.abs(club(leftNow).q - R.rep) < 10 && rnd() < BAL.rivalOld) { to = leftNow; why = 'Now in charge of your old club,'; R.oldClubs = (R.oldClubs || 0) + 1; }
     else if (R.rep > rc.q + 2 && rnd() < (won.length ? 0.45 : 0.18)) { to = rivalClub(R, R.rep + 1); why = 'Poached by'; }
     (R.seasons = R.seasons || []).push({ age: S.mgr.age - 1, clubId: rc.id, pos: rank, won: won.map(t => t.type), rep: Math.round(R.rep) });
     if (R.path && R.path.length) R.path[R.path.length - 1].to = S.mgr.age - 1;
@@ -930,7 +945,7 @@
     }
     if (news.includes('Sacked, then hired by')) { const old = club(before.clubId); return { kind: 'rivalsacked', caption: `${nm} is sacked by ${old.name}. You allow yourself a smile.`, o: { ...base, other: old.id } }; }
     if (news.includes('your old club')) return { kind: 'rivalface', caption: `${nm} takes over your old club, ${rc.name}`, o: base };
-    if (before.role === 'assistant' && R.role === 'head') return { kind: 'rivalface', caption: `${nm} leaves the staff to take charge of ${rc.name}`, o: base };
+    if (before.role === 'assistant' && R.role === 'head') return { kind: 'rivalface', caption: before.clubId === (you && you.id) ? `Your assistant ${nm} walks out to take charge of ${rc.name}` : `${nm} leaves the staff to take charge of ${rc.name}`, o: base };
     if (news.includes('Poached by') && before.clubId && rc.q >= club(before.clubId).q + 3 && rnd() < 0.7) return { kind: 'rivalface', caption: `${nm} lands the ${rc.name} job`, o: base };
     if (row.h2h && mine && R.last && (mine.pos <= 2 || R.last.pos <= 2 || rnd() < 0.45)) {
       const won = row.h2h === 'win';
@@ -969,7 +984,7 @@
       const before = { clubId: S.rival.clubId, role: S.rival.role, cups: S.rival.trophies.length };
       rivalTick((row.table || []).slice(-1)[0]); row.rival = S.rival.news;
       const mine = (row.table || []).slice(-1)[0]; const L2 = S.rival.last;
-      if (mine && L2 && job.role === 'head' && L2.league === mine.league && !row.tags.includes('sacked')) { row.rival += mine.pos < L2.pos ? ' You finished above them.' : ' They finished above you.'; row.h2h = mine.pos < L2.pos ? 'win' : 'loss'; }
+      if (mine && L2 && job.role === 'head' && before.role === 'head' && before.clubId !== job.clubId && L2.league === mine.league && !row.tags.includes('sacked')) { row.rival += mine.pos < L2.pos ? ' You finished above them.' : ' They finished above you.'; row.h2h = mine.pos < L2.pos ? 'win' : 'loss'; }
       row.rivalScene = rivalMoment(row, before, mine);
     }
     S.rows.push(row);
@@ -2001,79 +2016,148 @@
         <rect y="214" width="640" height="46" fill="#2e1065"/><rect x="250" y="200" width="140" height="18" rx="4" fill="#4c1d95"/>
         ${figureSvg(320, 204, 0.95, { pose: 'one', tie: '#7c3aed' })}${medal}${spark}`;
     } else if (kind.startsWith('rival')) {
-      // You and your rival, side by side. Your figure on the left, his on the right.
+      // You and your rival. Shared set pieces first, then one branch per moment.
       const R = S.rival || {}; const rl = R.look || randomLook(); const nm = (R.name || 'Rival').split(' ')[0];
-      const tag = (x, y, t, bad) => `<g><rect x="${x - 44}" y="${y + 5}" width="88" height="19" rx="9.5" fill="${bad ? '#7f1d1d' : '#0f172a'}" opacity=".9"/><text x="${x}" y="${y + 18.5}" text-anchor="middle" font-size="11" font-weight="900" fill="#fff" font-family="system-ui" letter-spacing=".5">${t.toUpperCase().slice(0, 12)}</text></g>`;
+      const hisTie = R.brother ? '#dc2626' : '#475569';
+      const mine = o.clubId ? club(o.clubId) : null; const theirs = o.other ? club(o.other) : null;
+      const mp = mine ? mine.p : p, ms = mine ? mine.s : s2, tp = theirs ? theirs.p : '#7f1d1d', ts = theirs ? theirs.s : '#fca5a5';
+      const txt = (x, y, t, size, fill, extra = '') => `<text x="${x}" y="${y}" font-size="${size}" font-weight="900" fill="${fill}" font-family="system-ui" ${extra}>${t}</text>`;
+      const tag = (x, y, t, bad) => `<g><rect x="${x - 44}" y="${y + 5}" width="88" height="19" rx="9.5" fill="${bad ? '#7f1d1d' : '#0f172a'}" opacity=".92" stroke="${bad ? '#fca5a5' : '#94a3b8'}" stroke-opacity=".5"/>${txt(x, y + 18.5, t.toUpperCase().slice(0, 12), 11, '#fff', 'text-anchor="middle" letter-spacing=".5"')}</g>`;
+      const vig = `<radialGradient id="vg${n}" cx=".5" cy=".45" r=".72"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></radialGradient>`;
+      const flashAt = (x, y, f = 0) => `<g class="flash f${f}"><circle cx="${x}" cy="${y}" r="24" fill="#fff" fill-opacity=".2"/><circle cx="${x}" cy="${y}" r="6" fill="#fff"/></g>`;
+      const vigRect = `<rect width="640" height="260" fill="url(#vg${n})" pointer-events="none"/>`;
+      const glow = (id, col, op = 0.5) => `<radialGradient id="${id}${n}"><stop offset="0" stop-color="${col}" stop-opacity="${op}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`;
       const pad = '<rect x="-14" y="-73" width="28" height="13" rx="6.5" fill="#111827"/><circle cx="-7" cy="-66.5" r="2.4" fill="#22d3ee"/><circle cx="7" cy="-66.5" r="2.4" fill="#f43f5e"/>';
       const phones = '<path d="M-24 -126 Q0 -166 24 -126" stroke="#111827" stroke-width="4.5" fill="none"/><rect x="-29" y="-133" width="9" height="15" rx="4" fill="#111827"/><rect x="20" y="-133" width="9" height="15" rx="4" fill="#111827"/><path d="M-25 -120 Q-24 -104 -10 -102" stroke="#111827" stroke-width="2.4" fill="none"/><circle cx="-9" cy="-102" r="2.6" fill="#ef4444"/>';
-      const you = (x, y, sc, o2 = {}) => figureSvg(x, y, sc, { tie: p, ...o2 }) + tag(x, y, 'You');
-      const him = (x, y, sc, o2 = {}) => figureSvg(x, y, sc, { look: rl, tie: R.brother ? '#dc2626' : '#475569', ...o2 }) + tag(x, y, nm, true);
+      const you = (x, y, sc, o2 = {}) => figureSvg(x, y, sc, { tie: p, ...o2 }) + tag(x, y - 30, 'You');
+      const him = (x, y, sc, o2 = {}) => figureSvg(x, y, sc, { look: rl, tie: hisTie, ...o2 }) + tag(x, y - 30, nm, true);
+      // Seen from behind: shoulders, neck, ears and hair. (x, y) is the bottom of the shoulders.
+      const backSeat = (x, y, sc, lk, o2 = {}) => {
+        const L = D.LOOK; const skin = L.skin[lk.skin], hc = L.hairColor[lk.hairColor], oc = L.outfitColor[lk.outfitColor]; const hair = L.hair[lk.hair];
+        const cap = hair === 'Bald' ? `<path d="M-9 -76 Q0 -80 9 -76" stroke="#fff" stroke-opacity=".35" stroke-width="2.4" fill="none" stroke-linecap="round"/>`
+          : hair === 'Buzz' ? `<path d="M-17.5 -58 Q-18.5 -82 0 -82 Q18.5 -82 17.5 -58 Q0 -51 -17.5 -58z" fill="${hc}" opacity=".85"/>`
+          : hair === 'Long' ? `<path d="M-19 -60 Q-21 -85 0 -85 Q21 -85 19 -60 L22 -36 Q0 -30 -22 -36z" fill="${hc}"/>`
+          : hair === 'Curly' ? `<g fill="${hc}">${[[-13, -70], [-6, -78], [4, -79], [12, -71], [-15, -59], [15, -59], [0, -66], [-8, -60], [8, -60]].map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="8"/>`).join('')}</g>`
+          : `<path d="M-17.5 -56 Q-19.5 -84 0 -84 Q19.5 -84 17.5 -56 Q12 -47 0 -46 Q-12 -47 -17.5 -56z" fill="${hc}"/><path d="M-6 -80 Q0 -72 -2 -52" stroke="#0003" stroke-width="1.4" fill="none"/>`;
+        const collar = L.outfit[lk.outfit] === 'Suit & tie' ? '<path d="M-10 -37 L0 -33 L10 -37" stroke="#f8fafc" stroke-width="3" fill="none"/>' : L.outfit[lk.outfit] === 'Hoodie' ? `<path d="M-22 -36 Q0 -22 22 -36 Q0 -30 -22 -36z" fill="${oc}" stroke="#0004"/>` : '';
+        const rim = o2.rim ? `<path d="M-16 -70 Q-12 -86 4 -84" stroke="${o2.rim}" stroke-width="2.4" fill="none" opacity=".7" stroke-linecap="round"/><path d="M-34 -6 C-34 -26 -24 -34 -12 -36" stroke="${o2.rim}" stroke-width="2.4" fill="none" opacity=".5"/>` : '';
+        return `<g transform="translate(${x} ${y}) scale(${sc})"><path d="M-36 4 C-36 -24 -24 -36 0 -36 C24 -36 36 -24 36 4z" fill="${oc}"/><path d="M0 -36 V4" stroke="#0003" stroke-width="1.5"/>
+          <rect x="-7" y="-46" width="14" height="12" fill="${skin}"/><path d="M-7 -40 h14" stroke="#0002" stroke-width="3"/>${collar}
+          <ellipse cx="-17.5" cy="-60" rx="4" ry="6.5" fill="${skin}"/><ellipse cx="17.5" cy="-60" rx="4" ry="6.5" fill="${skin}"/><ellipse cx="0" cy="-63" rx="17" ry="20" fill="${skin}"/>${cap}${o2.extra || ''}${rim}</g>`;
+      };
+      const headset = '<path d="M-20 -62 Q0 -96 20 -62" stroke="#111827" stroke-width="5" fill="none"/><rect x="-25" y="-68" width="9" height="16" rx="4" fill="#1f2937"/><rect x="16" y="-68" width="9" height="16" rx="4" fill="#1f2937"/><circle cx="20" cy="-60" r="2" fill="#22d3ee"/>';
+      // Living room with a big wall TV. The screen's contents go in `screen` (clipped to 248x138 at 196,32).
+      const room = (glowCol, screen) => `<defs>${grad('wall', '#1a2142', '#0b1022')}${grad('floor', '#3b2a1e', '#1c130c')}${glow('tvg', glowCol, 0.55)}${glow('lamp', '#fbbf24', 0.5)}${grad('sofa', '#3f4a5e', '#1f2937')}${vig}
+          <clipPath id="tvc${n}"><rect x="196" y="32" width="248" height="138" rx="3"/></clipPath></defs>
+          <rect width="640" height="260" fill="url(#wall${n})"/>${[...Array(20)].map((_, k) => `<rect x="${k * 32}" y="0" width="14" height="200" fill="#fff" opacity=".018"/>`).join('')}
+          <rect y="196" width="640" height="64" fill="url(#floor${n})"/><rect y="194" width="640" height="5" fill="#0b1022"/>${[0, 1, 2].map(k => `<path d="M0 ${212 + k * 16} H640" stroke="#000" stroke-opacity=".25"/>`).join('')}
+          <rect x="22" y="30" width="112" height="124" rx="4" fill="#0b1226" stroke="#334155" stroke-width="5"/><rect x="26" y="34" width="104" height="116" fill="#0d1b3e"/><circle cx="104" cy="56" r="9" fill="#e2e8f0" opacity=".85"/>
+          ${[[28, 40], [44, 62], [62, 50], [80, 72], [98, 58], [114, 80]].map(([bx, bh]) => `<rect x="${bx}" y="${150 - bh}" width="16" height="${bh}" fill="#111a33"/><rect x="${bx + 4}" y="${156 - bh}" width="3" height="3" fill="#fde68a" opacity=".7"/><rect x="${bx + 9}" y="${166 - bh}" width="3" height="3" fill="#fde68a" opacity=".45"/>`).join('')}
+          <path d="M78 34 V150" stroke="#334155" stroke-width="3"/><path d="M14 22 C30 60 22 120 30 166 L8 166 L8 22z M142 22 C126 60 134 120 126 166 L148 166 L148 22z" fill="#3b1d4a"/><rect x="6" y="18" width="146" height="6" rx="3" fill="#57534e"/>
+          <circle cx="586" cy="86" r="90" fill="url(#lamp${n})"/><path d="M570 66 h32 l8 30 h-48z" fill="#fcd34d" opacity=".9"/><path d="M586 96 V192" stroke="#57534e" stroke-width="4"/><ellipse cx="586" cy="194" rx="16" ry="4" fill="#292524"/>
+          <ellipse cx="320" cy="110" rx="320" ry="150" fill="url(#tvg${n})"/>
+          <g transform="translate(134 8) scale(1.5) translate(-196 -32)"><rect x="188" y="24" width="264" height="154" rx="6" fill="#05070d" stroke="#1f2937" stroke-width="1.5"/>
+          <g clip-path="url(#tvc${n})">${screen}<path d="M196 32 L300 32 L230 170 L196 170z" fill="#fff" opacity=".045"/></g></g>`;
+      const sofa = `<rect x="70" y="214" width="500" height="60" rx="22" fill="url(#sofa${n})"/><path d="M92 218 H548" stroke="#fff" stroke-opacity=".12" stroke-width="3" stroke-linecap="round"/><path d="M320 216 V260" stroke="#0004" stroke-width="2"/>
+          <rect x="44" y="204" width="54" height="70" rx="20" fill="#4b5568"/><rect x="542" y="204" width="54" height="70" rx="20" fill="#4b5568"/>`;
+      // Floodlit stadium stand. cols(k) gives the shirt colours for crowd column k of 64.
+      const stand = (cols, top = 34) => {
+        let crowd = ''; for (let r = 0; r < 7; r++) for (let k = 0; k < 64; k++) { const cx = 5 + k * 10 + (r % 2) * 5, cy = top + 14 + r * 10.5; const cc = cols(k, r); const v = (k * 7 + r * 13) % 9;
+          crowd += `<circle cx="${cx}" cy="${cy}" r="4.2" fill="${v < 2 ? '#1f2937' : cc[v % cc.length]}"/>${v === 4 && r < 6 ? `<path d="M${cx - 2} ${cy - 3} l-3 -8 M${cx + 2} ${cy - 3} l3 -8" stroke="${cc[0]}" stroke-width="2"/>` : ''}`; }
+        return `<rect width="640" height="${top}" fill="url(#sky${n})"/><circle cx="34" cy="16" r="70" fill="url(#fl${n})"/><circle cx="606" cy="16" r="70" fill="url(#fl${n})"/>
+          <path d="M0 ${top - 6} Q320 ${top - 20} 640 ${top - 6} V${top + 6} H0z" fill="#1e293b"/>${[...Array(16)].map((_, k) => `<circle cx="${20 + k * 40}" cy="${top + 2 - Math.sin(k / 15 * Math.PI) * 10}" r="1.6" fill="#fef9c3" opacity=".8"/>`).join('')}
+          <rect y="${top + 6}" width="640" height="${84}" fill="#0b1120"/>${crowd}
+          ${[30, 610].map(x2 => `<rect x="${x2 - 2}" y="0" width="4" height="${top}" fill="#334155"/><rect x="${x2 - 16}" y="2" width="32" height="12" rx="2" fill="#f8fafc"/><path d="M${x2 - 12} 8 h24" stroke="#cbd5e1"/>`).join('')}
+          <rect y="${top + 88}" width="640" height="12" fill="#0f172a"/><rect y="${top + 89}" width="640" height="10" fill="url(#led${n})"/>${[0, 1, 2, 3, 4].map(k => txt(64 + k * 128, top + 97.5, 'THE DUGOUT', 7.5, '#fff', 'text-anchor="middle" opacity=".85" letter-spacing="1.5"')).join('')}`;
+      };
+      const standDefs = (a, b) => `${grad('sky', '#020617', '#172554')}${glow('fl', '#fef9c3', 0.55)}${grad('led', a, b, false)}${grad('pitch', '#1f8f45', '#14532d')}`;
+      const pitch = top => `<rect y="${top}" width="640" height="${260 - top}" fill="url(#pitch${n})"/>${[0, 2, 4].map(k => { const y1 = top + [0, 14, 32, 56, 88, 130][k], y2 = top + [0, 14, 32, 56, 88, 130][k + 1]; return `<rect y="${y1}" width="640" height="${y2 - y1}" fill="#fff" opacity=".05"/>`; }).join('')}<path d="M0 ${top + 10} H640" stroke="#f8fafc" stroke-width="2.4" opacity=".8"/>`;
+
       if (kind === 'rivalgames') {
-        let px = ''; for (let k = 0; k < 7; k++) px += `<path d="M${262 + k * 20} 52 v76" stroke="#15803d" stroke-width="10" opacity=".35"/>`;
-        body = `<defs>${grad('room', '#1e1b4b', '#0b1020')}<radialGradient id="glow${n}"><stop offset="0" stop-color="#22d3ee" stop-opacity=".45"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></radialGradient></defs>
-          <rect width="640" height="260" fill="url(#room${n})"/><ellipse cx="320" cy="96" rx="230" ry="110" fill="url(#glow${n})"/>
-          <rect x="222" y="34" width="196" height="112" rx="8" fill="#020617" stroke="#334155" stroke-width="4"/><rect x="230" y="42" width="180" height="96" fill="#16a34a"/>${px}
-          <path d="M320 42 v96 M230 90 h180" stroke="#f8fafc" stroke-width="1.6" opacity=".8"/><circle cx="320" cy="90" r="14" stroke="#f8fafc" stroke-width="1.6" fill="none" opacity=".8"/>
-          <circle class="spark s1" cx="352" cy="78" r="4" fill="#fff"/><rect x="290" y="46" width="60" height="14" rx="3" fill="#0f172a" opacity=".85"/><text x="320" y="57" text-anchor="middle" font-size="10" font-weight="900" fill="#fde68a" font-family="system-ui">2 – 2  89'</text>
-          <rect x="300" y="146" width="40" height="10" fill="#334155"/>
-          <rect x="110" y="168" width="420" height="40" rx="14" fill="#7c2d12"/><rect x="96" y="160" width="40" height="70" rx="14" fill="#9a3412"/><rect x="504" y="160" width="40" height="70" rx="14" fill="#9a3412"/>
-          ${you(236, 236, 0.88, { pose: 'box', extra: pad })}${him(404, 236, 0.88, { pose: 'box', extra: pad })}
-          <rect x="110" y="214" width="420" height="22" rx="8" fill="#9a3412"/>`;
-      } else if (kind === 'rivaldugout') {
-        let stand = ''; for (let r = 0; r < 5; r++) for (let k = 0; k < 34; k++) stand += `<circle cx="${8 + k * 19 + (r % 2) * 9}" cy="${18 + r * 17}" r="6" fill="${[p, s2, '#1f2937'][(k + r) % 3]}" opacity=".75"/>`;
-        body = `<defs>${grad('pitch', '#15803d', '#166534')}</defs><rect width="640" height="260" fill="#0f172a"/>${stand}
-          <rect y="100" width="640" height="160" fill="url(#pitch${n})"/><path d="M0 128 h640" stroke="#f8fafc" stroke-width="2" opacity=".6"/>
-          <rect x="140" y="150" width="360" height="56" rx="6" fill="#1f2937"/>${[175, 230, 285, 340, 395, 450].map(x2 => `<rect x="${x2}" y="168" width="40" height="30" rx="5" fill="${p}" opacity=".85"/>`).join('')}
-          ${o.boss ? him(380, 238, 0.9, { pose: 'one' }) + you(262, 238, 0.86, { pose: 'down' }) : you(262, 238, 0.9, { pose: 'down' }) + him(380, 238, 0.9, { pose: 'down' })}
-          <path d="M120 150 Q320 96 520 150 L520 160 Q320 108 120 160z" fill="#bfdbfe" opacity=".35" stroke="#e2e8f0" stroke-width="2"/>`;
+        let px = ''; for (let k = 0; k < 7; k++) px += `<rect x="${196 + k * 36}" y="32" width="18" height="138" fill="#fff" opacity=".05"/>`;
+        const screen = `<rect x="196" y="32" width="248" height="138" fill="#16a34a"/>${px}<path d="M320 32 v138 M196 101 h248" stroke="#f8fafc" stroke-width="1.6" opacity=".8"/><circle cx="320" cy="101" r="18" stroke="#f8fafc" stroke-width="1.6" fill="none" opacity=".8"/><rect x="196" y="74" width="26" height="54" stroke="#f8fafc" stroke-width="1.6" fill="none" opacity=".8"/><rect x="418" y="74" width="26" height="54" stroke="#f8fafc" stroke-width="1.6" fill="none" opacity=".8"/>
+          ${[[262, 80, p], [290, 120, p], [250, 132, p], [356, 90, '#ef4444'], [380, 116, '#ef4444'], [344, 140, '#ef4444']].map(([x2, y2, c2]) => `<circle cx="${x2}" cy="${y2}" r="5" fill="${c2}" stroke="#fff" stroke-width="1.4"/>`).join('')}
+          <circle class="spark s1" cx="334" cy="96" r="3.6" fill="#fff"/><rect x="200" y="36" width="122" height="16" rx="3" fill="#0f172a" opacity=".88"/>${txt(261, 48, 'YOU 2 – 2 ' + nm.toUpperCase().slice(0, 9), 9, '#fde68a', 'text-anchor="middle"')}<rect x="400" y="36" width="40" height="16" rx="3" fill="#dc2626"/>${txt(420, 48, "89'", 9.5, '#fff', 'text-anchor="middle"')}`;
+        body = room('#22c55e', screen) + backSeat(78, 240, 1.15, S.mgr.look, { extra: headset, rim: '#4ade80' }) + backSeat(562, 240, 1.15, rl, { extra: headset, rim: '#4ade80' }) + sofa
+          + `<g transform="translate(122 224) rotate(-14)"><rect x="-17" y="-8" width="34" height="16" rx="8" fill="#111827"/><circle cx="-8" cy="0" r="2.4" fill="#22d3ee"/><circle cx="8" cy="0" r="2.4" fill="#f43f5e"/></g><g transform="translate(518 224) rotate(14)"><rect x="-17" y="-8" width="34" height="16" rx="8" fill="#111827"/><circle cx="-8" cy="0" r="2.4" fill="#22d3ee"/><circle cx="8" cy="0" r="2.4" fill="#f43f5e"/></g>`
+          + tag(78, 226, 'You') + tag(562, 226, nm, true) + vigRect;
       } else if (kind === 'rivaltv') {
-        const cup = o.trophy ? place(A.trophySvg(o.trophy, 40), 342, 60, 34, 41) : '';
-        const theirs = o.other ? club(o.other) : null;
-        let tape = ''; for (let k = 0; k < 18; k++) tape += `<rect class="tick t${k % 4}" x="${232 + (k * 23) % 176}" y="${40 + (k * 13) % 30}" width="3" height="6" fill="${['#fcd34d', '#f8fafc', theirs ? theirs.p : '#ef4444', '#60a5fa'][k % 4]}"/>`;
-        body = `<defs>${grad('room', '#1e1b4b', '#0b1020')}<radialGradient id="glow${n}"><stop offset="0" stop-color="#fbbf24" stop-opacity=".4"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient></defs>
-          <rect width="640" height="260" fill="url(#room${n})"/><ellipse cx="320" cy="96" rx="230" ry="110" fill="url(#glow${n})"/>
-          <rect x="222" y="34" width="196" height="112" rx="8" fill="#020617" stroke="#334155" stroke-width="4"/><rect x="230" y="42" width="180" height="96" fill="${theirs ? theirs.p : '#7f1d1d'}"/>
-          <g transform="translate(0 0)">${figureSvg(300, 136, 0.55, { look: rl, pose: 'up', tie: '#475569' })}</g>${cup}${tape}
-          <rect x="234" y="120" width="172" height="16" fill="#0f172a" opacity=".85"/><text x="320" y="132" text-anchor="middle" font-size="10" font-weight="900" fill="#fde68a" font-family="system-ui">LIVE · ${nm.toUpperCase().slice(0, 10)} LIFTS THE TROPHY</text>
-          <rect x="300" y="146" width="40" height="10" fill="#334155"/>
-          <rect x="110" y="168" width="420" height="40" rx="14" fill="#7c2d12"/><rect x="96" y="160" width="40" height="70" rx="14" fill="#9a3412"/><rect x="504" y="160" width="40" height="70" rx="14" fill="#9a3412"/>
-          ${figureSvg(320, 246, 0.62, { tie: p, pose: 'box' })}<rect x="110" y="222" width="420" height="20" rx="8" fill="#9a3412"/>${tag(320, 236, 'You')}`;
+        const tName = (o.trophy && o.trophy.name ? o.trophy.name : 'the trophy').toUpperCase();
+        let conf = ''; for (let k = 0; k < 26; k++) conf += `<rect class="tick t${k % 4}" x="${200 + (k * 37) % 240}" y="${-60 + (k * 29) % 150}" width="3.4" height="7" fill="${[tp, ts, '#fcd34d', '#f8fafc'][k % 4]}" transform="rotate(${k * 33} ${200 + (k * 37) % 240} ${-60 + (k * 29) % 150})"/>`;
+        let fans = ''; for (let r = 0; r < 4; r++) for (let k = 0; k < 26; k++) fans += `<circle cx="${198 + k * 9.6 + (r % 2) * 4.8}" cy="${70 + r * 9}" r="3.8" fill="${[tp, ts, tp, '#1f2937'][(k + r * 3) % 4]}"/>`;
+        const cup = o.trophy ? place(A.trophySvg(o.trophy, 60), 302, 32, 36, 43) : '';
+        const screen = `<rect x="196" y="32" width="248" height="138" fill="url(#bc${n})"/><circle cx="212" cy="36" r="46" fill="url(#fl${n})"/><circle cx="428" cy="36" r="46" fill="url(#fl${n})"/>${fans}
+          <rect x="196" y="104" width="248" height="66" fill="#0b1120" opacity=".55"/><path d="M262 140 h116 l10 24 h-136z" fill="${tp}"/><path d="M262 140 h116" stroke="${ts}" stroke-width="3"/>${theirs ? place(shieldSvg(theirs), 310, 144, 20, 23) : ''}
+          ${figureSvg(320, 184, 0.72, { look: rl, pose: 'up', tie: hisTie })}${cup}${conf}
+          <rect x="196" y="32" width="248" height="138" fill="none" stroke="#000" stroke-opacity=".3" stroke-width="6"/>
+          <rect x="202" y="38" width="44" height="13" rx="2" fill="#0f172a" opacity=".85"/>${txt(224, 47.5, 'DUGOUT TV', 7, '#fff', 'text-anchor="middle" letter-spacing=".6"')}
+          <rect x="200" y="148" width="34" height="16" rx="2" fill="#dc2626"/><circle cx="207" cy="156" r="2.4" fill="#fff" class="spark"/>${txt(221, 159.5, 'LIVE', 8.5, '#fff', 'text-anchor="middle"')}
+          <rect x="234" y="148" width="206" height="16" fill="#f8fafc"/><rect x="234" y="148" width="5" height="16" fill="${tp}"/>${txt(244, 159.5, `${nm.toUpperCase().slice(0, 12)} LIFTS ${tName.slice(0, 22)}`, 8, '#0f172a')}`;
+        body = room(tp, screen).replace('</defs>', `${grad('bc', '#0b1d3a', '#1e3a8a')}${glow('fl', '#fef9c3', 0.6)}</defs>`)
+          + backSeat(78, 240, 1.15, S.mgr.look, { rim: ts === '#ffffff' ? '#93c5fd' : ts }) + sofa
+          + `<rect x="474" y="216" width="34" height="5" rx="2.5" fill="#111827"/><path d="M540 222 h14 v14 a7 7 0 0 1 -14 0z" fill="#e5e7eb"/><path d="M554 226 a5 5 0 0 1 0 8" stroke="#e5e7eb" stroke-width="2.4" fill="none"/>`
+          + tag(78, 226, 'You') + vigRect;
       } else if (kind === 'rivalsacked') {
-        let rain = ''; for (let k = 0; k < 60; k++) rain += `<path class="rain r${k % 3}" d="M${(k * 37) % 660} ${(k * 53) % 260}l-8 18" stroke="#93c5fd" stroke-width="1.6" opacity=".6"/>`;
-        const box = `<g transform="translate(0 -70)"><path d="M-26 0h52l-5 34h-42z" fill="#b45309"/><path d="M-26 0l8 -8h36l8 8z" fill="#d97706"/><circle cx="-8" cy="-6" r="7" fill="#16a34a"/><rect x="4" y="-12" width="10" height="12" rx="2" fill="#f8fafc"/></g>`;
-        const old = o.other ? club(o.other) : null;
-        body = `<defs>${grad('night', '#020617', '#1e293b')}</defs><rect width="640" height="260" fill="url(#night${n})"/>
-          <rect x="300" y="40" width="300" height="150" fill="#0f172a" stroke="#1e293b" stroke-width="4"/>${old ? place(shieldSvg(old), 425, 62, 50, 58) : ''}<rect x="420" y="130" width="60" height="60" fill="#111827"/>
-          <rect y="180" width="640" height="80" fill="#0b1120"/>
-          ${figureSvg(450, 236, 0.85, { look: rl, pose: 'box', tie: '#475569', extra: box })}${tag(450, 236, nm, true)}
-          <rect x="60" y="90" width="150" height="100" rx="10" fill="#1e293b" stroke="#334155" stroke-width="3"/><rect x="70" y="100" width="130" height="70" fill="#38bdf8" opacity=".25"/>
-          ${figureSvg(135, 190, 0.5, { tie: p, pose: 'one' })}${tag(135, 190, 'You')}${rain}`;
+        let rain = ''; for (let k = 0; k < 70; k++) rain += `<path class="rain r${k % 3}" d="M${(k * 37) % 680} ${(k * 53) % 260 - 20}l-7 16" stroke="#bfdbfe" stroke-width="1.4" opacity=".55"/>`;
+        const box = `<g transform="translate(0 -70)"><path d="M-26 0h52l-5 34h-42z" fill="#b45309"/><path d="M-26 0l8 -8h36l8 8z" fill="#d97706"/><circle cx="-8" cy="-6" r="7" fill="#16a34a"/><rect x="4" y="-14" width="11" height="14" rx="1.5" fill="#f8fafc"/><rect x="6" y="-12" width="7" height="7" fill="${tp}"/></g>`;
+        const snapper = (x2, f) => `<g transform="translate(${x2} 258) scale(1.3)"><circle cy="-52" r="9.5" fill="#1e293b" stroke="#475569" stroke-width="1.5"/><path d="M-15 0 C-15 -38 15 -38 15 0z" fill="#1e293b" stroke="#475569" stroke-width="1.5"/><path d="M${f * 4} -30 L${f * 14} -46" stroke="#1e293b" stroke-width="6" stroke-linecap="round"/><rect x="${f > 0 ? 6 : -24}" y="-56" width="18" height="12" rx="2" fill="#64748b"/><circle cx="${f > 0 ? 12 : -12}" cy="-50" r="3" fill="#0f172a"/><g class="flash f${x2 % 3}"><circle cx="${f > 0 ? 20 : -20}" cy="-58" r="26" fill="#fff" fill-opacity=".22"/><circle cx="${f > 0 ? 20 : -20}" cy="-58" r="7" fill="#fff"/></g></g>`;
+        let win = ''; for (let r = 0; r < 6; r++) for (let k = 0; k < 4; k++) if (r === 0 || r === 5) win += `<rect x="${36 + k * 36}" y="${46 + r * 22}" width="22" height="13" fill="${(k + r * 3) % 7 === 2 ? '#334155' : '#1e293b'}"/>`;
+        body = `<defs>${grad('night', '#020617', '#1e293b')}${grad('wet', '#111827', '#020617')}${glow('door', '#fbbf24', 0.55)}${glow('lampc', '#fef3c7', 0.45)}${glow('fl', '#e0f2fe', 0.35)}${vig}</defs>
+          <rect width="640" height="260" fill="url(#night${n})"/><ellipse cx="150" cy="30" rx="120" ry="18" fill="#334155" opacity=".35"/><ellipse cx="470" cy="18" rx="160" ry="16" fill="#334155" opacity=".3"/>
+          <circle cx="600" cy="20" r="60" fill="url(#fl${n})"/><rect x="598" y="10" width="4" height="70" fill="#334155"/><rect x="584" y="8" width="32" height="10" rx="2" fill="#cbd5e1" opacity=".6"/>
+          <path d="M330 190 V74 Q470 44 640 60 V190z" fill="#0f172a"/><path d="M330 92 Q470 62 640 78" stroke="${tp}" stroke-width="10" fill="none"/><path d="M330 102 Q470 72 640 88" stroke="${ts}" stroke-width="2.5" fill="none" opacity=".7"/>
+          ${[0, 1, 2, 3, 4, 5].map(k => `<path d="M${350 + k * 50} ${112 - k * 4} V186" stroke="#1e293b" stroke-width="5"/>`).join('')}
+          ${theirs ? place(shieldSvg(theirs), 480, 100, 44, 51) : ''}<ellipse cx="500" cy="190" rx="110" ry="40" fill="url(#door${n})"/>
+          <rect x="452" y="154" width="96" height="36" fill="#fbbf24" opacity=".85"/><path d="M476 154 V190 M500 154 V190 M524 154 V190" stroke="#78350f" stroke-width="2"/><rect x="446" y="146" width="108" height="9" fill="#1e293b"/>${txt(500, 153, 'MAIN ENTRANCE', 6.5, '#fde68a', 'text-anchor="middle" letter-spacing="1"')}
+          <rect x="22" y="34" width="158" height="156" fill="#111827" stroke="#1e293b" stroke-width="3"/>${win}
+          <rect y="188" width="640" height="72" fill="url(#wet${n})"/><path d="M0 196 H640" stroke="#334155" stroke-width="2"/><ellipse cx="500" cy="222" rx="90" ry="7" fill="#fbbf24" opacity=".14"/><ellipse cx="292" cy="236" rx="60" ry="5" fill="#fef3c7" opacity=".12"/>
+          <path d="M300 250 V60 Q300 46 314 46 H332" stroke="#334155" stroke-width="6" fill="none"/><path d="M322 46 h26 l-4 9 h-18z" fill="#475569"/><path d="M335 55 L270 258 H470z" fill="url(#lampc${n})"/>
+          ${figureSvg(384, 262, 1.32, { look: rl, pose: 'box', tie: hisTie, extra: box })}${tag(384, 232, nm, true)}
+          ${snapper(250, 1)}${snapper(600, -1)}
+          <circle cx="102" cy="110" r="80" fill="url(#door${n})"/><rect x="34" y="66" width="136" height="82" fill="#fde68a"/><rect x="34" y="66" width="136" height="82" fill="#f59e0b" opacity=".2"/>
+          ${figureSvg(102, 194, 0.7, { pose: 'one', tie: p })}<rect x="26" y="148" width="152" height="40" fill="#111827"/><rect x="28" y="146" width="148" height="5" fill="#475569"/>
+          ${[0, 1, 2, 3, 4].map(k => `<path d="M34 ${72 + k * 15} H170" stroke="#78350f" stroke-opacity=".22"/>`).join('')}<rect x="32" y="64" width="140" height="86" fill="none" stroke="#334155" stroke-width="4"/>${tag(102, 150, 'You')}${rain}${vigRect}`;
       } else if (kind === 'rivalhandshake') {
-        const mine = o.clubId ? club(o.clubId) : null; const theirs = o.other ? club(o.other) : null;
-        let stand = ''; for (let r = 0; r < 5; r++) for (let k = 0; k < 34; k++) stand += `<circle cx="${8 + k * 19 + (r % 2) * 9}" cy="${18 + r * 17}" r="6" fill="${k < 17 ? (mine ? mine.p : p) : (theirs ? theirs.p : '#7f1d1d')}" opacity=".7"/>`;
-        body = `<defs>${grad('pitch', '#15803d', '#166534')}</defs><rect width="640" height="260" fill="#0f172a"/>${stand}
-          <rect y="100" width="640" height="160" fill="url(#pitch${n})"/><path d="M320 100 v160" stroke="#f8fafc" stroke-width="2" opacity=".55"/><circle cx="320" cy="200" r="46" stroke="#f8fafc" stroke-width="2" fill="none" opacity=".55"/>
-          <rect x="220" y="36" width="200" height="32" rx="6" fill="#0f172a" stroke="#fde68a" stroke-width="2"/><text x="320" y="57" text-anchor="middle" font-size="13" font-weight="900" fill="#fff" font-family="system-ui">${mine ? mine.short : 'YOU'} ${ordinal(o.myPos || 1)} · ${ordinal(o.hisPos || 2)} ${theirs ? theirs.short : ''}</text>
-          ${figureSvg(240, 238, 0.95, { tie: p, pose: o.won ? 'up' : 'down' })}${figureSvg(400, 238, 0.95, { look: rl, tie: '#475569', pose: o.won ? 'down' : 'up' })}
-          ${tag(240, 236, 'You')}${tag(400, 236, nm, true)}`;
+        const meFirst = (o.myPos || 1) < (o.hisPos || 2);
+        const rows = [[o.myPos || 1, mine, 'YOU', meFirst], [o.hisPos || 2, theirs, nm.toUpperCase().slice(0, 7), !meFirst]].sort((a, b) => a[0] - b[0]);
+        const board = `<rect x="226" y="40" width="188" height="78" rx="6" fill="#020617" stroke="#334155" stroke-width="3"/><rect x="230" y="44" width="180" height="16" fill="#0f172a"/>${txt(320, 55.5, 'FINAL TABLE', 9, '#94a3b8', 'text-anchor="middle" letter-spacing="2"')}
+          ${rows.map(([pos, c2, who, top], i) => { const y2 = 66 + i * 24; return `<rect x="232" y="${y2}" width="176" height="20" rx="3" fill="${top ? '#facc15' : '#1e293b'}" opacity="${top ? 0.95 : 1}"/>${txt(246, y2 + 14.5, ordinal(pos), 11, top ? '#1c1917' : '#e2e8f0', 'text-anchor="middle"')}${c2 ? place(shieldSvg(c2), 262, y2 + 2, 14, 16) : ''}${txt(282, y2 + 14.5, `${c2 ? c2.short : ''} · ${who}`, 10.5, top ? '#1c1917' : '#e2e8f0')}`; }).join('')}`;
+        body = `<defs>${standDefs(mp, tp)}${vig}</defs>${stand(k => k < 32 ? [mp, ms, mp] : [tp, ts, tp])}${board}${pitch(132)}
+          ${[[150, 240], [490, 240]].map(([x2]) => `<rect x="${x2 - 70}" y="150" width="140" height="70" fill="none" stroke="#f8fafc" stroke-width="2" stroke-dasharray="7 6" opacity=".55"/>`).join('')}
+          ${o.won ? '<circle cx="140" cy="130" r="100" fill="url(#fl' + n + ')"/>' : '<circle cx="500" cy="130" r="100" fill="url(#fl' + n + ')"/>'}
+          ${you(140, 262, 1.35, { pose: o.won ? 'up' : 'down' })}${him(500, 262, 1.35, { pose: o.won ? 'down' : 'up' })}${vigRect}`;
+      } else if (kind === 'rivaldugout') {
+        body = `<defs>${standDefs(mp, ms)}${grad('perspex', '#dbeafe', '#93c5fd')}${vig}</defs>${stand(() => [mp, ms, mp])}${pitch(132)}
+          <path d="M120 238 V160 Q320 98 520 160 V238z" fill="url(#perspex${n})" opacity=".2"/><path d="M120 160 Q320 98 520 160" stroke="#e2e8f0" stroke-width="4" fill="none" opacity=".8"/><path d="M120 160 V238 M520 160 V238" stroke="#cbd5e1" stroke-width="4"/>
+          <rect x="140" y="176" width="360" height="40" rx="5" fill="#111827"/>${[160, 216, 272, 328, 384, 440].map(x2 => `<rect x="${x2}" y="182" width="44" height="30" rx="7" fill="${mp}"/><rect x="${x2 + 4}" y="184" width="36" height="6" rx="3" fill="#fff" opacity=".18"/>`).join('')}
+          ${o.boss ? you(236, 262, 1.22, { pose: 'down' }) + him(404, 262, 1.34, { pose: 'one' }) : o.lead ? you(236, 262, 1.34, { pose: 'one' }) + him(404, 262, 1.22, { pose: 'down' }) : you(236, 262, 1.3, { pose: 'down' }) + him(404, 262, 1.3, { pose: 'down' })}
+          <path d="M150 150 L196 104" stroke="#fff" stroke-opacity=".12" stroke-width="10"/>${vigRect}`;
       } else if (kind === 'rivalbooth') {
-        body = `<defs>${grad('wood', '#78350f', '#451a03')}${grad('hall', '#1e3a8a', '#0f172a')}</defs><rect width="640" height="260" fill="url(#wood${n})"/>
-          <rect x="40" y="20" width="560" height="150" rx="10" fill="url(#hall${n})" stroke="#1c1917" stroke-width="8"/>
-          <rect x="250" y="70" width="140" height="40" rx="6" fill="#f8fafc" opacity=".9"/><text x="320" y="95" text-anchor="middle" font-size="12" font-weight="900" fill="#0f172a" font-family="system-ui">PRESS CONFERENCE</text>
-          <path d="M60 30 L160 160 M120 30 L220 160" stroke="#fff" stroke-width="10" opacity=".06"/>
-          ${figureSvg(240, 246, 0.95, { tie: p, pose: 'down', extra: phones })}${figureSvg(400, 246, 0.95, { look: rl, tie: '#475569', pose: 'down', extra: phones })}
-          <rect x="120" y="196" width="400" height="64" fill="#292524"/><rect x="120" y="192" width="400" height="8" fill="#57534e"/>${tag(240, 210, 'You')}${tag(400, 210, nm, true)}
-          ${[240, 400].map(x2 => `<path d="M${x2} 194 l-6 -22" stroke="#111827" stroke-width="3"/><circle cx="${x2 - 7}" cy="169" r="5" fill="#111827"/><circle cx="${x2 + 30}" cy="186" r="4" fill="#ef4444" class="spark"/>`).join('')}`;
+        let heads = ''; for (let k = 0; k < 15; k++) heads += `<circle cx="${68 + k * 36}" cy="${150 + (k % 2) * 4}" r="11" fill="#0b1120"/><path d="M${54 + k * 36} 176 C${54 + k * 36} 158 ${82 + k * 36} 158 ${82 + k * 36} 176z" fill="#0b1120"/>`;
+        let spons = ''; for (let r = 0; r < 3; r++) for (let k = 0; k < 7; k++) spons += mine ? place(shieldSvg(mine), 156 + k * 48 + (r % 2) * 24, 34 + r * 30, 18, 21) : '';
+        body = `<defs>${grad('wood', '#5b3a1e', '#2a1a0c')}${grad('hall', '#1e293b', '#0f172a')}${glow('spot', '#fef9c3', 0.4)}${vig}</defs><rect width="640" height="260" fill="url(#wood${n})"/>
+          <rect x="34" y="16" width="572" height="166" rx="8" fill="url(#hall${n})"/><rect x="146" y="26" width="348" height="96" fill="${mp}" opacity=".9"/><g opacity=".35">${spons}</g>
+          <ellipse cx="320" cy="80" rx="200" ry="70" fill="url(#spot${n})"/><rect x="232" y="30" width="176" height="18" rx="3" fill="#f8fafc"/>${txt(320, 43, 'PRESS CONFERENCE', 9.5, '#0f172a', 'text-anchor="middle" letter-spacing="1.5"')}<rect x="220" y="112" width="200" height="14" rx="2" fill="#f8fafc" opacity=".9"/>
+          ${[268, 372].map(x2 => `<circle cx="${x2}" cy="100" r="10" fill="#111827"/><rect x="${x2 - 14}" y="108" width="28" height="18" rx="6" fill="#111827"/>`).join('')}<rect x="220" y="124" width="200" height="12" fill="#1f2937"/>
+          ${heads}${flashAt(122, 136, 0)}${flashAt(518, 132, 2)}${flashAt(300, 142, 1)}
+          <path d="M34 16 L200 182 M120 16 L286 182" stroke="#fff" stroke-width="16" opacity=".04"/><rect x="34" y="16" width="572" height="166" rx="8" fill="none" stroke="#1c1917" stroke-width="10"/><path d="M320 16 V182" stroke="#1c1917" stroke-width="8"/>
+          ${figureSvg(210, 268, 1.28, { tie: p, pose: 'down', extra: phones })}${figureSvg(430, 268, 1.28, { look: rl, tie: hisTie, pose: 'down', extra: phones })}
+          <rect x="90" y="196" width="460" height="64" fill="#292524"/><rect x="90" y="190" width="460" height="9" rx="2" fill="#57534e"/>
+          ${[220, 420].map(x2 => `<rect x="${x2 + 22}" y="200" width="46" height="18" rx="3" fill="#111827"/><circle cx="${x2 + 30}" cy="209" r="2.4" fill="#ef4444" class="spark"/><circle cx="${x2 + 40}" cy="209" r="2.4" fill="#22c55e"/><path d="M${x2} 192 l-8 -26" stroke="#111827" stroke-width="3"/><circle cx="${x2 - 9}" cy="163" r="5" fill="#111827"/>`).join('')}
+          ${tag(220, 214, 'You')}${tag(420, 214, nm, true)}${vigRect}`;
       } else {
-        const mine = o.clubId ? club(o.clubId) : null; const theirs = o.other ? club(o.other) : null;
         let wall = ''; for (let r = 0; r < 4; r++) for (let k = 0; k < 10; k++) { const c2 = (k + r) % 2 ? theirs : mine; if (c2) wall += place(shieldSvg(c2), 18 + k * 64 + (r % 2) * 32, 12 + r * 44, 22, 26); }
-        body = `<defs>${grad('press', '#334155', '#0f172a')}<radialGradient id="vs${n}"><stop offset="0" stop-color="#fbbf24" stop-opacity=".8"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient></defs>
-          <rect width="640" height="260" fill="url(#press${n})"/><g opacity=".5">${wall}</g>
-          ${figureSvg(190, 236, 0.95, { tie: p, pose: 'one' })}${figureSvg(450, 236, 0.95, { look: rl, tie: R.brother ? '#dc2626' : '#475569', pose: 'one' })}
-          <rect x="140" y="186" width="100" height="74" rx="6" fill="${mine ? mine.p : p}" stroke="${mine ? mine.s : s2}" stroke-width="3"/>${mine ? place(shieldSvg(mine), 174, 196, 32, 37) : ''}
-          <rect x="400" y="186" width="100" height="74" rx="6" fill="${theirs ? theirs.p : '#7f1d1d'}" stroke="${theirs ? theirs.s : '#fca5a5'}" stroke-width="3"/>${theirs ? place(shieldSvg(theirs), 434, 196, 32, 37) : ''}
-          ${tag(190, 234, 'You')}${tag(450, 234, nm, true)}<circle cx="320" cy="120" r="70" fill="url(#vs${n})"/><text x="320" y="138" text-anchor="middle" font-size="54" font-weight="900" fill="#fff" font-family="system-ui" font-style="italic" stroke="#7c2d12" stroke-width="2">VS</text>
-          <circle class="flash" cx="70" cy="60" r="40" fill="#fff" opacity=".0"/><circle class="flash f2" cx="580" cy="70" r="36" fill="#fff" opacity="0"/>`;
+        body = `<defs>${grad('press', '#334155', '#0f172a')}${grad('stage', '#1e293b', '#020617')}<radialGradient id="vs${n}"><stop offset="0" stop-color="#fbbf24" stop-opacity=".85"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient>
+          <linearGradient id="beam${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7d6" stop-opacity=".4"/><stop offset="1" stop-color="#fff7d6" stop-opacity="0"/></linearGradient>${vig}</defs>
+          <rect width="640" height="260" fill="url(#press${n})"/><g opacity=".4">${wall}</g>
+          <path d="M150 0 L210 0 L270 230 L110 230z" fill="url(#beam${n})"/><path d="M430 0 L490 0 L530 230 L370 230z" fill="url(#beam${n})"/>
+          <rect y="214" width="640" height="46" fill="url(#stage${n})"/><path d="M0 214 H640" stroke="#fbbf24" stroke-opacity=".4" stroke-width="2"/>
+          <path d="M0 0 H640 V8 H0z" fill="${mp}"/><path d="M320 0 H640 V8 H320z" fill="${tp}"/>
+          ${figureSvg(190, 240, 1.24, { tie: p, pose: 'one' })}${figureSvg(450, 240, 1.24, { look: rl, tie: hisTie, pose: 'one' })}
+          <path d="M136 186 h108 l-8 74 h-92z" fill="${mp}" stroke="${ms}" stroke-width="3"/>${mine ? place(shieldSvg(mine), 172, 198, 36, 41) : ''}<path d="M136 186 h108" stroke="#fff" stroke-opacity=".35" stroke-width="4"/>
+          <path d="M396 186 h108 l-8 74 h-92z" fill="${tp}" stroke="${ts}" stroke-width="3"/>${theirs ? place(shieldSvg(theirs), 432, 198, 36, 41) : ''}<path d="M396 186 h108" stroke="#fff" stroke-opacity=".35" stroke-width="4"/>
+          ${tag(190, 228, 'You')}${tag(450, 228, nm, true)}<circle cx="320" cy="120" r="74" fill="url(#vs${n})"/>${txt(320, 140, 'VS', 58, '#fff', 'text-anchor="middle" font-style="italic" stroke="#7c2d12" stroke-width="2.5"')}
+          ${flashAt(70, 170, 0)}${flashAt(572, 176, 2)}${vigRect}`;
       }
     } else if (kind === 'sacked') {
       let rain = ''; for (let k = 0; k < 60; k++) rain += `<path class="rain r${k % 3}" d="M${(k * 37) % 660} ${(k * 53) % 260}l-8 18" stroke="#93c5fd" stroke-width="1.6" opacity=".6"/>`;

@@ -552,15 +552,16 @@ test('founders get an evil twin: AFC <name>, same division, never leaves his clu
   }
 });
 
-test('your rival starts like you: same staff as an assistant, same league as a head coach, and can take the caretaker job', () => {
+test('your rival starts like you: same staff as an assistant, same league or your own staff as a head coach, and can take the caretaker job', () => {
   const { G, D } = load();
-  let staff = 0, league = 0, games = 0, booth = 0, rivalCare = 0;
+  let staff = 0, league = 0, games = 0, booth = 0, rivalCare = 0, under = 0, leftYou = 0;
   for (let n = 0; n < 500; n++) {
     G.newCareer({ k: 1, phil: 'press', nation: ['ENG', 'ESP', 'GER', 'BRA'][n % 4], origin: ['standard', 'academy', 'translator', 'gamer', 'scout'][n % 5] });
     const p = G.state.pending; const i = n % 2 ? Math.max(0, p.cards.findIndex(c => c.type === 'assistant')) : Math.max(0, p.cards.findIndex(c => c.type === 'head'));
     const card = p.cards[i]; G.applyChoice(i); const R = G.state.rival; const mine = G.club(G.state.job.clubId);
     assert.equal(R.nation, G.state.mgr.nation, 'same country');
     if (card.type === 'assistant') { staff += 1; assert.equal(R.clubId, mine.id, 'he joins the same staff'); assert.equal(R.role, 'assistant'); if (G.state.origin === 'translator') { booth += 1; assert.equal(G.state.rivalIntro.kind, 'rivalbooth'); } else assert.equal(G.state.rivalIntro.kind, 'rivaldugout'); }
+    else if (R.role === 'assistant') { under += 1; assert.equal(R.clubId, mine.id, 'he joins your staff'); assert.equal(G.state.rivalIntro.kind, 'rivaldugout'); assert.ok(G.state.rivalIntro.o.lead, 'you are the boss'); }
     else { league += 1; assert.equal(G.club(R.clubId).league, mine.league, 'a club in your league'); assert.notEqual(R.clubId, mine.id); assert.ok(Math.abs(G.club(R.clubId).q - mine.q) <= 12, 'a similar level'); if (G.state.origin === 'gamer') { games += 1; assert.equal(G.state.rivalIntro.kind, 'rivalgames'); } }
     // stay on the staff and see whether the rival ever gets the caretaker call
     G.advance();
@@ -568,8 +569,36 @@ test('your rival starts like you: same staff as an assistant, same league as a h
       const q = G.state.pending; let j = 0;
       if (q.kind === 'event' && q.event && q.event.id === 'rivalcare') { rivalCare += 1; G.applyChoice(0); assert.equal(G.state.rival.role, 'head'); assert.equal(G.state.rival.clubId, G.state.job.clubId, 'your rival is now your boss'); break; }
       if (q.cards) { j = q.cards.findIndex(c => c.type === 'stay'); if (j < 0) break; } else if (q.kind === 'event') j = 1;
+      const wasUnder = G.state.rival.role === 'assistant' && G.state.job.role === 'head' && G.state.rival.clubId === G.state.job.clubId;
       const r = G.applyChoice(j); if (r.retired) break; if (!r.skip) G.advance();
+      const row = G.state.rows[G.state.rows.length - 1];
+      if (wasUnder) { assert.ok(!row.h2h, 'no head-to-head with your own assistant'); if (G.state.rival.role === 'head') { leftYou += 1; assert.match(row.rival, /leaves your staff/); } }
     }
   }
-  assert.ok(staff > 50 && league > 50 && games > 10 && booth > 10 && rivalCare > 0, JSON.stringify({ staff, league, games, booth, rivalCare }));
+  assert.ok(staff > 50 && league > 50 && games > 10 && booth > 10 && rivalCare > 0 && under > 30 && leftYou > 5, JSON.stringify({ staff, league, games, booth, rivalCare, under, leftYou }));
+});
+
+test('after a sacking (and a year out straight after one) no club above your level calls, not even a giant in a slump', () => {
+  const { G, D } = load();
+  const base = id => (D.CLUBS.find(c => c.id === id) || { q: 0 }).q;
+  let sackOffers = 0, returnOffers = 0;
+  for (let n = 0; n < 200; n++) {
+    G.newCareer({ k: 1, phil: Object.keys(D.PHILOSOPHIES)[n % 5], nation: ['ENG', 'ESP', 'GER', 'ITA', 'POR'][n % 5] });
+    let rest = false;
+    for (let s = 0; !G.state.done && s < 120; s++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) {
+        const r = G.state.mgr.rep; const heads = p.cards.filter(c => c.type === 'head');
+        if (p.title === 'Clear your desk' || (rest && p.title === 'Back on the market')) {
+          heads.forEach(c => { assert.ok(G.club(c.clubId).q <= r + 2.5 && base(c.clubId) <= r + 6.5, `${G.club(c.clubId).name} (${Math.round(G.club(c.clubId).q)}, usually ${base(c.clubId)}) offered at REP ${Math.round(r)}`); });
+          if (p.title === 'Clear your desk') sackOffers += heads.length; else { returnOffers += heads.length; rest = false; }
+        }
+        const sb = p.cards.findIndex(c => c.type === 'sabbatical');
+        if (p.title === 'Clear your desk' && sb >= 0 && n % 2) { i = sb; rest = true; }
+        else { const jobs = p.cards.map((c, j) => (c.clubId ? j : -1)).filter(j => j >= 0); i = jobs.length ? jobs.reduce((b, j) => (G.club(p.cards[j].clubId).q > G.club(p.cards[b].clubId).q ? j : b), jobs[0]) : 0; }
+      }
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+  }
+  assert.ok(sackOffers > 100 && returnOffers > 30, JSON.stringify({ sackOffers, returnOffers }));
 });
