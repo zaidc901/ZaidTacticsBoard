@@ -892,3 +892,8 @@ dialog b { color: var(--ink); }
   .po-round + .po-round { padding-top: 4px; border-top: 1px dashed #cbd5e1; }
 }
 .po-res .verdict > div { display: grid; gap: 2px; }
+
+/* Skip button: the only way to hurry the season animations */
+.skip-btn { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 99px; border: 1px solid #ffffff33; background: #0f172af0; color: #fff; font: 900 14px var(--display, system-ui); letter-spacing: .02em; cursor: pointer; box-shadow: 0 10px 26px -10px #000; animation: rise .3s ease both; }
+.skip-btn:hover { background: #1e293b; } .skip-btn:focus-visible { outline: 3px solid var(--teal, #2dd4bf); outline-offset: 2px; }
+.skip-btn.on { opacity: .6; cursor: default; }

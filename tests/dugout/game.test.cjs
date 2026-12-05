@@ -423,17 +423,18 @@ test('winning a do-or-die final saves the job, and the next ordinary season cann
   assert.ok(saved > 0, 'found at least one do-or-die final');
 });
 
-test('the rival has a club and a story every season, in both modes, never at your club', () => {
+test('the rival has a club and a story every season, in both modes, and never runs your club while you are its head coach', () => {
   const { G } = load();
   for (let n = 0; n < 60; n++) {
     G.newCareer({ k: 1, phil: 'direct', nation: 'ESP', mode: n % 2 ? 'simple' : 'intense' });
-    assert.ok(G.state.rival && G.state.rival.clubId, 'rival starts with a club');
+    assert.ok(G.state.rival && G.state.rival.nation === 'ESP', 'rival comes from your country');
     for (let s = 0; !G.state.done && s < 120; s++) {
       const p = G.state.pending; let i = 0;
       if (p.cards) { const any = p.cards.map((c, j) => (c.type === 'retire' ? -1 : j)).filter(j => j >= 0); i = any[Math.floor(Math.random() * any.length)]; } else i = Math.random() < 0.5 ? 0 : 1;
       const r = G.applyChoice(i); if (r.retired) break;
       if (!r.skip) { const row = G.advance(); if (G.state.job && !row.sabbatical) { assert.ok(row.rival && row.rival.length > 10, 'rival news each season'); } }
-      if (G.state.job && G.state.rival.clubId) assert.notEqual(G.state.rival.clubId, G.state.job.clubId, 'rival never manages your club');
+      if (G.state.job) assert.ok(G.state.rival.clubId, 'rival has a club once you have a job');
+      if (G.state.job && G.state.job.role === 'head' && G.state.rival.role === 'head') assert.notEqual(G.state.rival.clubId, G.state.job.clubId, 'rival never manages your club');
     }
   }
 });
@@ -549,4 +550,26 @@ test('founders get an evil twin: AFC <name>, same division, never leaves his clu
       if (t && last && last.league === t.key && last.age === t.age) assert.notEqual(last.pos, t.pos, 'two clubs never share a place');
     }
   }
+});
+
+test('your rival starts like you: same staff as an assistant, same league as a head coach, and can take the caretaker job', () => {
+  const { G, D } = load();
+  let staff = 0, league = 0, games = 0, booth = 0, rivalCare = 0;
+  for (let n = 0; n < 500; n++) {
+    G.newCareer({ k: 1, phil: 'press', nation: ['ENG', 'ESP', 'GER', 'BRA'][n % 4], origin: ['standard', 'academy', 'translator', 'gamer', 'scout'][n % 5] });
+    const p = G.state.pending; const i = n % 2 ? Math.max(0, p.cards.findIndex(c => c.type === 'assistant')) : Math.max(0, p.cards.findIndex(c => c.type === 'head'));
+    const card = p.cards[i]; G.applyChoice(i); const R = G.state.rival; const mine = G.club(G.state.job.clubId);
+    assert.equal(R.nation, G.state.mgr.nation, 'same country');
+    if (card.type === 'assistant') { staff += 1; assert.equal(R.clubId, mine.id, 'he joins the same staff'); assert.equal(R.role, 'assistant'); if (G.state.origin === 'translator') { booth += 1; assert.equal(G.state.rivalIntro.kind, 'rivalbooth'); } else assert.equal(G.state.rivalIntro.kind, 'rivaldugout'); }
+    else { league += 1; assert.equal(G.club(R.clubId).league, mine.league, 'a club in your league'); assert.notEqual(R.clubId, mine.id); assert.ok(Math.abs(G.club(R.clubId).q - mine.q) <= 12, 'a similar level'); if (G.state.origin === 'gamer') { games += 1; assert.equal(G.state.rivalIntro.kind, 'rivalgames'); } }
+    // stay on the staff and see whether the rival ever gets the caretaker call
+    G.advance();
+    for (let s = 0; s < 8 && !G.state.done; s++) {
+      const q = G.state.pending; let j = 0;
+      if (q.kind === 'event' && q.event && q.event.id === 'rivalcare') { rivalCare += 1; G.applyChoice(0); assert.equal(G.state.rival.role, 'head'); assert.equal(G.state.rival.clubId, G.state.job.clubId, 'your rival is now your boss'); break; }
+      if (q.cards) { j = q.cards.findIndex(c => c.type === 'stay'); if (j < 0) break; } else if (q.kind === 'event') j = 1;
+      const r = G.applyChoice(j); if (r.retired) break; if (!r.skip) G.advance();
+    }
+  }
+  assert.ok(staff > 50 && league > 50 && games > 10 && booth > 10 && rivalCare > 0, JSON.stringify({ staff, league, games, booth, rivalCare }));
 });
