@@ -897,3 +897,20 @@ dialog b { color: var(--ink); }
 .skip-btn { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 99px; border: 1px solid #ffffff33; background: #0f172af0; color: #fff; font: 900 14px var(--display, system-ui); letter-spacing: .02em; cursor: pointer; box-shadow: 0 10px 26px -10px #000; animation: rise .3s ease both; }
 .skip-btn:hover { background: #1e293b; } .skip-btn:focus-visible { outline: 3px solid var(--teal, #2dd4bf); outline-offset: 2px; }
 .skip-btn.on { opacity: .6; cursor: default; }
+
+/* Online 1v1 */
+.online-box { margin-top: 18px; padding: 16px 18px; border-radius: 16px; border: 1px solid var(--line2); background: linear-gradient(135deg, #0f1a3a, #111827); }
+.online-box .ob-head { display: flex; align-items: center; gap: 10px; }
+.online-box h4 { margin: 0; font: 800 17px var(--display); color: #fff; }
+.ob-badge { font: 900 10px var(--display); letter-spacing: 1px; padding: 3px 7px; border-radius: 999px; background: #22c55e; color: #052e16; }
+.online-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.online-row .or { color: var(--muted, #94a3b8); font-size: 13px; }
+#on-code { width: 92px; text-align: center; font: 900 18px var(--display); letter-spacing: 4px; text-transform: uppercase; padding: 9px 8px; border-radius: 10px; border: 1px solid var(--line2); background: #0b1220; color: #fff; }
+.online-box .resume { margin: 12px 0 0; }
+.online-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 9px 14px; border-radius: 14px; background: #0f1a3a; border: 1px solid #1e3a8a; font-size: 13px; color: #cbd5e1; }
+.online-bar .ob-code b { font: 900 15px var(--display); letter-spacing: 3px; color: #fff; }
+.online-bar .ob-vs { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; color: #fff; }
+.online-bar .ob-status { flex: 1; min-width: 160px; }
+.online-bar .ob-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px #22c55e33; }
+.online-bar .ob-dot.wait { background: #fbbf24; box-shadow: 0 0 0 3px #fbbf2433; animation: obpulse 1.2s ease-in-out infinite; }
+@keyframes obpulse { 50% { opacity: .35; } }

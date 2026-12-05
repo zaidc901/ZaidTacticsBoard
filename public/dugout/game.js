@@ -5,6 +5,9 @@
   const A = window.DUGOUT_ART;
   let SQ = null; // squad helpers, created once rnd exists
   const SAVE_KEY = 'dugout:career-v2';
+  const ONLINE_KEY = 'dugout:online-v1'; // an online game saves apart, so it never overwrites your solo career
+  // In local test mode (two windows, one browser) each window keeps its own online save.
+  const onlineKey = () => { const net = typeof window !== 'undefined' && window.DUGOUT_NET; if (!net || !net.local) return ONLINE_KEY; let id = null; try { id = sessionStorage.getItem('dugout-tab'); if (!id) { id = Math.random().toString(36).slice(2, 7); sessionStorage.setItem('dugout-tab', id); } } catch { id = 'x'; } return ONLINE_KEY + ':' + id; };
   const HOF_KEY = 'dugout:hall-v2';
   const ACH_KEY = 'dugout:achievements-v1';
   const HANDOFF_KEY = 'ztb:dugout-handoff';
@@ -75,6 +78,10 @@
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const rnd = () => Math.random();
+  // Seeded randomness for online games: both players draw the same numbers for the same key, so their league tables agree.
+  const seeded = str => { let a = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { a = Math.imul(a ^ str.charCodeAt(i), 3432918353); a = (a << 13) | (a >>> 19); }
+    return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const seededGauss = str => { const r = seeded(str); return () => { let u = 0, v = 0; while (!u) u = r(); while (!v) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }; };
   const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const pick = arr => arr[Math.floor(rnd() * arr.length)];
   const squadLib = () => (SQ = SQ || window.DUGOUT_SQUAD.make(rnd));
@@ -161,9 +168,9 @@
   // ---------- State ----------
   let S = null;
   let busy = false;
-  const save = () => S && store.set(SAVE_KEY, S);
+  const save = () => S && store.set(S.online ? onlineKey() : SAVE_KEY, S);
   const club = id => ({ ...clubBase(id), ...(S.clubs[id] || {}) });
-  const setClub = (id, patch) => { S.clubs[id] = { ...(S.clubs[id] || {}), ...patch }; };
+  const setClub = (id, patch) => { S.clubs[id] = { ...(S.clubs[id] || {}), ...patch, ...(S.online ? { _t: S.rows.length + 1 } : {}) }; };
   const league = c => D.LEAGUES[c.league];
   const has = t => S.mgr.traits.includes(t);
   const lastName = () => S.mgr.last;
@@ -188,6 +195,29 @@
     if (qs.length > L.size - 1) qs = qs.sort((a, b) => b - a).slice(0, L.size - 1);
     for (let k = 0; qs.length < L.size - 1; k++) qs.push(L.lo + (k % 7) / 6 * (L.hi - L.lo) * 0.55);
     return qs;
+  }
+  // Online: the league as both players see it. The other player's club is left out (they bring their own strength), and the list is sorted so both sides draw in the same order.
+  function sharedRivals(c, otherId) {
+    if (!BY_LEAGUE) leagueRivals(c);
+    const key = c.league; const L = D.LEAGUES[key]; const ids = new Set(BY_LEAGUE[key] || []);
+    Object.entries(S.clubs).forEach(([id, p]) => { if (p.league) { if (p.league === key) ids.add(id); else ids.delete(id); } });
+    ids.delete(c.id); if (otherId) ids.delete(otherId);
+    const n = L.size - 1 - (otherId ? 1 : 0);
+    const qs = [...ids].filter(id => clubBase(id)).map(id => club(id).q).sort((a, b) => b - a).slice(0, n);
+    for (let k = 0; qs.length < n; k++) qs.push(L.lo + (k % 7) / 6 * (L.hi - L.lo) * 0.55);
+    return qs;
+  }
+  // Online: only one of you can go up through the same play-off final.
+  function losePlayoffFinal(po) {
+    for (let r = po.rounds.length - 1; r >= 0; r--) {
+      const tie = po.rounds[r].ties.find(t => (t.a && t.a.me) || (t.b && t.b.me)); if (!tie) continue;
+      if (tie[tie.w] && tie[tie.w].me) {
+        tie.w = tie.w === 'a' ? 'b' : 'a'; tie.legs = tie.legs.map(([x, y]) => [y, x]); tie.seed = false;
+        const ga = tie.legs.reduce((a, l) => a + l[0], 0), gb = tie.legs.reduce((a, l) => a + l[1], 0); if (ga === gb) tie.pens = true;
+      }
+      break;
+    }
+    po.won = false;
   }
   const GRADES = [[6, 'A+'], [4, 'A'], [2.5, 'A-'], [1.5, 'B+'], [0.5, 'B'], [-1, 'B-'], [-2, 'C+'], [-3, 'C'], [-4, 'C-'], [-5.5, 'D'], [-Infinity, 'F']]; // one place short of the target is still a B-
   const gradeOf = v => GRADES.find(([t]) => v >= t)[1];
@@ -621,10 +651,9 @@
   }
 
   // ---------- Simulation ----------
-  function simulateSeason() {
-    const job = S.job; const c = club(job.clubId); const L = league(c); const bg = D.BACKGROUNDS[S.mgr.bg];
-    const assistant = job.role === 'assistant';
-    const exp = expectedRank(c);
+  // A season's playing strength: squad, manager, form and shape, plus this season's luck.
+  function seasonStrength(c) {
+    const L = league(c); const bg = D.BACKGROUNDS[S.mgr.bg]; const assistant = S.job.role === 'assistant'; const exp = expectedRank(c);
     let mgrBonus = 0;
     if (!assistant) {
       // -1.5 baseline: fit and trait bonuses are relative, so an average manager at an average fit doesn't overperform.
@@ -636,9 +665,28 @@
     }
     const sd = BAL.noise + (S.mgr.tactics.line - 1) * 0.6;
     const eff = c.q + mgrBonus + (assistant ? 0 : S.form * BAL.formWeight + shapeBonus(c)) + gauss() * sd;
-    // Every rival has its own season; you finish where your strength lands among them.
-    let rank = 1 + leagueRivals(c).filter(q => q + gauss() * BAL.rivalNoise > eff).length;
-    if (rank === 1 && rnd() > BAL.titleRace) rank = 2; // pipped on the final day
+    return { mgrBonus, eff };
+  }
+  function simulateSeason() {
+    const job = S.job; const c = club(job.clubId); const L = league(c); const bg = D.BACKGROUNDS[S.mgr.bg];
+    const assistant = job.role === 'assistant';
+    const exp = expectedRank(c);
+    const O = S.online && ONL.season; // online: the other player's season is part of this one
+    let { mgrBonus, eff } = seasonStrength(c);
+    if (O && O.myEff != null) eff = O.myEff; // the strength you sent before the season
+    let rank;
+    if (O) {
+      // Both players see the same table: the other clubs' luck comes from a shared seed, and the other player's club uses their own strength.
+      const ot = O.other && !O.other.sab && !O.other.done && O.other.clubId && O.other.clubId !== c.id && O.other.league === c.league ? O.other : null;
+      const g = seededGauss(`${O.seed}|${O.t}|${c.league}`);
+      rank = 1 + sharedRivals(c, ot && ot.clubId).filter(q => q + g() * BAL.rivalNoise > eff).length + (ot && ot.eff > eff ? 1 : 0);
+      if (rank === 1 && !ot && rnd() > BAL.titleRace) rank = 2;
+      if (O.copy) rank = O.copy.rank; // the same club as the other player: their season is your season
+    } else {
+      // Every rival has its own season; you finish where your strength lands among them.
+      rank = 1 + leagueRivals(c).filter(q => q + gauss() * BAL.rivalNoise > eff).length;
+      if (rank === 1 && rnd() > BAL.titleRace) rank = 2; // pipped on the final day
+    }
     const winPct = clamp(0.74 - (rank - 1) / (L.size - 1) * 0.56 + gauss() * 0.03, 0.12, 0.86);
     const mid = (L.lo + L.hi) / 2; const big = has('biggame') && !assistant ? 1.35 : 1;
     const won = [];
@@ -668,6 +716,7 @@
       games += 6 + Math.floor(rnd() * 6);
       if (rnd() < (eff >= 82 ? BAL.shield[0] : BAL.shield[1]) * big) won.push({ type: 'shield', name: A.secondTier(L.c), country: L.c });
     }
+    if (O && O.copy) { won.length = 0; O.copy.won.forEach(t => won.push({ ...t })); }
     // League record follows the finishing position; cup and continental games add to the totals.
     const LG = L.games;
     const ppg = clamp(2.25 - (rank - 1) / (L.size - 1) * 1.6 + gauss() * 0.05, 0.45, 2.3);
@@ -679,7 +728,9 @@
     const tags = [];
     let patch = { lastRank: rank };
     const PR = playoffRules(c.league);
-    const playoff = playoffSeason(c, rank, c.q + mgrBonus + (assistant ? 0 : S.form * BAL.formWeight * 0.5 + shapeBonus(c)));
+    if (O && O.copy) Object.assign(table, O.copy.table);
+    const playoff = O && O.copy ? O.copy.playoff : playoffSeason(c, rank, c.q + mgrBonus + (assistant ? 0 : S.form * BAL.formWeight * 0.5 + shapeBonus(c)));
+    if (playoff && playoff.won && O && O.blockPO) losePlayoffFinal(playoff); // the other player already went up through these play-offs
     if (playoff && playoff.won && playoff.trophy) won.push({ type: 'playoff', name: playoff.trophy, league: c.league });
     const promoted = !!L.up && (rank <= PR.auto || (playoff && playoff.won));
     table.up = promoted; if (playoff) table.playoff = playoff;
@@ -692,7 +743,9 @@
       const natural = c.own ? (L.top ? L.hi - 15 : L.hi - 6) : clamp(clubBase(c.id).q, L.lo - 2, L.hi);
       patch.q = clamp(c.q + growth + (c.own ? BAL.ownGrowth : 0) + (natural - c.q) * (c.own ? 0.14 : 0.12), 35, 95);
     }
+    if (O && O.copy) patch = { ...O.copy.patch };
     setClub(c.id, patch);
+    if (O) ONL.out = { clubId: c.id, league: c.league, rank, won: won.map(t => ({ ...t })), table: { ...table }, playoff, patch, poWon: !!(playoff && playoff.won) };
 
     // Achievement flags for this season
     const types = won.map(t => t.type);
@@ -980,7 +1033,7 @@
     row.repEnd = Math.round(S.mgr.rep);
     row.league = club(job.clubId).league;
     row.headline = headline(row);
-    if (S.rival) {
+    if (S.rival && !S.online) {
       const before = { clubId: S.rival.clubId, role: S.rival.role, cups: S.rival.trophies.length };
       rivalTick((row.table || []).slice(-1)[0]); row.rival = S.rival.news;
       const mine = (row.table || []).slice(-1)[0]; const L2 = S.rival.last;
@@ -1005,7 +1058,7 @@
     S.mgr.age += 1;
     const row = { age: startAge, sabbatical: true, rep: before, repEnd: Math.round(S.mgr.rep), P: 0, W: 0, D: 0, L: 0, won: [], cups: [], awards: [], table: [], tags: [], seasons: 1 };
     row.headline = pick([`${lastName()} spotted studying training sessions across Europe`, `${lastName()} takes a year out to recharge`, `Sabbatical: ${lastName()} writes a coaching book`]);
-    if (S.rival) { rivalTick(); row.rival = S.rival.news; }
+    if (S.rival && !S.online) { rivalTick(); row.rival = S.rival.news; }
     S.rows.push(row);
     return row;
   }
@@ -1176,7 +1229,7 @@
       const lastT = (S.rows[S.rows.length - 1] || {}).table || []; const lt = lastT[lastT.length - 1];
       const struggled = lt && lt.key === club(S.job.clubId).league && lt.pos > expectedRank(club(S.job.clubId)) + 1; // the boss only goes after a poor season
       const R = S.rival;
-      if (!S.flags.caretaker && struggled && R && R.role === 'assistant' && R.clubId === S.job.clubId && rnd() < BAL.caretakerChance * 0.6) { // your rival gets the call instead
+      if (!S.flags.caretaker && struggled && R && !S.online && R.role === 'assistant' && R.clubId === S.job.clubId && rnd() < BAL.caretakerChance * 0.6) { // your rival gets the call instead
         S.flags.caretaker = true; const c = club(S.job.clubId); const nm = R.name.split(' ')[0];
         return { kind: 'event', stamp: 'Boardroom', event: { id: 'rivalcare', img: '😤', title: `${c.name} sack the manager`, text: `A disappointing season (${ordinal(lt.pos)}) costs the boss his job, and the board hands the caretaker role to ${R.name}, not you.`,
           a: { label: `Shake ${nm}'s hand`, outs: [{ p: 1, e: { rep: 1, rivalCare: 1 }, t: 'Classy. REP +1, and you keep learning' }] },
@@ -1195,7 +1248,7 @@
     const c = club(clubId); const bg = D.BACKGROUNDS[S.mgr.bg];
     S.job = { clubId, role, owner: !!card.owner, trust: card.trust || (62 + bg.trust - (c.q > S.mgr.rep + 4 ? 8 : 0) + (has('motivator') ? 6 : 0) - (has('disciplinarian') ? 5 : 0)), sacked: false, seasons: 0, pay: card.pay || 1 };
     if (card.pay > 1) S.flags.bigmoney = true;
-    if (card.owner && S.origin === 'founder' && !(S.rival && S.rival.brother)) makeBrother(c);
+    if (card.owner && S.origin === 'founder' && !S.online && !(S.rival && S.rival.brother)) makeBrother(c);
     S.squad = null;
   }
   // Pure state change for a decision. Returns { flash, skip, retired }.
@@ -1273,7 +1326,7 @@
     if (card.type === 'retire') { S.done = true; S.pending = { kind: 'end' }; S.endReason = 'chose'; S.endText = `You retired at ${S.mgr.age}.`; finishCareer(); return { retired: true }; }
     if (card.type === 'sabbatical') { S.job = null; return {}; }
     if (card.type === 'stay') S.job.trust = clamp(card.permanent ? Math.max(S.job.trust, 62) : S.job.trust + 2, 0, 100);
-    else { const first = S.pending && S.pending.kind === 'first'; startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card); if (card.type === 'assistant' && S.mgr.age >= 50) S.flags.caretaker = false; if (first) rivalStart(card); }
+    else { const first = S.pending && S.pending.kind === 'first'; startJob(card.clubId, card.type === 'assistant' ? 'assistant' : 'head', card); if (card.type === 'assistant' && S.mgr.age >= 50) S.flags.caretaker = false; if (first && !S.online) rivalStart(card); }
     return {};
   }
   function advance() {
@@ -1297,6 +1350,9 @@
     $('#hero-portrait').innerHTML = portraitSvg(randomLook(), '#1e3a8a');
     const saved = store.get(SAVE_KEY);
     $('#resume').hidden = !(saved && !saved.done && saved.v === 2);
+    const net = window.DUGOUT_NET; $('#online-box').hidden = !(net && net.available);
+    const og = store.get(onlineKey()); $('#on-resume').hidden = !(og && !og.done && og.online);
+    if (og && !og.done && og.online) $('#on-resume-desc').textContent = `Code ${og.online.code} · ${fullName(og.mgr)}, age ${og.mgr.age}${og.rival && og.rival.online ? ' · vs ' + og.rival.name : ''}`;
     if (saved && !saved.done) $('#resume-desc').textContent = `${fullName(saved.mgr)}, age ${saved.mgr.age}, REP ${Math.round(saved.mgr.rep)}`;
     const hof = store.get(HOF_KEY) || [];
     $('#hof').innerHTML = '';
@@ -1350,7 +1406,7 @@
       h('div', { class: 'look-preview' }, h('span', { class: 'portrait-wrap lg', html: portraitSvg(lk, '#1e3a8a') }), h('div', {}, h('b', {}, quick.look ? 'Your look' : 'Random each career'), h('button', { type: 'button', class: 'text-button', onclick: () => { quick.look = null; previewLook = randomLook(); renderLookEditor(); } }, '🎲 Randomise'))),
       row('Skin', sw('skin', L.skin)), row('Hair', ch('hair', L.hair), sw('hairColor', L.hairColor)), row('Facial hair', ch('beard', L.beard)), row('Glasses', ch('glasses', L.glasses)), row('Outfit', ch('outfit', L.outfit), sw('outfitColor', L.outfitColor)));
   }
-  function quickStart() {
+  function quickStart(noShow) {
     const name = quick.name.trim().replace(/\s+/g, ' ');
     const parts = name ? name.split(' ') : [pick(SURNAMES)];
     const last = parts.pop(); const first = parts.join(' ');
@@ -1360,6 +1416,7 @@
     store.set(QUICK_KEY, { name: quick.name, nation: quick.nation, phil, mode: quick.mode, k: quick.k, look: quick.look });
     const nation = quick.nation === 'random' ? pick(D.NATIONS).code : quick.nation;
     newCareer({ first, last, nation, phil, formation, tactics: { ...D.IDEAL[phil] }, traits, look: quick.look ? { ...quick.look } : randomLook(), bg: 'journeyman', age: START_AGE, k: quick.k, mode: quick.mode, pace: quick.k === 1 ? 'intense' : 'normal' });
+    if (noShow === true) return;
     show('s-career'); renderAll();
   }
   // Pure state change, so tests can call it without a page.
@@ -1386,7 +1443,7 @@
     if (!preseason) return; const { c } = preseason; const box = $('#desk'); box.innerHTML = '';
     const m = S.mgr; const f = m.formation; const likes = D.PHILOSOPHIES[m.phil].likes; const best = Object.keys(D.FORMATIONS).reduce((b2, k) => (shapeEdge(c, k) > shapeEdge(c, b2) + 1e-9 ? k : b2), f); const L = league(c);
     const edge = shapeEdge(c, f); const units = unitRatings(c, f);
-    const go = h('button', { type: 'button', class: 'ps-go', onclick: e => { e.stopPropagation(); const r = preseason.res; preseason = null; $('#shapes').hidden = false; hurry = false; r(); } },
+    const go = h('button', { type: 'button', class: 'ps-go', onclick: e => { e.stopPropagation(); if (!preseason) return; const r = preseason.res; preseason = null; $('#shapes').hidden = false; hurry = false; r(); } },
       h('span', {}, 'Kick off the season'), h('b', {}, '▶'));
     const verdict = f === best ? ['★ Best choice here', 'good'] : edge >= 0.2 ? ['Strong choice', 'good'] : edge > -0.2 ? ['Workable', ''] : ['Costs you on the pitch', 'bad'];
     box.append(h('section', { class: 'preseason', style: `--club:${c.p};--club2:${c.s}` },
@@ -1503,6 +1560,221 @@
       h('span', {}, h('small', {}, 'P'), h('b', {}, String(n.P))), h('span', {}, h('small', {}, 'W'), h('b', {}, String(n.W))));
   }
   // Your rival, always on show above the career table. Hover (or tap) to compare careers side by side.
+  // ---------- Online 1v1 ----------
+  // Each player runs their own career. Before every season both send a "ready" (club, role and this season's strength);
+  // a shared seed makes both league tables agree, and at the same club the head coach's season is used by both.
+  // After the season both send their result and public profile; the other player becomes your rival.
+  const ONL = { conn: null, code: null, room: null, waiters: [], season: null, out: null, lastOther: null };
+  const NET = () => window.DUGOUT_NET;
+  const otherSide = () => (S.online.role === 'host' ? 'guest' : 'host');
+  const roomVal = (who, k) => { const x = ONL.room && ONL.room[who] && ONL.room[who][k]; if (!x) return null; try { return typeof x === 'string' ? JSON.parse(x) : x; } catch { return null; } };
+  const otherProfile = () => roomVal(otherSide(), 'p');
+  const otherName = () => { const p = otherProfile(); return p ? p.name.split(' ')[0] : 'your opponent'; };
+  function onlineWait(test) { return new Promise(res => { const f = () => { const v = test(); if (v) { res(v); return true; } return false; }; if (!f()) ONL.waiters.push(f); }); }
+  function onlineConnect() {
+    if (!S || !S.online || !NET()) return;
+    if (ONL.conn && ONL.code === S.online.code) return;
+    if (ONL.conn) ONL.conn.close();
+    ONL.code = S.online.code; ONL.waiters = []; ONL.room = null;
+    ONL.conn = NET().open(S.online.code, room => {
+      ONL.room = room || {};
+      ONL.waiters = ONL.waiters.filter(f => !f());
+      if (S && S.online && (!S.rival || !S.rival.online) && otherProfile()) { adoptRival(otherProfile()); renderRival(); }
+      renderOnlineBar();
+    });
+  }
+  async function onlinePut(k, v) {
+    onlineConnect();
+    try { await ONL.conn.write(`${S.online.role}/${k}`, JSON.stringify(v)); }
+    catch (err) { showToast('⚠', 'Connection', 'Could not reach the other player. Retrying…'); await wait(3000); return onlinePut(k, v); }
+  }
+  const onlinePublish = () => onlinePut('p', publicProfile());
+  // What the other player sees of you.
+  function publicProfile() {
+    const lastRow = [...S.rows].reverse().find(r => r.table && r.table.length); const lt = lastRow && lastRow.table[lastRow.table.length - 1];
+    const row = S.rows[S.rows.length - 1];
+    return {
+      t: S.rows.length, name: fullName(S.mgr), nation: S.mgr.nation, look: S.mgr.look, rep: S.mgr.rep, peak: S.mgr.peak, age: S.mgr.age,
+      clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, done: !!S.done,
+      trophies: S.trophies.map(t => ({ type: t.type, name: t.name, age: t.age, club: t.clubId && clubBase(t.clubId) ? club(t.clubId).name : '' })),
+      path: S.stintOrder.map(id => ({ clubId: id, from: S.stints[id].from, to: S.stints[id].to })),
+      seasons: S.rows.filter(r => r.table && r.table.length).map(r => { const t = r.table[r.table.length - 1]; return { age: r.age, clubId: r.clubId, league: t.key, pos: t.pos, won: r.won, rep: r.repEnd, asst: r.role === 'assistant' }; }),
+      last: lt ? { club: lastRow.clubId, pos: lt.pos, size: lt.size, league: D.LEAGUES[lt.key] ? D.LEAGUES[lt.key].name : '', won: (lastRow.cups || []).map(t => t.name), age: lastRow.age } : null,
+      news: row ? row.headline : '', tags: row ? row.tags : [],
+      clubs: Object.fromEntries(Object.entries(S.clubs).filter(([, v]) => v._t)), custom: S.custom || {},
+    };
+  }
+  function adoptRival(p) {
+    if (!p) return;
+    const clubId = p.clubId || (p.path && p.path.length ? p.path[p.path.length - 1].clubId : null);
+    S.custom = { ...(p.custom || {}), ...(S.custom || {}) };
+    S.rival = { ...(S.rival && S.rival.online ? S.rival : {}), online: true, name: p.name, nation: p.nation, look: p.look, rep: p.rep, peak: p.peak, clubId: clubId && clubBase(clubId) ? clubId : null, role: p.role || 'head',
+      trophies: p.trophies || [], path: (p.path || []).filter(x => clubBase(x.clubId)), seasons: p.seasons || [], last: p.last, news: p.done ? `${p.name} has retired.` : (p.news || ''), done: !!p.done, talent: 0, peakAge: 99 };
+  }
+  // The shared world: club changes travel with a turn stamp, and the newest one wins.
+  function mergeWorld(p) {
+    if (!p) return;
+    S.custom = { ...(p.custom || {}), ...(S.custom || {}) };
+    Object.entries(p.clubs || {}).forEach(([id, v]) => { const m = S.clubs[id]; if (!m || (v._t || 0) > (m._t || 0) || ((v._t || 0) === (m._t || 0) && S.online.role === 'guest')) S.clubs[id] = v; });
+  }
+  async function onlineBeforeSeason() {
+    onlineConnect();
+    const t = S.rows.length;
+    const me = S.online.ready && S.online.ready.t === t ? S.online.ready
+      : { t, sab: !S.job, clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, league: S.job ? club(S.job.clubId).league : null, eff: S.job ? seasonStrength(club(S.job.clubId)).eff : null };
+    S.online.ready = me; S.online.awaiting = t; save();
+    await onlinePut('r', me); await onlinePublish();
+    setOnlineStatus(otherProfile() ? `You're ready · waiting for ${otherName()} (1/2)` : `Waiting for a player to join with code ${S.online.code}`);
+    let ot = await onlineWait(() => { const p2 = otherProfile(); if (p2 && p2.done) return { done: true }; const r = roomVal(otherSide(), 'r'); return r && r.t >= t ? r : null; });
+    if (ot.done) ot = null;
+    setOnlineStatus('2/2 ready · kick-off');
+    const sameClub = !!(ot && !ot.sab && !me.sab && ot.clubId === me.clubId);
+    const lead = sameClub ? (me.role === 'head' ? true : ot.role === 'head' ? false : S.online.role === 'host') : S.online.role === 'host';
+    let first = null;
+    if (ot && !lead) { setOnlineStatus(`2/2 ready · ${otherName()}'s season first…`); first = await onlineWait(() => { const x = roomVal(otherSide(), 's'); if (x && x.t === t) return x; const p2 = otherProfile(); return p2 && p2.done ? { t, season: null } : null; }); }
+    ONL.season = { seed: S.online.seed, t, other: ot, myEff: me.eff, copy: sameClub && first && first.season ? first.season : null,
+      blockPO: !!(first && first.season && first.season.poWon && !sameClub && me.league && first.season.league === me.league) };
+    ONL.lastOther = ot;
+    if (t === 0 && ot && !S.online.introShown) { S.online.introShown = true; await onlineIntro(me, ot); }
+  }
+  async function onlineAfterSeason(row) {
+    const t = S.online.awaiting; const out = ONL.out; ONL.out = null; ONL.season = null;
+    const res = { t, season: out && row && !row.sabbatical ? out : null, profile: publicProfile() };
+    S.online.res = res; save();
+    await onlinePut('s', res); await onlinePut('p', res.profile);
+    let theirs = null;
+    const op = otherProfile();
+    if (!(op && op.done && (op.t || 0) <= t)) {
+      setOnlineStatus(`Waiting for ${otherName()}'s season…`);
+      theirs = await onlineWait(() => { const x = roomVal(otherSide(), 's'); if (x && x.t === t) return x; const p2 = otherProfile(); return p2 && p2.done ? { t, season: null, profile: p2 } : null; });
+    } else theirs = { t, season: null, profile: op };
+    onlineFinishTurn(row, theirs, ONL.lastOther);
+    setOnlineStatus('');
+  }
+  function onlineFinishTurn(row, theirs, ot) {
+    S.online.awaiting = null; S.online.ready = null;
+    if (!row) { save(); return; }
+    row.onl = true;
+    const prev = S.rival && S.rival.online ? { clubId: S.rival.clubId, role: S.rival.role, cups: S.rival.trophies.length } : null;
+    if (theirs && theirs.profile) { mergeWorld(theirs.profile); adoptRival(theirs.profile); }
+    const R = S.rival; if (!R) { save(); return; }
+    row.rival = R.news && !/[.!?]$/.test(R.news) ? R.news + '.' : R.news;
+    const mine = (row.table || []).slice(-1)[0]; const ts = theirs && theirs.season;
+    if (mine && ts && row.role === 'head' && ot && ot.role === 'head' && ts.clubId !== row.clubId && ts.league === mine.key && !row.tags.includes('sacked')) {
+      row.rival += mine.pos < ts.rank ? ' You finished above them.' : ' They finished above you.'; row.h2h = mine.pos < ts.rank ? 'win' : 'loss';
+    }
+    row.rivalScene = onlineMoment(row, prev, theirs, mine, ts);
+    save();
+  }
+  // The other player's big moments, as cutscenes in your career.
+  function onlineMoment(row, prev, theirs, mine, ts) {
+    const R = S.rival; if (!R || !R.clubId || !prev) return null;
+    const nm = R.name.split(' ')[0]; const you = S.job ? club(S.job.clubId) : null; const rc = club(R.clubId);
+    const base = { p: you ? you.p : '#334155', s: you ? you.s : '#e2e8f0', clubId: you ? you.id : null, other: rc.id };
+    const tags = (theirs && theirs.profile && theirs.profile.tags) || [];
+    if (R.trophies.length > prev.cups) {
+      const t = R.trophies[R.trophies.length - 1]; const big = t.type === 'continental' || t.type === 'league' || t.type === 'world';
+      if (big || rnd() < 0.7) return { kind: 'rivaltv', caption: `${nm} lifts the ${t.type === 'league' ? t.name + ' title' : t.name}${t.club ? ' with ' + t.club : ''}. You watch it on TV.`, o: { ...base, trophy: { type: t.type, name: t.name, league: rc.league } } };
+    }
+    if (tags.includes('sacked') && prev.clubId && clubBase(prev.clubId)) return { kind: 'rivalsacked', caption: `${nm} is sacked by ${club(prev.clubId).name}. You allow yourself a smile.`, o: { ...base, other: prev.clubId } };
+    if (prev.clubId !== R.clubId && S.stintOrder.includes(R.clubId) && !(S.job && S.job.clubId === R.clubId)) return { kind: 'rivalface', caption: `${nm} takes over your old club, ${rc.name}`, o: base };
+    if (prev.role === 'assistant' && R.role === 'head' && prev.clubId !== R.clubId) return { kind: 'rivalface', caption: `${nm} leaves the staff to take charge of ${rc.name}`, o: base };
+    if (prev.clubId && prev.clubId !== R.clubId && clubBase(prev.clubId) && rc.q >= club(prev.clubId).q + 3 && rnd() < 0.7) return { kind: 'rivalface', caption: `${nm} lands the ${rc.name} job`, o: base };
+    if (row.h2h && mine && ts && (mine.pos <= 2 || ts.rank <= 2 || rnd() < 0.45)) {
+      const won = row.h2h === 'win';
+      return { kind: 'rivalhandshake', won, caption: won ? `Full time on the season: you finish ${ordinal(mine.pos)}, ${nm} ${ordinal(ts.rank)}. Bragging rights are yours.` : `${nm} finishes ${ordinal(ts.rank)}, you ${ordinal(mine.pos)}. ${nm} will not let you forget it.`, o: { ...base, won, myPos: mine.pos, hisPos: ts.rank } };
+    }
+    return null;
+  }
+  async function onlineIntro(me, ot) {
+    const p = otherProfile(); if (p) adoptRival({ ...p, clubId: ot.clubId, role: ot.role });
+    const R = S.rival; if (!R || !S.job) return;
+    const nm = R.name.split(' ')[0]; const mine = club(S.job.clubId); const rc = ot.clubId && clubBase(ot.clubId) ? club(ot.clubId) : null;
+    const o = { p: mine.p, s: mine.s, clubId: mine.id, other: rc ? rc.id : null };
+    let kind = 'rivalface', cap;
+    if (rc && rc.id === mine.id) {
+      kind = 'rivaldugout';
+      if (me.role === 'head') { o.lead = true; cap = `${nm} joins your staff at ${mine.name}`; }
+      else if (ot.role === 'head') { o.boss = true; cap = `${nm} is the boss at ${mine.name}, and you are on the staff`; }
+      else cap = `You and ${nm}: two new assistants on the ${mine.name} bench`;
+    } else if (rc && rc.league === mine.league) cap = `Same league, same week: you at ${mine.name}, ${nm} at ${rc.name}`;
+    else cap = rc ? `${nm} takes charge at ${rc.name}. Game on.` : `${nm} starts on the sidelines`;
+    renderRival(); await showScene(kind, cap, o);
+  }
+  function setOnlineStatus(text) {
+    if (!S || !S.online) return;
+    ONL.status = text; renderOnlineBar();
+    const lbl = $('#now-label'); if (lbl && text) lbl.textContent = text;
+  }
+  function renderOnlineBar() {
+    let bar = $('#online-bar');
+    if (!S || !S.online) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = h('div', { id: 'online-bar', class: 'online-bar' }); const desk = $('#desk'); if (!desk) return; desk.before(bar); }
+    const op = otherProfile();
+    const status = ONL.status || (op ? (op.done ? `${op.name} has retired` : `Playing ${op.name}`) : 'Waiting for a player to join');
+    const waiting = /waiting/i.test(status);
+    bar.replaceChildren(...[
+      h('span', { class: 'ob-dot' + (waiting ? ' wait' : '') }),
+      h('span', { class: 'ob-code', title: 'Your game code' }, '🌐 ', h('b', {}, S.online.code)),
+      op ? h('span', { class: 'ob-vs' }, portrait(op.look, '#1e293b', 'xs'), op.name) : null,
+      h('span', { class: 'ob-status' }, status),
+      !op ? h('button', { class: 'btn ghost sm', type: 'button', onclick: () => shareCode(S.online.code) }, 'Share code') : null].filter(Boolean));
+  }
+  function shareCode(code) {
+    const text = `Play me in The Dugout! Code ${code} · ${location.origin}${location.pathname}`;
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast('📋', 'Copied', `Code ${code} copied`)).catch(() => {});
+  }
+  // Build an online career with the form's settings, without touching the solo career's save.
+  function onlineNewCareer() { const solo = store.get(SAVE_KEY); quickStart(true); if (solo) store.set(SAVE_KEY, solo); else store.del(SAVE_KEY); }
+  function onlineSetup(code, role, seed) {
+    S.k = 1; S.pace = 'intense'; S.rival = null;
+    S.online = { code, role, seed };
+  }
+  async function onlineCreate() {
+    if (!NET()) return;
+    try {
+      onlineNewCareer();
+      const seed = Math.random().toString(36).slice(2, 10);
+      const asst = ((S.pending && S.pending.cards) || []).find(c => c.type === 'assistant');
+      const code = await NET().create({ seed, asst: asst ? asst.clubId : '' });
+      onlineSetup(code, 'host', seed); save();
+      onlineConnect(); await onlinePublish();
+      show('s-career'); renderAll();
+      showToast('🌐', `Code ${code}`, 'Send it to a friend. Start playing: you will wait for them before the first season.');
+    } catch (err) { S = null; showToast('⚠', 'Online', err.message || 'Could not create a game'); }
+  }
+  async function onlineJoin(raw) {
+    if (!NET()) return;
+    const code = (raw || '').trim().toUpperCase();
+    if (!NET().valid(code)) { showToast('⚠', 'Online', 'A game code is 4 letters'); return; }
+    try {
+      const saved = store.get(onlineKey());
+      if (saved && saved.online && saved.online.code === code && !saved.done) { S = saved; await onlineResume(); return; }
+      const room = await NET().get(code);
+      if (!room) { showToast('⚠', 'Online', `No game with code ${code}`); return; }
+      if (room.guest && room.guest.p) { showToast('⚠', 'Online', 'That game already has two players'); return; }
+      onlineNewCareer();
+      const a = ((S.pending && S.pending.cards) || []).find(c => c.type === 'assistant');
+      if (a && room.asst && clubBase(room.asst)) a.clubId = room.asst; // both offered a staff job: the same bench
+      onlineSetup(code, 'guest', room.seed); save();
+      onlineConnect(); await onlinePublish();
+      show('s-career'); renderAll();
+    } catch (err) { showToast('⚠', 'Online', err.message || 'Could not join'); }
+  }
+  async function onlineResume() {
+    onlineConnect(); show('s-career'); renderAll();
+    await onlinePublish(); if (S.online.res) await onlinePut('s', S.online.res);
+    const last = S.rows[S.rows.length - 1];
+    if (S.online.awaiting != null && S.online.awaiting === S.rows.length && !S.done) { busy = true; try { await simulateStep(); } catch (err) { recover(err); } }
+    else if (S.online.awaiting != null && last && !last.onl) {
+      const t = S.online.awaiting;
+      setOnlineStatus(`Waiting for ${otherName()}'s season…`);
+      const theirs = await onlineWait(() => { const x = roomVal(otherSide(), 's'); if (x && x.t === t) return x; const p2 = otherProfile(); return p2 && p2.done ? { t, season: null, profile: p2 } : null; });
+      onlineFinishTurn(last, theirs, roomVal(otherSide(), 'r')); setOnlineStatus(''); renderAll();
+    }
+  }
+
   function renderRival() {
     const box = $('#rival-row'); if (!box) return; box.innerHTML = '';
     const R = S.rival; if (!R || !R.clubId) { box.hidden = true; return; }
@@ -1645,7 +1917,7 @@
       offerChips(card, c, asst), asst ? null : pcList(prosCons(card, c)));
   }
 
-  function renderAll() { renderCard(); renderReport(); renderDesk(); renderShapes(); renderTable(); renderRival(); }
+  function renderAll() { renderCard(); renderReport(); renderDesk(); renderShapes(); renderTable(); renderRival(); renderOnlineBar(); }
 
   // If anything goes wrong mid-animation, never leave the screen dimmed and locked.
   function recover(err) {
@@ -1669,7 +1941,7 @@
     }
     const { flash, retired, skip } = applyChoice(i);
     if (flash) $('#desk .memo').append(h('div', { class: 'verdict' }, h('small', {}, 'Outcome'), h('b', {}, flash)));
-    if (retired) { save(); await wait(flash ? 1300 : 400); slam(S.endReason === 'forced' ? 'Forced out' : 'Retired', S.endReason === 'forced' ? 'bad' : 'gold'); busy = false; renderAll(); return; }
+    if (retired) { save(); if (S.online) onlinePublish(); await wait(flash ? 1300 : 400); slam(S.endReason === 'forced' ? 'Forced out' : 'Retired', S.endReason === 'forced' ? 'bad' : 'gold'); busy = false; renderAll(); return; }
     renderCard();
     if (card && (card.type === 'head' || card.type === 'assistant') && !skip) {
       const c = club(card.clubId);
@@ -1684,13 +1956,21 @@
     if (S.rivalIntro) { await wait(flash ? 1200 : 200); const sc = S.rivalIntro; S.rivalIntro = null; await showScene(sc.kind, sc.caption, sc.o); renderRival(); }
     await wait(reduceMotion ? 150 : flash ? 1100 : 380);
     if (skip) { save(); if (S.phone) { const k = S.phone; S.phone = null; if (k === 'sack') await showScene('sacked', 'Clearing your desk', {}); await phoneCall(k); } busy = false; renderAll(); return; }
+    if (S.online) save(); // your choice is locked in before the other player sees you ready
+    await simulateStep();
+  }
+  // The season itself: simulate, then reveal. Online, both players lock in first and swap results before the reveal.
+  async function simulateStep() {
     const lbl = $('#now-label');
     if (lbl) { lbl.textContent = (S.job ? `Simulating ${S.k > 1 ? S.k + ' seasons' : 'the season'}…` : 'A year away from the game…'); lbl.closest('tr').classList.add('sim'); }
     showSkipHint();
     $('#desk').classList.add('dim'); $('#shapes').classList.add('dim');
     await wait(reduceMotion ? 50 : 450);
+    if (S.online) await onlineBeforeSeason();
     const before = snapshot(); const had = S.trophies.length; const hadAwards = S.awards.length; const tierBefore = tier(before.rep);
-    const row = advance(); save();
+    const row = advance();
+    if (S.online) await onlineAfterSeason(row);
+    save();
     if (S.mode !== 'simple' && !reduceMotion && row && row.table && row.table.length && !row.sabbatical) await seasonTicker(row);
     if (S.mode !== 'simple' && row && (row.table || []).some(t => t.playoff)) await playPlayoffs(row);
     const after = snapshot();
@@ -2553,7 +2833,7 @@
     store.set(HANDOFF_KEY, { formation: S.mgr.formation, teamName: c ? c.name : fullName() + ' XI', shortName: c ? c.short.slice(0, 3) : 'MGR', primary: c ? c.p : '#2563eb', secondary: c ? c.s : '#ffffff', manager: fullName(), at: Date.now() });
     window.location.href = '../#board';
   }
-  function restart() { store.del(SAVE_KEY); S = null; renderQuick(); renderStart(); show('s-start'); }
+  function restart() { if (S && S.online) { if (ONL.conn) ONL.conn.close(); ONL.conn = null; } store.del(S && S.online ? onlineKey() : SAVE_KEY); S = null; renderQuick(); renderStart(); show('s-start'); }
 
   // ---------- Wire up ----------
   document.addEventListener('DOMContentLoaded', () => {
@@ -2563,6 +2843,12 @@
     $('#q-form').addEventListener('submit', e => { e.preventDefault(); quickStart(); });
     $('#resume-go').addEventListener('click', () => { S = store.get(SAVE_KEY); show('s-career'); renderAll(); });
     $('#resume-drop').addEventListener('click', () => { store.del(SAVE_KEY); renderStart(); });
+    $('#on-create').addEventListener('click', () => onlineCreate());
+    $('#on-join').addEventListener('click', () => onlineJoin($('#on-code').value));
+    $('#on-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); onlineJoin($('#on-code').value); } });
+    $('#on-code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); });
+    $('#on-resume-go').addEventListener('click', () => { S = store.get(onlineKey()); onlineResume().catch(recover); });
+    $('#on-resume-drop').addEventListener('click', () => { if (confirm('Leave this online game? Your side of it is deleted from this device.')) { store.del(onlineKey()); renderStart(); } });
     $('#help-open').addEventListener('click', () => $('#help').showModal());
     $('#help-close').addEventListener('click', () => $('#help').close());
     // Trophy captions: one floating label so table cells never clip it.
