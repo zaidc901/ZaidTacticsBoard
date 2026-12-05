@@ -28,13 +28,13 @@
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     ntChance: 0.08, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
-    caretakerChance: 0.3,
+    caretakerChance: 0.35, // only after the club has a poor season, so it stays rare
     giantQ: 85, giantWeight: 0.45, giantGap: 8, // how often the very biggest clubs come calling
     regionalTop: 86, smallLeagueEdge: 0.4, // regional tournaments and titles outside the top five leagues
     // Reactive REP: what each big moment is worth before league prestige and the soft cap near the top.
-    repEvent: { topTitle: 6, title: 4, cup: 2, continental: 7, libertadores: 5, shield: 3, worldCup: 10, regional: 5, promotion: 3, relegation: 6, bigClubFlop: 3, sacked: 4 },
+    repEvent: { topTitle: 6, title: 4, cup: 2, continental: 7, libertadores: 5, shield: 3, worldCup: 10, regional: 5, promotion: 3, relegation: 6, bigClubFlop: 3, sacked: 2.5 },
     upset: 7, upsetRef: { league: 0, cup: 0, continental: 90, shield: 84 }, // giant-killing: extra REP for a trophy won with a squad far below the usual winners
-    repSwing: 0.75, repCap: 60, repEasy: 73, repFloor: 25,
+    repSwing: 0.75, repCap: 60, repEasy: 73, repFloor: 15,
     pressureFrom: 72, missCost: 5, sackBar: 20, // big-club patience: trust cost per place below target, and a higher sacking bar
     rivalNoise: 4.2, rivalEdge: 0.2, mgrScale: 0.4,     // how much each rival's season swings around its squad quality
     shapeWeight: 0.2, formWeight: 0.5, // formation fit with the squad's strongest unit, and form from events
@@ -182,7 +182,7 @@
     for (let k = 0; qs.length < L.size - 1; k++) qs.push(L.lo + (k % 7) / 6 * (L.hi - L.lo) * 0.55);
     return qs;
   }
-  const GRADES = [[6, 'A+'], [4, 'A'], [2.5, 'A-'], [1.5, 'B+'], [0.5, 'B'], [-0.5, 'B-'], [-1.5, 'C+'], [-2.5, 'C'], [-3.5, 'C-'], [-5, 'D'], [-Infinity, 'F']];
+  const GRADES = [[6, 'A+'], [4, 'A'], [2.5, 'A-'], [1.5, 'B+'], [0.5, 'B'], [-1, 'B-'], [-2, 'C+'], [-3, 'C'], [-4, 'C-'], [-5.5, 'D'], [-Infinity, 'F']]; // one place short of the target is still a B-
   const gradeOf = v => GRADES.find(([t]) => v >= t)[1];
   const gradeTone = g => (g[0] === 'A' ? 'ga' : g[0] === 'B' ? 'gb' : g[0] === 'C' ? 'gc' : 'gd');
   const boardMood = g => ({ A: 'The board is delighted.', B: 'The board is satisfied.', C: 'The board is concerned.', D: 'The board is furious.', F: 'The board is furious.' })[g[0]];
@@ -321,9 +321,11 @@
   function pickOrigin() { const list = Object.entries(ORIGINS).flatMap(([k, w]) => Array(w).fill(k)); return pick(list); }
   const remember = p => {
     if (p.kind === 'first' && p.cards.length !== 3) p.cards = three(p.cards, S.mgr.rep - 6, S.mgr.rep + 8, null); S.seen = [...(S.seen || []), ...p.cards.filter(c => c.clubId).map(c => c.clubId)].slice(-14); return p; };
+  const ASST = [66, 78];
   function firstOffers() {
     const r = S.mgr.rep; const o = S.origin || 'standard';
-    const big = pick(D.CLUBS.filter(c => c.q >= 82));
+    // Staff jobs come from mid-sized clubs: a giant's bench is no shortcut to the top.
+    const big = pick(D.CLUBS.filter(c => c.q >= ASST[0] && c.q <= ASST[1]));
     const home = D.CLUBS.filter(c => D.LEAGUES[c.league].c === S.mgr.nation);
     if (o === 'legend') {
       const old = pick(home.filter(c => c.q >= r + 2 && c.q <= r + 14)) || pickClubs(1, r + 2, r + 14, null)[0];
@@ -333,12 +335,12 @@
     if (o === 'abroad') {
       const countries = [...new Set(D.CLUBS.filter(c => c.q >= r - 8 && c.q <= r + 12).map(c => D.LEAGUES[c.league].c))].filter(k => k !== S.mgr.nation);
       const k = pick(countries); const local = D.CLUBS.filter(c => D.LEAGUES[c.league].c === k).sort(() => rnd() - 0.5);
-      const heads = local.filter(c => c.q >= r - 8 && c.q <= r + 12).slice(0, 2); const top = local.sort((a, b) => b.q - a.q)[0];
+      const heads = local.filter(c => c.q >= r - 8 && c.q <= r + 12).slice(0, 2); const top = local.filter(c => c.q <= ASST[1]).sort((a, b) => b.q - a.q)[0];
       const cards = heads.map(c => ({ type: 'head', clubId: c.id })); if (top && !heads.includes(top)) cards.push({ type: 'assistant', clubId: top.id });
       if (cards.length >= 2) return remember({ kind: 'first', stamp: 'Abroad', title: `Calls from ${nationBy(k) ? nationBy(k).name : k}`, text: 'Your agent only has offers from one country. Time to pack a suitcase.', cards });
     }
     if (o === 'academy') {
-      const staff = pick(D.CLUBS.filter(c => c.q >= 66 && c.q <= 80 && (home.includes(c) || rnd() < 0.3))) || pick(D.CLUBS.filter(c => c.q >= 66 && c.q <= 80));
+      const staff = pick(D.CLUBS.filter(c => c.q >= ASST[0] && c.q <= ASST[1] && (home.includes(c) || rnd() < 0.3))) || big;
       const heads = homeClubs(2, r - 8, r + 4, [staff.id]);
       return remember({ kind: 'first', stamp: 'Academy', title: 'Promoted from the academy', text: 'Years coaching the kids paid off. The first team wants you on the staff, or you can go it alone.', cards: [{ type: 'assistant', clubId: staff.id, tag: '🎓 Academy graduate' }, ...heads.map(c => ({ type: 'head', clubId: c.id }))] });
     }
@@ -363,13 +365,13 @@
       return remember({ kind: 'first', stamp: 'Founder', title: `${last} FC is born`, text: 'You put your life savings into a brand new club. Nobody can sack you, but you start at the very bottom. Pick a country.', cards });
     }
     if (o === 'translator') {
-      const boss = pick(D.CLUBS.filter(c => c.q >= 82 && D.LEAGUES[c.league].c !== S.mgr.nation)) || big;
+      const boss = pick(D.CLUBS.filter(c => c.q >= ASST[0] && c.q <= ASST[1] && D.LEAGUES[c.league].c !== S.mgr.nation)) || big;
       const k = D.LEAGUES[boss.league].c; const local = pick(D.CLUBS.filter(c => D.LEAGUES[c.league].c === k && c.q <= r + 10 && c.id !== boss.id));
       const home1 = homeClubs(1, r - 4, r + 6, [boss.id, local ? local.id : ''])[0];
       return remember({ kind: 'first', stamp: 'Unusual route', title: 'From the interpreter’s booth', text: `For years you translated for the ${boss.name} manager. Now he wants you on his staff, and others have noticed.`, cards: [{ type: 'assistant', clubId: boss.id, tag: '🗣️ Translator to the boss' }, ...(local ? [{ type: 'head', clubId: local.id }] : []), { type: 'head', clubId: home1.id }] });
     }
     if (o === 'analyst') {
-      const lab = pick(D.CLUBS.filter(c => c.q >= 72 && c.q <= 86 && ['possession', 'press'].includes(c.profile))) || big;
+      const lab = pick(D.CLUBS.filter(c => c.q >= ASST[0] && c.q <= ASST[1] && ['possession', 'press'].includes(c.profile))) || big;
       const heads = homeClubs(2, r - 4, r + 6, [lab.id]);
       return remember({ kind: 'first', stamp: 'Unusual route', title: 'From spreadsheets to the dugout', text: 'You never played professionally. Your models did the talking. Now clubs want the person behind them.', cards: [{ type: 'assistant', clubId: lab.id, tag: '📊 Head of analysis' }, ...heads.map(c => ({ type: 'head', clubId: c.id }))] });
     }
@@ -379,7 +381,7 @@
       return remember({ kind: 'first', stamp: 'Unusual route', title: teacher ? 'From the classroom' : 'An online sensation', text: teacher ? 'Twenty years of PE lessons and Sunday league. A small club is willing to take a chance.' : 'Your online saves went viral. A chairman with a sense of humour has called your bluff.', cards: heads.map((c, k) => ({ type: 'head', clubId: c.id, ...(k === 0 ? { tag: teacher ? '🍎 Took a chance on you' : '🎮 Online sensation', trust: teacher ? 70 : 50 } : {}) })) });
     }
     if (o === 'scout') {
-      const staff = pick(D.CLUBS.filter(c => c.q >= 64 && c.q <= 80)) || big;
+      const staff = big;
       const heads = homeClubs(2, r - 6, r + 4, [staff.id]);
       return remember({ kind: 'first', stamp: 'Unusual route', title: 'From the stands', text: 'Thousands of matches in the rain with a notebook. You know every player in the country.', cards: [{ type: 'assistant', clubId: staff.id, tag: '🔭 Chief scout' }, ...heads.map(c => ({ type: 'head', clubId: c.id }))] });
     }
@@ -396,7 +398,7 @@
   function windowOffers(kind) {
     const r = S.mgr.rep; const cur = S.job && S.job.clubId; const cards = [];
     const out = ['sacked', 'expired', 'resigned'].includes(kind);
-    const lo = kind === 'sacked' ? r - 22 : r - 12, hi = kind === 'sacked' ? r : kind === 'return' ? r + BAL.hireAbove + 2 : r + BAL.hireAbove;
+    const lo = kind === 'sacked' ? r - 13 : r - 12, hi = kind === 'sacked' ? r + 2 : kind === 'return' ? r + BAL.hireAbove + 2 : r + BAL.hireAbove;
     const taken = cur && !out ? [cur] : [];
     let reach = kind !== 'sacked' && rnd() < (kind === 'return' ? 0.5 : BAL.reachChance) ? pickClubs(1, r + BAL.reach[0], r + BAL.reach[1], cur, taken)[0] : null;
     if (reach && reach.q >= BAL.giantQ && r < reach.q - BAL.giantGap) reach = null; // giants only call managers close to their level
@@ -408,7 +410,7 @@
     // Later in a career, a struggling or older manager can take a staff job at a big club, like at the start.
     // Only when out of work: nobody offers a staff job to a manager who has one.
     if ((out || kind === 'return') && S.mgr.age >= 48 && S.mgr.age < MAX_AGE - 3 && (S.mgr.age >= 58 || S.mgr.rep < S.mgr.peak - 8 || kind === 'sacked') && rnd() < BAL.asstReturn) {
-      const big = pick(D.CLUBS.filter(x => x.q >= Math.max(76, r + 4) && x.q <= r + 26 && !taken.includes(x.id)));
+      const big = pick(D.CLUBS.filter(x => x.q >= Math.max(ASST[0], r - 4) && x.q <= ASST[1] + 2 && !taken.includes(x.id)));
       if (big) { cards.push({ type: 'assistant', clubId: big.id, tag: '🎓 Back on the staff' }); taken.push(big.id); }
     }
     if (S.mgr.age >= RETIRE_AGE || (kind === 'sacked' && S.mgr.age >= 60 && r < 45)) cards.push({ type: 'retire' });
@@ -647,8 +649,8 @@
       const gScore = (exp - rank) / Math.max(1, L.size - 1) * 10 + won.reduce((a, t) => a + ({ league: 4, cup: 2, continental: 5, shield: 2 }[t.type] || 0), 0) + (tags.includes('up') ? 3 : 0) - (tags.includes('down') ? 4 : 0);
     table.grade = gradeOf(gScore); table.target = Math.round(exp); table.league = L.name;
       const pressure = clamp((c.q - BAL.pressureFrom) / 12, 0, 1.3); const miss = rank - exp;
-      const gradeTrust = { 'A+': 12, A: 9, 'A-': 6, 'B+': 4, B: 2, 'B-': 0, 'C+': -6, C: -10, 'C-': -14, D: -22, F: -32 }[table.grade];
-      job.badRun = table.grade[0] >= 'C' ? (job.badRun || 0) + 1 : 0;
+      const gradeTrust = { 'A+': 12, A: 9, 'A-': 6, 'B+': 4, B: 2, 'B-': 0, 'C+': -4, C: -8, 'C-': -12, D: -22, F: -32 }[table.grade];
+      job.badRun = table.grade[0] >= 'C' && table.grade !== 'C+' ? (job.badRun || 0) + 1 : 0; // a C+ is a warning, not a bad season
       job.trust += (gradeTrust < 0 ? gradeTrust * (1 + pressure) : gradeTrust) - (job.badRun >= 2 ? BAL.badRunCost * job.badRun : 0);
       job.trust += won.reduce((a, t) => a + ({ league: 28, cup: 10, continental: 32, shield: 14 }[t.type]), 0) + (tags.includes('up') ? 25 : 0) - (tags.includes('down') ? 45 : 0) - (miss > 1 ? miss * BAL.missCost * pressure : 0) + (has('loyalist') && job.seasons >= 2 ? 4 : 0);
       if (job.ultimatum) {
@@ -660,6 +662,7 @@
       if (job.badRun >= 3 && !won.length) sacked = true; // three poor seasons in a row
       // A final won under an ultimatum buys a full season: only a disaster ends it.
       if (job.owner) { sacked = false; job.trust = Math.max(job.trust, 60); }
+      if (sacked && job.seasons === 0 && !['D', 'F'].includes(table.grade) && !tags.includes('down') && !tags.includes('ultfail')) { sacked = false; job.trust = Math.max(job.trust, 24); } // boards give a new manager one season
       if (job.grace) { job.grace = false; if (sacked && !['D', 'F'].includes(table.grade) && !tags.includes('down')) { sacked = false; job.trust = Math.max(job.trust, 20); } }
       // League award for the champion or a club that hugely outperformed; a world award for the very best.
       // Champions usually win it; otherwise only a promoted side or a top-four overachiever.
@@ -997,7 +1000,9 @@
     }
     if (S.job.role === 'assistant') {
       S.job.asstCycles = (S.job.asstCycles || 0) + 1;
-      if (!S.flags.caretaker && rnd() < BAL.caretakerChance) { S.flags.caretaker = true; const c = club(S.job.clubId); return { kind: 'event', stamp: 'Boardroom', event: { id: 'caretaker', img: '📋', title: `${c.name} sack the manager`, text: 'The board turns to you. Take charge of the giant for now, or stay loyal and keep learning.', a: { label: 'Become caretaker', outs: [{ p: 1, e: { caretaker: 1 }, t: `You are in charge of ${c.name}` }] }, b: { label: 'Stay loyal', outs: [{ p: 1, e: { rep: 1 }, t: 'Respected, REP +1' }] } } }; }
+      const lastT = (S.rows[S.rows.length - 1] || {}).table || []; const lt = lastT[lastT.length - 1];
+      const struggled = lt && lt.key === club(S.job.clubId).league && lt.pos > expectedRank(club(S.job.clubId)) + 1; // the boss only goes after a poor season
+      if (!S.flags.caretaker && struggled && rnd() < BAL.caretakerChance) { S.flags.caretaker = true; const c = club(S.job.clubId); return { kind: 'event', stamp: 'Boardroom', event: { id: 'caretaker', img: '📋', title: `${c.name} sack the manager`, text: `A disappointing season (${lt ? ordinal(lt.pos) : 'poor'}) costs the boss his job. The board turns to you. Take charge for now, or stay loyal and keep learning.`, a: { label: 'Become caretaker', outs: [{ p: 1, e: { caretaker: 1 }, t: `You are in charge of ${c.name}` }] }, b: { label: 'Stay loyal', outs: [{ p: 1, e: { rep: 1 }, t: 'Respected, REP +1' }] } } }; }
       return windowOffers('graduate');
     }
     if (S.job.trust < 32 && rnd() < 0.5) return windowOffers('expired');
