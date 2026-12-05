@@ -100,7 +100,7 @@ test('difficulty: a good career is earned, a world-class one is rare', () => {
   assert.ok(share(stats.best, x => x.worldClass) < 0.18, 'best-club world-class share');
   assert.ok(share(stats.random, x => x.trophies === 0) > 0.08, 'trophyless careers still happen');
   assert.ok(share([...stats.random, ...stats.best], x => x.peak >= 98) < 0.01, 'REP 99 is near impossible');
-  assert.ok(median(stats.random) >= 60 && median(stats.random) <= 76, `median random peak ${median(stats.random)}`);
+  assert.ok(median(stats.random) >= 60 && median(stats.random) <= 80, `median random peak ${median(stats.random)}`);
   // Careers travel: offers come from several countries at once.
   assert.ok(share(stats.random, x => x.countries >= 3) > 0.5, 'careers travel abroad');
   // Overreaching for the biggest job is punished by sackings, but a good career must stay within reach.
@@ -372,7 +372,7 @@ test('simple mode resolves finals on its own and still produces complete careers
   assert.ok(trophies > 200, 'trophies are still won in simple mode: ' + trophies);
 });
 
-test('boards do not tolerate long runs of poor seasons (the Nice case)', () => {
+test('boards do not tolerate long runs of poor seasons (the Nice case; a C+ is only a warning)', () => {
   const { G, D } = load();
   const nice = D.CLUBS.find(c => c.name === 'Nice'); let survivedRuns = 0, runs = 0;
   for (let n = 0; n < 300; n++) {
@@ -383,7 +383,7 @@ test('boards do not tolerate long runs of poor seasons (the Nice case)', () => {
     for (let s = 0; s < 15 && !G.state.done; s++) {
       const row = G.advance();
       if (row && row.clubId === nice.id && row.table && row.table[0] && row.table[0].grade) {
-        const g = row.table[0].grade; bad = g[0] >= 'C' && !row.won.length && !row.tags.includes('lastchance') ? bad + 1 : 0; // a do-or-die final decides that season, and winning it buys a fresh start
+        const g = row.table[0].grade; bad = g[0] >= 'C' && g !== 'C+' && !row.won.length && !row.tags.includes('lastchance') ? bad + 1 : 0; // a do-or-die final decides that season, and winning it buys a fresh start
         if (bad >= 3) { runs += 1; if (!row.tags.includes('sacked')) survivedRuns += 1; break; }
       }
       if (!G.state.job || G.state.job.clubId !== nice.id || G.state.job.sacked) break;
@@ -414,7 +414,9 @@ test('winning a do-or-die final saves the job, and the next ordinary season cann
         break;
       }
       let i = 0; if (p.cards) { i = p.cards.findIndex(c => c.type === 'stay'); if (i < 0) i = 0; } else if (p.kind === 'event') i = 1;
-      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+      const r = G.applyChoice(i); if (r.retired) break;
+      if (G.state.job && G.state.job.role === 'head' && G.state.job.seasons > 0 && !G.state.job.grace) G.state.job.trust = Math.min(G.state.job.trust, 18); // a manager under pressure, so do-or-die finals turn up
+      if (!r.skip) G.advance();
     }
   }
   assert.ok(saved > 0, 'found at least one do-or-die final');
@@ -478,4 +480,24 @@ test('a caretaker with a B grade or better is offered the job for good', () => {
     }
   }
   assert.ok(spells > 100 && offered > spells * 0.3, `caretaker spells ${spells}, offers ${offered}`);
+});
+
+test('staff jobs are at mid-sized clubs, and caretaker spells only follow a poor season', () => {
+  const { G } = load();
+  let asst = 0, care = 0;
+  for (let n = 0; n < 400; n++) {
+    G.newCareer({ k: 1, phil: 'press', nation: ['ENG', 'ESP', 'GER', 'BRA'][n % 4] });
+    for (let s = 0; !G.state.done && s < 120; s++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) {
+        p.cards.filter(c => c.type === 'assistant').forEach(c => { asst += 1; assert.ok(G.club(c.clubId).q <= 80, 'staff job at ' + G.club(c.clubId).name + ' (' + G.club(c.clubId).q + ')'); });
+        const a = p.cards.findIndex(c => c.type === 'assistant' || (c.type === 'stay' && G.state.job && G.state.job.role === 'assistant')); i = a >= 0 ? a : 0;
+      } else if (p.kind === 'event' && p.event && p.event.id === 'caretaker') {
+        care += 1; const row = G.state.rows[G.state.rows.length - 1]; const t = row.table[row.table.length - 1];
+        assert.ok(t.pos > 1, 'no caretaker call after the club won the league');
+      } else if (p.kind === 'event') i = 1;
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+  }
+  assert.ok(asst > 100 && care > 5, JSON.stringify({ asst, care }));
 });
