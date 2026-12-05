@@ -28,7 +28,7 @@
     expGain: 2.1,        // steady REP from experience every season in charge, like a player's rating rising with age
     perfGain: 0.55, youngGain: 1.5, // young managers rise fast
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
-    titleRace: 0.33,      // chance a side that tops the table on paper actually holds on for the title
+    titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     ntChance: 0.08, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
@@ -675,6 +675,8 @@
     const eff = c.q + mgrBonus + (assistant ? 0 : S.form * BAL.formWeight + shapeBonus(c)) + gauss() * sd;
     return { mgrBonus, eff };
   }
+  // Top of the table on strength: how likely you are to hold on, from your lead over the nearest challenger.
+  const titleHold = (eff, rs) => clamp(BAL.titleHold + (eff - Math.max(-Infinity, ...rs)) * BAL.titleGap, BAL.titleHold, BAL.titleMax);
   function simulateSeason() {
     const job = S.job; const c = club(job.clubId); const L = league(c); const bg = D.BACKGROUNDS[S.mgr.bg];
     const assistant = job.role === 'assistant';
@@ -687,13 +689,15 @@
       // Both players see the same table: the other clubs' luck comes from a shared seed, and the other player's club uses their own strength.
       const ot = O.other && !O.other.sab && !O.other.done && O.other.clubId && O.other.clubId !== c.id && O.other.league === c.league ? O.other : null;
       const g = seededGauss(`${O.seed}|${O.t}|${c.league}`);
-      rank = 1 + sharedRivals(c, ot && ot.clubId).filter(q => q + g() * BAL.rivalNoise > eff).length + (ot && ot.eff > eff ? 1 : 0);
-      if (rank === 1 && !ot && rnd() > BAL.titleRace) rank = 2;
+      const rs = sharedRivals(c, ot && ot.clubId).map(q => q + g() * BAL.rivalNoise);
+      rank = 1 + rs.filter(q => q > eff).length + (ot && ot.eff > eff ? 1 : 0);
+      if (rank === 1 && !ot && rnd() > titleHold(eff, rs)) rank = 2;
       if (O.copy) rank = O.copy.rank; // the same club as the other player: their season is your season
     } else {
       // Every rival has its own season; you finish where your strength lands among them.
-      rank = 1 + leagueRivals(c).filter(q => q + gauss() * BAL.rivalNoise > eff).length;
-      if (rank === 1 && rnd() > BAL.titleRace) rank = 2; // pipped on the final day
+      const rs = leagueRivals(c).map(q => q + gauss() * BAL.rivalNoise);
+      rank = 1 + rs.filter(q => q > eff).length;
+      if (rank === 1 && rnd() > titleHold(eff, rs)) rank = 2; // pipped on the final day
     }
     const winPct = clamp(0.74 - (rank - 1) / (L.size - 1) * 0.56 + gauss() * 0.03, 0.12, 0.86);
     const mid = (L.lo + L.hi) / 2; const big = has('biggame') && !assistant ? 1.35 : 1;
