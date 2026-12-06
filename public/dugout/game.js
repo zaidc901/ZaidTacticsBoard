@@ -2517,46 +2517,46 @@
 
   function renderAll() { renderCard(); renderReport(); renderDesk(); renderShapes(); renderTable(); renderRival(); renderOnlineBar(); if (S && S.wheelDue && !document.querySelector('.wheel-ov')) traitWheel(); }
 
-  // ---------- Trait wheel ----------
-  // A new career opens with two spins of the trait wheel. The traits are already dealt; the wheel shows them landing.
+  // ---------- Trait draw ----------
+  // A new career opens with a quick draw: a light races across every trait, slows, and locks onto your two.
+  // The traits are already dealt; the draw shows them landing.
   function traitWheel() {
-    const keys = Object.keys(D.TRAITS); const n = keys.length; const seg = 360 / n; const R = 150, C = 160;
-    const cols = ['#0f766e', '#1d4ed8', '#7c3aed', '#b45309', '#be123c', '#047857', '#4338ca', '#a16207', '#0e7490', '#9d174d', '#15803d', '#6d28d9', '#c2410c', '#1e40af', '#86198f'];
-    const pt = (a, r) => [C + r * Math.sin(a * Math.PI / 180), C - r * Math.cos(a * Math.PI / 180)];
-    const slices = keys.map((k, i) => {
-      const [x1, y1] = pt(i * seg, R), [x2, y2] = pt((i + 1) * seg, R), [tx, ty] = pt(i * seg + seg / 2, R - 30);
-      return `<g class="wh-seg" data-k="${k}"><path d="M${C} ${C}L${x1.toFixed(1)} ${y1.toFixed(1)}A${R} ${R} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}Z" fill="${cols[i % cols.length]}" stroke="#0b1220" stroke-width="2"/><text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="22" text-anchor="middle" dominant-baseline="central" transform="rotate(${(i * seg + seg / 2).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})">${D.TRAITS[k].icon}</text></g>`;
-    }).join('');
-    const svg = `<svg viewBox="0 0 320 320" class="wh-svg" aria-hidden="true"><circle cx="${C}" cy="${C}" r="${R + 6}" fill="#0b1220"/>${slices}</svg>`;
-    const wheel = h('div', { class: 'wh-wheel', html: svg });
-    const slots = h('div', { class: 'wh-slots' }, [0, 1].map(i => h('div', { class: 'wh-slot', 'data-i': i }, h('span', { class: 'wh-slot-ico' }, '?'), h('div', {}, h('b', {}, `Trait ${i + 1}`), h('small', {}, 'Spin to reveal')))));
-    const btn = h('button', { type: 'button', class: 'btn wh-btn' }, 'Spin the wheel');
+    const keys = Object.keys(D.TRAITS);
+    const tiles = keys.map(k => h('div', { class: 'td-tile', 'data-k': k }, h('span', { class: 'td-ico' }, D.TRAITS[k].icon), h('small', {}, D.TRAITS[k].name)));
+    const grid = h('div', { class: 'td-grid' }, tiles);
+    const slots = h('div', { class: 'wh-slots' }, [0, 1].map(i => h('div', { class: 'wh-slot', 'data-i': i }, h('span', { class: 'wh-slot-ico' }, '?'), h('div', {}, h('b', {}, `Trait ${i + 1}`), h('small', {}, 'Drawing…')))));
+    const btn = h('button', { type: 'button', class: 'btn wh-btn', disabled: true }, 'Drawing…');
     const ov = h('div', { class: 'wheel-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your traits' },
-      h('div', { class: 'wh-card' }, h('small', { class: 'wh-kicker' }, 'New career'), h('h2', {}, 'What kind of manager are you?'), h('p', { class: 'wh-sub' }, 'Two spins. Every trait is worth about the same, so there are no bad spins.'),
-        h('div', { class: 'wh-stage' }, h('div', { class: 'wh-pointer' }), wheel, h('div', { class: 'wh-hub' }, 'SPIN')), slots, btn));
+      h('div', { class: 'wh-card' }, h('small', { class: 'wh-kicker' }, 'New career'), h('h2', {}, 'What kind of manager are you?'), h('p', { class: 'wh-sub' }, 'Two traits, drawn at random. Every trait is worth about the same.'),
+        grid, slots, btn));
     document.body.append(ov);
-    let spin = 0, rot = 0, busyW = false;
-    const land = i => new Promise(res => {
-      const k = S.mgr.traits[i]; const idx = keys.indexOf(k);
-      const target = -(idx * seg + seg / 2) + (Math.random() - 0.5) * seg * 0.6;
-      rot = rot - (rot % 360) + 360 * (5 + i) + target; // whole turns, then onto the trait
-      wheel.style.transition = reduceMotion ? 'none' : 'transform 3.6s cubic-bezier(.12,.72,.12,1)';
-      wheel.style.transform = `rotate(${rot}deg)`;
-      setTimeout(res, reduceMotion ? 50 : 3700);
-    });
-    btn.onclick = async () => {
-      if (busyW) return;
-      if (spin >= 2) { ov.classList.add('out'); setTimeout(() => ov.remove(), 300); return; }
-      busyW = true; btn.disabled = true; const i = spin;
-      await land(i);
-      const k = S.mgr.traits[i]; const t = D.TRAITS[k] || { name: k, icon: '⭐', desc: '' };
-      wheel.querySelectorAll('.wh-seg').forEach(g => g.classList.toggle('hit', g.dataset.k === k || (i === 1 && g.dataset.k === S.mgr.traits[0])));
-      slots.children[i].replaceWith(h('div', { class: 'wh-slot on' }, h('span', { class: 'wh-slot-ico' }, t.icon), h('div', {}, h('b', {}, t.name), h('small', {}, t.desc))));
-      confetti(22);
-      spin += 1; busyW = false; btn.disabled = false;
-      btn.textContent = spin === 1 ? 'Spin again' : 'Start your career';
-      if (spin === 2) { S.wheelDue = false; save(); }
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const locked = new Set();
+    // Hop across random tiles, each hop a little slower, and finish on the dealt trait.
+    const draw = async i => {
+      const k = S.mgr.traits[i]; const free = tiles.filter(t => !locked.has(t.dataset.k));
+      const hops = reduceMotion ? 0 : 14 + i * 2; let prev = null, delay = 35;
+      for (let j = 0; j < hops; j++) {
+        let t; do { t = free[Math.floor(Math.random() * free.length)]; } while (free.length > 1 && t === prev);
+        if (prev) prev.classList.remove('lit'); t.classList.add('lit'); prev = t;
+        await sleep(delay); delay = Math.min(delay * 1.17, 210);
+      }
+      if (prev) prev.classList.remove('lit');
+      const tile = tiles.find(t => t.dataset.k === k); locked.add(k);
+      if (tile) tile.classList.add('got');
+      const tr = D.TRAITS[k] || { name: k, icon: '⭐', desc: '' };
+      slots.children[i].replaceWith(h('div', { class: 'wh-slot on' }, h('span', { class: 'wh-slot-ico' }, tr.icon), h('div', {}, h('b', {}, tr.name), h('small', {}, tr.desc))));
+      confetti(18);
     };
+    (async () => {
+      await sleep(reduceMotion ? 0 : 350);
+      await draw(0); await sleep(reduceMotion ? 0 : 450); await draw(1);
+      grid.classList.add('done');
+      S.wheelDue = false; save();
+      btn.disabled = false; btn.textContent = 'Start your career';
+      btn.onclick = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 300); };
+      btn.focus();
+    })();
   }
 
   // If anything goes wrong mid-animation, never leave the screen dimmed and locked.

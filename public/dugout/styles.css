@@ -1139,6 +1139,16 @@ dialog b { color: var(--ink); }
 .wh-slot-ico { font-size: 26px; width: 36px; text-align: center; color: #64748b; font-weight: 900; }
 .wh-slot b { display: block; color: #fff; font-size: 15px; } .wh-slot small { color: #94a3b8; font-size: 12px; }
 .wh-btn { min-width: 220px; }
+.td-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; margin: 0 0 14px; }
+.td-tile { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; background: #ffffff0a; border: 1px solid #ffffff14; transition: background .08s, transform .08s, opacity .3s; }
+.td-tile small { color: #94a3b8; font-size: 10.5px; line-height: 1.15; }
+.td-ico { font-size: 22px; }
+.td-tile.lit { background: #5eead433; border-color: #5eead4; transform: scale(1.08); }
+.td-tile.lit small { color: #fff; }
+.td-tile.got { background: #fcd34d26; border-color: #fcd34d; box-shadow: 0 0 0 2px #fcd34d55, 0 0 18px #fcd34d44; animation: td-pop .35s ease both; }
+.td-tile.got small { color: #fde68a; font-weight: 800; }
+.td-grid.done .td-tile:not(.got) { opacity: .3; }
+@keyframes td-pop { 0% { transform: scale(1); } 45% { transform: scale(1.22); } 100% { transform: scale(1.06); } }
 
 /* Final day, redesigned: live clock bar, scoreboards, a two-team live table and approach cards */
 .race-intro { margin: 2px 0 10px; color: var(--paper-muted); font-size: 14px; line-height: 1.45; }
