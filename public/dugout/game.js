@@ -35,7 +35,7 @@
     // A player's price comes from his rating and age alone (the same curve as club budgets), so a 90 costs the same wherever he is.
     market: { budget: [1.6, 45, 10.5], carry: 0.5, sell: 0.28, value: 0.75 /* a player's price, as a share of the budget of a club at his level */,
       lvl: { prospect: [-9, -6], starter: [-1, 3], star: [3, 6] }, cap: 92 /* almost nobody is better than this */,
-      gain: [0.5, 0.14, 0.15, 1.3] /* squad gain: base + per rating point above your level, clamped */, grow: 0.75, stack: 0.55 /* each extra signing in one window adds this much less */, churn: 0.85 /* squad lost each summer to departures and age: a good window only replaces it */, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 1.6 /* transfer budget at a big-money club */, starTrust: 8 },
+      gain: [0.5, 0.14, 0.15, 1.3] /* squad gain: base + per rating point above your level, clamped */, grow: 0.75, stack: 0.55 /* each extra signing in one window adds this much less */, churn: 0.85 /* squad lost each summer to departures and age: a good window only replaces it */, dofAsk: 0.35 /* most summers your director of football runs the window; this often he asks you in */, janAsk: 0.4 /* and this often in January, when the season is on the line */, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 1.6 /* transfer budget at a big-money club */, starTrust: 8 },
     derbySwing: 1.5, // online: beating the other player in your league's derby lifts your season, and dents theirs
     raceGap: 3, raceChance: 0.75, // a title race this close goes to the final day, played by you
     titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
@@ -2613,7 +2613,7 @@
   async function simulateStep() {
     // Summer (and, if it matters, January) before the season: not again for a season you've already locked in online.
     if (transferEligible() && !(S.online && S.online.ready && S.online.ready.t === S.rows.length)) {
-      await transferWindow();
+      if (dofAsks()) await transferWindow(); else dofWindow();
       // New faces can change which shape suits the squad best: a quick look before the season.
       if (S.mode !== 'simple' && S.market && S.market.signedN && S.job && S.job.role === 'head') { const c = club(S.job.clubId); preseasonLabel = 'After the window · check your shape'; await preseasonStep(c); preseasonLabel = null; }
       if (transferEligible()) { await midSeason(); await januaryWindow(); }
@@ -2958,7 +2958,20 @@
       } else showTargets();
     });
   }
-  // January: one decision, only when the season needs it.
+  // Your director of football runs most windows. He asks you in for your first summer at a club, and some summers after that.
+  function dofAsks() {
+    const t = S.rows.length;
+    if (S.market && S.market.t === t) return !S.market.dof; // already decided for this summer
+    if (S.dofAsk && S.dofAsk.t === t) return S.dofAsk.ask;
+    const ask = !S.job.seasons || rnd() < BAL.market.dofAsk; S.dofAsk = { t, ask }; save(); return ask;
+  }
+  // A window he handles: like-for-like replacements, your prospects keep growing, and the money stays in the kitty.
+  function dofWindow() {
+    const t = S.rows.length; if (S.market && S.market.t === t) return;
+    const grown = growProspects(); S.market = { t, done: true, dof: true, churn: 0 }; save(); renderCard();
+    if (S.mode !== 'simple') showToast('📋', 'Director of football', grown.length ? `Handled the window quietly. Your prospects grew: ${grown.map(g => g.name).join(', ')}.` : 'Handled the window quietly: like-for-like replacements.');
+  }
+  // January: one decision, only when the season needs it, and only when your director of football asks.
   function januaryWindow() {
     const c = club(S.job.clubId); const L = league(c); const t = S.rows.length;
     if (S.market && S.market.jan === t) return Promise.resolve();
@@ -2966,16 +2979,17 @@
     const pos = S.mid && S.mid.t === t ? S.mid.p2 : (() => { const { eff } = seasonStrength(c); return 1 + leagueRivals(c).filter(q => q + gauss() * BAL.rivalNoise * 0.7 > eff + gauss() * 2).length; })();
     const fight = L.down && pos > L.size - 4; const race = pos <= 2;
     if (!fight && !race) return Promise.resolve();
+    if (rnd() >= BAL.market.janAsk) { save(); return Promise.resolve(); } // he sorts January himself
     // Prices come from the size of the club, never from what you have saved: saving up is how you afford the big one.
     const base = marketBudget(c, true); const purse = (S.kitty || 0) + base * 0.2; // your kitty, plus emergency money from the board
     const sign = (kind, dq, feeK, label) => { const pl = marketPlayer(kind, c); pl.rating = Math.round(clamp(Math.min(c.q + dq, BAL.market.cap + 1), 35, 94)); pl.pot = pl.rating; if (label === 'Free agent') pl.age = 32 + Math.floor(rnd() * 3); pl.fee = playerValue(pl.rating, pl.age) * feeK; pl.janLabel = label; return pl; };
     const opts = fight
-      ? [{ pl: sign('starter', 4, 0.2, 'On loan'), label: 'Loan a proven striker', hint: 'Goals for the run-in, back to his club in May.', outs: [{ p: 0.6, q: 1.2, t: 'Squad +1.2 · 60%', msg: 'He arrives on deadline day and the goals come.' }, { p: 0.4, q: 0.4, t: 'Squad +0.4 · 40%', msg: 'He scores a couple, then pulls a hamstring.' }] },
-         { pl: sign('starter', 1, 0.15, 'Free agent'), label: 'Sign a veteran free agent', hint: 'Cheap, experienced, a bit of a gamble on his legs.', outs: [{ p: 0.55, q: 0.8, t: 'Squad +0.8 · 55%', msg: 'Old head, calm feet. Just what you needed.' }, { p: 0.45, q: 0.2, t: 'Squad +0.2 · 45%', msg: 'He picks up a knock. Helps a little.' }] },
-         { ico: '🤝', label: 'Trust the squad', hint: 'No new faces. Fight it out together.', outs: [{ p: 0.5, q: 0.6, t: 'Squad +0.6 · 50%', msg: 'The dressing room responds.' }, { p: 0.5, q: 0, t: 'No change · 50%', msg: 'Nothing changes. It is going to be tight.' }] }]
-      : [{ pl: sign('star', 5, 0.7, 'Marquee'), label: 'Sign a star for the title run', hint: 'The last piece, if he settles quickly.', outs: [{ p: 0.45, q: 1.6, t: 'Squad +1.6 · 45%', msg: 'Instant impact. The title is yours to lose.' }, { p: 0.35, q: 0.6, t: 'Squad +0.6 · 35%', msg: 'He takes time to settle. Not the difference-maker.' }, { p: 0.2, q: 0, trust: -6, t: 'Flop, trust −6 · 20%', msg: 'He never settles. The board asks what the money was for.' }] },
-         { pl: sign('starter', 1, 0.3, 'Squad depth'), label: 'Add depth for the run-in', hint: 'A solid pro to cover injuries and fixtures.', outs: [{ p: 0.7, q: 0.8, t: 'Squad +0.8 · 70%', msg: 'Fresh legs for the run-in.' }, { p: 0.3, q: 0.3, t: 'Squad +0.3 · 30%', msg: 'He barely gets a game.' }] },
-         { ico: '🧱', label: 'Keep the group together', hint: 'No distractions. Stay the course.', outs: [{ p: 1, q: 0.4, t: 'Squad +0.4', msg: 'Steady as she goes.' }] }];
+      ? [{ pl: sign('starter', 4, 0.2, 'On loan'), label: 'Loan a proven striker', hint: 'Goals for the run-in, back to his club in May.', outs: [{ p: 0.6, q: 0.7, t: 'Squad +0.7 · 60%', msg: 'He arrives on deadline day and the goals come.' }, { p: 0.4, q: 0.2, t: 'Squad +0.2 · 40%', msg: 'He scores a couple, then pulls a hamstring.' }] },
+         { pl: sign('starter', 1, 0.15, 'Free agent'), label: 'Sign a veteran free agent', hint: 'Cheap, experienced, a bit of a gamble on his legs.', outs: [{ p: 0.55, q: 0.5, t: 'Squad +0.5 · 55%', msg: 'Old head, calm feet. Just what you needed.' }, { p: 0.45, q: 0.1, t: 'Squad +0.1 · 45%', msg: 'He picks up a knock. Helps a little.' }] },
+         { ico: '🤝', label: 'Trust the squad', hint: 'No new faces. Fight it out together.', outs: [{ p: 0.5, q: 0.3, t: 'Squad +0.3 · 50%', msg: 'The dressing room responds.' }, { p: 0.5, q: 0, t: 'No change · 50%', msg: 'Nothing changes. It is going to be tight.' }] }]
+      : [{ pl: sign('star', 5, 0.7, 'Marquee'), label: 'Sign a star for the title run', hint: 'The last piece, if he settles quickly.', outs: [{ p: 0.45, q: 1, t: 'Squad +1 · 45%', msg: 'Instant impact. The title is yours to lose.' }, { p: 0.35, q: 0.3, t: 'Squad +0.3 · 35%', msg: 'He takes time to settle. Not the difference-maker.' }, { p: 0.2, q: 0, trust: -6, t: 'Flop, trust −6 · 20%', msg: 'He never settles. The board asks what the money was for.' }] },
+         { pl: sign('starter', 1, 0.3, 'Squad depth'), label: 'Add depth for the run-in', hint: 'A solid pro to cover injuries and fixtures.', outs: [{ p: 0.7, q: 0.5, t: 'Squad +0.5 · 70%', msg: 'Fresh legs for the run-in.' }, { p: 0.3, q: 0.1, t: 'Squad +0.1 · 30%', msg: 'He barely gets a game.' }] },
+         { ico: '🧱', label: 'Keep the group together', hint: 'No distractions. Stay the course.', outs: [{ p: 1, q: 0.2, t: 'Squad +0.2', msg: 'Steady as she goes.' }] }];
     return new Promise(resolve => {
       const box = $('#desk'); box.classList.remove('dim');
       const others = [...box.children]; others.forEach(x => x.classList.add('tw-hide'));
@@ -2998,7 +3012,7 @@
           let roll = rnd(), res = o.outs[o.outs.length - 1]; for (const x of o.outs) { if (roll < x.p) { res = x; break; } roll -= x.p; }
           S.janQ = (S.janQ || 0) + res.q; if (S.mid) S.mid.jan = true; if (res.trust) S.job.trust = clamp(S.job.trust + res.trust, 0, 100);
           if (o.pl) (S.signings = S.signings || []).push({ name: o.pl.name, pos: o.pl.pos, rating: o.pl.rating, kind: 'jan', clubId: c.id, from: o.pl.from, fee, age: S.mgr.age });
-          const good = res.q >= 0.8, bad = res.trust < 0 || res.q === 0;
+          const good = res.q >= 0.5, bad = res.trust < 0 || res.q === 0;
           out.replaceChildren(h('div', { class: 'verdict jan-verdict ' + (good ? 'mg-good' : bad ? 'mg-bad' : '') }, h('span', { class: 'jan-v-ico' }, good ? '✅' : bad ? '😬' : '➖'), h('div', {}, h('small', {}, o.pl ? `${o.pl.name} · ${o.label}` : o.label), h('b', {}, `${res.msg} Squad +${res.q} for the rest of the season.`))));
           if (good) confetti(24);
           save(); renderCard(); await wait(reduceMotion ? 300 : 2200); memo.remove(); others.forEach(x => { if (x.classList.contains('ticker')) x.classList.remove('tw-hide'); else x.remove(); }); resolve(); // the decision you already made stays answered: it does not come back
@@ -3008,7 +3022,7 @@
             h('span', { class: 'opt-key' }, 'ABC'[i]),
             o.pl ? h('span', { class: 'jan-face', html: portraitSvg(o.pl.look, club(o.pl.from) ? club(o.pl.from).p : '#1e293b', true) }, h('b', { class: 'jan-ovr' }, String(o.pl.rating))) : h('span', { class: 'jan-face ico' }, o.ico),
             h('div', { class: 'opt-main' }, h('b', {}, o.label), h('small', { class: 'jan-hint' }, o.pl ? `${o.pl.name} · ${POS_NAME[o.pl.pos]}, ${o.pl.age} · ${club(o.pl.from) ? club(o.pl.from).name : ''}` : o.hint),
-              h('div', { class: 'outs' }, o.outs.map(x => h('i', { class: x.q >= 0.8 ? 'good' : x.trust || !x.q ? 'bad' : '' }, x.t)))),
+              h('div', { class: 'outs' }, o.outs.map(x => h('i', { class: x.q >= 0.5 ? 'good' : x.trust || !x.q ? 'bad' : '' }, x.t)))),
             h('span', { class: 'jan-price' + (afford ? '' : ' no') }, h('small', {}, o.pl ? o.pl.janLabel : 'Free'), h('b', {}, fee ? money(fee) : '—'), afford ? null : h('small', {}, "Can't afford")));
         });
         memo.replaceChildren(h('header', {}, h('span', { class: 'stamp' }, 'January window'), h('small', {}, `Age ${S.mgr.age} · mid-season`)),
