@@ -436,7 +436,7 @@
     ['globetrotter', 'Globetrotter', 'Manage in four different countries'], ['icon', 'One-Club Icon', 'Spend 10 seasons at one club'], ['survivor', 'Survivor', 'Get sacked three times and keep going'],
     ['centurion', 'Five Hundred', 'Win 500 games'], ['elite', 'Elite', 'Reach 80 REP'], ['legend', 'Living Legend', 'Reach 95 REP'],
     ['shapeshifter', 'Shape-shifter', 'Use four different formations'], ['home', 'Hometown Hero', 'Win a title in your own country'], ['marathon', 'Untouchable', 'Reach 75 without ever being sacked'],
-    ['worldcup', 'World Champion', 'Win the World Cup'], ['shootout', 'Ice Cold', 'Win a final on penalties'], ['allgoals', 'Mission Complete', 'Complete all three career goals'],
+    ['worldcup', 'World Champion', 'Win the World Cup'], ['shootout', 'Ice Cold', 'Win a final on penalties'], ['finalday', 'Squeaky Bum Time', 'Win the league on the final day'], ['allgoals', 'Mission Complete', 'Complete all three career goals'],
     ['moty', 'Manager of the Year', 'Win a league Manager of the Year award'], ['worldmoty', 'Best in the World', 'Win World Manager of the Year'], ['bigmoney', 'Show Me the Money', 'Take a big-money job'],
     ['rare', 'Unlikely Beginnings', 'Start your career from an unusual route'], ['seventyfive', 'Still Going at 75', 'Manage until 75'], ['outontop', 'Out on Top', 'Retire straight after winning a trophy'],
     ['continents', 'Three Continents', 'Manage clubs on three continents'], ['hundred', 'The Hundred Club', 'Reach 100 points in a league season'], ['invincible', 'Invincibles', 'Go a league season unbeaten'],

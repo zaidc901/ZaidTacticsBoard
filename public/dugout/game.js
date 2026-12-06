@@ -28,6 +28,7 @@
     expGain: 2.1,        // steady REP from experience every season in charge, like a player's rating rising with age
     perfGain: 0.55, youngGain: 1.5, // young managers rise fast
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
+    raceGap: 3, raceChance: 0.75, // a title race this close goes to the final day, played by you
     titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     ntChance: 0.08, ntSwitch: 0.15, ntRep: 50,
@@ -684,6 +685,39 @@
   }
   // Top of the table on strength: how likely you are to hold on, from your lead over the nearest challenger.
   const titleHold = (eff, rs) => clamp(BAL.titleHold + (eff - Math.max(-Infinity, ...rs)) * BAL.titleGap, BAL.titleHold, BAL.titleMax);
+  // The club you are fighting for the title: the strongest other side in your league.
+  function titleRivalId(c) {
+    const ids = D.CLUBS.map(x => x.id).filter(id => id !== c.id && club(id).league === c.league);
+    return ids.sort((a, b) => club(b).q - club(a).q)[0] || null;
+  }
+  // ---------- Final day: two matches at once, the title on the line ----------
+  const RACE_STANCE = { hold: [0.5, 0.45], bal: [1, 1], push: [1.35, 1.6], all: [1.75, 2.9] };
+  function raceSetup(r) {
+    const my = club(r.clubId); const rv = club(r.rivalId) || { q: my.q };
+    let d, gd;
+    if (r.side === 'ahead') { if (r.gap > 1.5) { d = 1; gd = Math.floor(rnd() * 4) - 1; } else { d = 0; gd = 1 + Math.floor(rnd() * 4); } }
+    else if (r.gap > -0.9) { d = 0; gd = -(1 + Math.floor(rnd() * 3)); } else { d = -1; gd = Math.floor(rnd() * 4) - 1; }
+    const base = 1.35 / 90; const edge = (a, b) => (a - b) / 45;
+    return { side: r.side, d, gd, m: [0, 0], t: [0, 0], min: 0, feed: [],
+      my: [base * clamp(1 + edge(my.q, r.oppQ), 0.6, 1.6), base * clamp(1 - edge(my.q, r.oppQ), 0.45, 1.4)],
+      rv: [base * clamp(1 + edge(rv.q, r.opp2Q), 0.6, 1.6) * 1.2, base * clamp(1 - edge(rv.q, r.opp2Q), 0.45, 1.4) * 0.85] };
+  }
+  const racePts = (a, b) => (a > b ? 3 : a === b ? 1 : 0);
+  function raceTop(st) {
+    const dp = st.d + racePts(st.m[0], st.m[1]) - racePts(st.t[0], st.t[1]); if (dp) return dp > 0;
+    const dg = st.gd + (st.m[0] - st.m[1]) - (st.t[0] - st.t[1]); if (dg) return dg > 0;
+    if (st.m[0] !== st.t[0]) return st.m[0] > st.t[0];
+    return st.side === 'ahead';
+  }
+  // One minute of both matches. Returns the goals that went in: 'm0' you, 'm1' against you, 't0' them, 't1' against them.
+  function raceStep(st, stance) {
+    st.min += 1; const [f, a] = RACE_STANCE[stance] || RACE_STANCE.bal; const meTop = raceTop(st);
+    const rs = !meTop ? [0.9, 0.9] : st.min >= 65 ? [1.5, 1.5] : [1.15, 1.1]; // they chase when they're second
+    const g = [];
+    if (rnd() < st.my[0] * f) { st.m[0] += 1; g.push('m0'); } if (rnd() < st.my[1] * a) { st.m[1] += 1; g.push('m1'); }
+    if (rnd() < st.rv[0] * rs[0]) { st.t[0] += 1; g.push('t0'); } if (rnd() < st.rv[1] * rs[1]) { st.t[1] += 1; g.push('t1'); }
+    return g;
+  }
   function simulateSeason() {
     const job = S.job; const c = club(job.clubId); const L = league(c); const bg = D.BACKGROUNDS[S.mgr.bg];
     const assistant = job.role === 'assistant';
@@ -704,7 +738,13 @@
       // Every rival has its own season; you finish where your strength lands among them.
       const rs = leagueRivals(c).map(q => q + gauss() * BAL.rivalNoise);
       rank = 1 + rs.filter(q => q > eff).length;
-      if (rank === 1 && rnd() > titleHold(eff, rs)) rank = 2; // pipped on the final day
+      // Neck and neck: the title goes to the final day, which you play. Until then, you're second.
+      const gap = eff - Math.max(-Infinity, ...rs); const side = rank === 1 && gap < BAL.raceGap ? 'ahead' : rank === 2 && gap > -BAL.raceGap * 0.6 ? 'behind' : null;
+      if (side && !assistant && S.mode !== 'simple' && !S.cycleRace && !S.raceQ && rnd() < BAL.raceChance) {
+        const rid = titleRivalId(c); const mids = leagueRivals(c).sort((a, b) => a - b);
+        if (rid) { S.cycleRace = { side, gap, clubId: c.id, rivalId: rid, league: c.league, oppQ: mids[Math.floor(mids.length * 0.35)] || c.q - 10, opp2Q: mids[Math.floor(mids.length * 0.45)] || c.q - 10, exp }; rank = 2; }
+        else if (rank === 1 && rnd() > titleHold(eff, rs)) rank = 2;
+      } else if (rank === 1 && rnd() > titleHold(eff, rs)) rank = 2; // pipped on the final day
     }
     const winPct = clamp(0.74 - (rank - 1) / (L.size - 1) * 0.56 + gauss() * 0.03, 0.12, 0.86);
     const mid = (L.lo + L.hi) / 2; const big = has('biggame') && !assistant ? 1.35 : 1;
@@ -1047,6 +1087,7 @@
       r.won.forEach(t => { row.won.push(t.type); row.cups.push(t); if (job.role === 'head') S.trophies.push({ ...t, clubId: job.clubId, age: S.mgr.age }); });
       r.tags.forEach(t => row.tags.push(t));
       row.table.push({ ...r.table, age: S.mgr.age });
+      if (S.cycleRace && S.cycleRace.ti == null) Object.assign(S.cycleRace, { ti: row.table.length - 1, age: S.mgr.age, won: r.won.map(t => t.type) });
       r.awards.forEach(a => row.awards.push(a));
       if (S.nt) { const n = simulateNationalSeason(); row.nt = n.code; if (n.path) (row.tourneys = row.tourneys || []).push({ name: n.tournament, code: n.code, stage: n.stage, path: n.path, age: S.mgr.age }); if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + n.stage; if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
       S.mgr.age += 1;
@@ -1061,6 +1102,7 @@
     }
     S.form = 0;
     if (S.cycleFinal) { S.finalQ = [{ ...S.cycleFinal, age: S.mgr.age - 1, rowIndex: S.rows.length }]; S.cycleFinal = null; }
+    if (S.cycleRace) { if (!job.sacked && S.cycleRace.ti != null) S.raceQ = { ...S.cycleRace, rowIndex: S.rows.length }; S.cycleRace = null; } // no final day for a manager who's gone
     row.repEnd = Math.round(S.mgr.rep);
     row.league = club(job.clubId).league;
     row.headline = headline(row);
@@ -1148,7 +1190,7 @@
       promoted: !!S.flags.promoted, escape: !!S.flags.escape, underdog: !!S.flags.underdog, world: t.includes('world'), globetrotter: S.countries.length >= 4,
       icon: longest >= 12, survivor: S.sackCount >= 3, centurion: S.totals.W >= 500, elite: S.mgr.peak >= 80, legend: S.mgr.peak >= 95,
       shapeshifter: new Set(S.mgr.shapes).size >= 4, home: !!S.flags.home, marathon: S.mgr.age >= MAX_AGE && S.sackCount === 0,
-      worldcup: S.trophies.some(x => x.type === 'world' && x.name === 'World Cup'), shootout: !!S.flags.shootout,
+      worldcup: S.trophies.some(x => x.type === 'world' && x.name === 'World Cup'), shootout: !!S.flags.shootout, finalday: !!S.flags.finalday,
       allgoals: !!S.goals && S.goals.every(g => g.done), moty: S.awards.some(a => a.kind === 'league'), worldmoty: S.awards.some(a => a.kind === 'world'),
       bigmoney: !!S.flags.bigmoney, rare: !!(ORIGIN_INFO[S.origin] || [])[2], seventyfive: S.mgr.age >= MAX_AGE,
       outontop: S.done && S.endReason === 'chose' && S.rows.slice(-1).some(r => r.won && r.won.length),
@@ -1312,8 +1354,32 @@
     S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep);
     if (row) { row.repEnd = Math.round(S.mgr.rep); row.headline = headline(row); }
   }
+  // Won on the final day: the season becomes a title-winning one.
+  function winRace(r) {
+    const row = S.rows[r.rowIndex]; const L = D.LEAGUES[r.league]; const t = { type: 'league', name: L.name, league: r.league };
+    if (row) {
+      row.won.push('league'); row.cups = row.cups || []; row.cups.push(t); row.best = 1;
+      const e = row.table[r.ti]; if (e) { e.pos = 1; e.finalDay = true; if (r.pts != null) e.pts = r.pts; e.grade = gradeOf((r.exp - 1) / Math.max(1, L.size - 1) * 10 + 4 + (r.won || []).reduce((a, x) => a + ({ cup: 2, continental: 5, shield: 2, playoff: 1 }[x] || 0), 0)); }
+    }
+    if (row && row.role === 'head') S.trophies.push({ ...t, clubId: r.clubId, age: r.age });
+    addRep(L.top ? BAL.repEvent.topTitle : BAL.repEvent.title * prestige(L));
+    if (S.job && S.job.clubId === r.clubId && S.job.role === 'head') { S.job.trust = clamp(S.job.trust + 28, 0, 100); setClub(r.clubId, { lastRank: 1 }); }
+    const ws = r.won || [];
+    if (ws.includes('cup')) S.flags.double = true; if (ws.includes('cup') && ws.includes('continental')) S.flags.treble = true;
+    if (L.c === S.mgr.nation) S.flags.home = true; if (r.exp >= 5) S.flags.underdog = true;
+    S.flags.finalday = true;
+    if (row) { row.repEnd = Math.round(S.mgr.rep); row.headline = headline(row); }
+  }
   function applyChoice(i) {
     const p = S.pending;
+    if (p.kind === 'race') {
+      const won = i === 0;
+      if (won) winRace(p.race); else { const row = S.rows[p.race.rowIndex]; const e = row && row.table[p.race.ti]; if (e) { e.finalDay = true; if (p.race.pts != null) e.pts = p.race.pts; } }
+      S.pending = S.raceAfter || nextDecision(); S.raceAfter = null;
+      S.newGoals = checkGoals(); S.newAch = checkAchievements();
+      if (S.pending.kind === 'end') { S.done = true; S.endReason = S.endReason || 'age'; S.endText = S.endText || `The final whistle at ${S.mgr.age}.`; finishCareer(); return { retired: true, won }; }
+      return { skip: true, won };
+    }
     if (p.kind === 'final') {
       const won = i === 0;
       if (won) { winFinal(p.final); S.flags.shootout = true; } else { const row = S.rows[p.final.rowIndex]; if (row) row.runnerUp = (row.runnerUp || []).concat(p.final.name); }
@@ -1366,6 +1432,7 @@
     if (!S.job) { row = sabbaticalYear(); S.pending = windowOffers('return'); }
     else { row = runCycle(); S.pending = nextDecision(); }
     if (S.finalQ && S.finalQ.length) { S.after = S.pending; S.pending = { kind: 'final', final: S.finalQ.shift() }; S.finalQ = []; }
+    if (S.raceQ) { S.raceAfter = S.pending; S.pending = { kind: 'race', race: S.raceQ }; S.raceQ = null; }
     S.newGoals = checkGoals();
     S.newAch = checkAchievements();
     if (S.pending.kind === 'end') { S.done = true; S.endReason = S.endReason || 'age'; S.endText = S.endText || `The final whistle at ${S.mgr.age}.`; finishCareer(); }
@@ -1970,6 +2037,7 @@
       return;
     }
     if (p.kind === 'final') { box.append(p.final.mode === 'talk' ? teamTalkEl(p.final) : shootoutEl(p.final)); return; }
+    if (p.kind === 'race') { box.append(raceEl(p.race)); return; }
     const memo = h('article', { class: 'memo memo-' + (p.kind === 'event' ? 'event' : 'offer') });
     if (p.kind === 'event') {
       const ev = p.event;
@@ -2725,6 +2793,73 @@
       if (st.us.length >= 3 && st.us.length === st.them.length) msg.textContent = 'Sudden death. Pick your corner.';
     }
     return memo;
+  }
+  function raceEl(r) {
+    const c = club(r.clubId); const rv = club(r.rivalId); const L = D.LEAGUES[r.league];
+    const others = D.CLUBS.map(x => club(x.id)).filter(x => x.league === r.league && x.id !== c.id && x.id !== rv.id);
+    const near = q => others.slice().sort((a, b) => Math.abs(a.q - q) - Math.abs(b.q - q))[Math.floor(rnd() * 3)] || others[0];
+    const o1 = near(r.oppQ); const o2 = near(r.opp2Q) === o1 ? others.find(x => x !== o1) : near(r.opp2Q);
+    const st = raceSetup(r);
+    const where = st.d > 0 ? `You're a point clear of ${rv.name}.` : st.d < 0 ? `You're a point behind ${rv.name}.` : st.gd > 0 ? `Level on points with ${rv.name}, but you're top on goal difference (+${st.gd}).` : `Level on points with ${rv.name}, who are top on goal difference (+${-st.gd}).`;
+    const score = (a, b) => h('b', { class: 'race-sc' }, `${a} – ${b}`);
+    const line = (x, y, sc, cls) => h('div', { class: 'race-match ' + cls }, h('span', { class: 'race-side' }, shield(x, 26), h('span', {}, x.name)), sc, h('span', { class: 'race-side away' }, h('span', {}, y.name), shield(y, 26)));
+    const mySc = score(0, 0); const thSc = score(0, 0);
+    const clock = h('b', { class: 'race-clock' }, "0'");
+    const stand = h('div', { class: 'race-stand' });
+    const feed = h('ol', { class: 'race-feed' });
+    let stance = 'bal'; let running = false; let over = false;
+    const showStand = () => { const top = raceTop(st); stand.className = 'race-stand ' + (top ? 'good' : 'bad'); stand.textContent = top ? `🏆 As it stands, ${c.name} are champions` : `As it stands, ${rv.name} are champions`; };
+    const say = (txt, cls) => { feed.prepend(h('li', { class: cls }, h('b', {}, st.min + "'"), ' ' + txt)); while (feed.children.length > 4) feed.lastChild.remove(); };
+    const STANCES = [['hold', 'Shut up shop', 'Protect what you have'], ['bal', 'Balanced', 'Play your game'], ['push', 'Push for goals', 'Commit more men forward'], ['all', 'All-out attack', 'Everything forward, big risk']];
+    const btns = h('div', { class: 'race-stances' }, STANCES.map(([k, label, hint]) => h('button', { type: 'button', class: 'race-st' + (k === stance ? ' on' : ''), 'data-k': k, title: hint, onclick: () => { if (over) return; stance = k; [...btns.children].forEach(b => b.classList.toggle('on', b.dataset.k === k)); if (running) say(`You switch to: ${label}.`, 'race-tac'); } }, h('b', {}, label), h('small', {}, hint))));
+    const go = h('button', { type: 'button', class: 'btn race-go' }, 'Kick off');
+    const memo = h('article', { class: 'memo memo-final race' },
+      h('header', {}, h('span', { class: 'stamp' }, 'Final day'), h('small', {}, 'Age ' + r.age)),
+      h('h3', {}, `${L.name}: the title decider`),
+      h('p', { class: 'so-msg' }, where + ' Both of you play at the same time. Watch their score and pick your moment.'),
+      h('div', { class: 'race-board' }, h('div', { class: 'race-top' }, h('small', {}, 'Your match'), clock), line(c, o1, mySc, 'mine'), h('small', { class: 'race-meanwhile' }, 'Meanwhile'), line(rv, o2, thSc, 'theirs'), stand),
+      btns, feed, go);
+    showStand();
+    go.onclick = async () => {
+      if (running || busy) return; running = true; busy = true; go.remove();
+      say('Kick-off at both grounds.', '');
+      const tick = reduceMotion ? 30 : 170;
+      while (st.min < 90) {
+        const before = raceTop(st);
+        const goals = raceStep(st, stance);
+        clock.textContent = st.min + "'";
+        goals.forEach(g => {
+          if (g === 'm0') say(`GOAL! ${c.name} score. ${c.short} ${st.m[0]}–${st.m[1]} ${o1.short}`, 'race-good');
+          if (g === 'm1') say(`${o1.name} score against you. ${st.m[0]}–${st.m[1]}`, 'race-bad');
+          if (g === 't0') say(`Meanwhile: ${rv.name} score. ${st.t[0]}–${st.t[1]}`, 'race-bad');
+          if (g === 't1') say(`Meanwhile: ${o2.name} score against ${rv.name}! ${st.t[0]}–${st.t[1]}`, 'race-good');
+        });
+        mySc.textContent = `${st.m[0]} – ${st.m[1]}`; thSc.textContent = `${st.t[0]} – ${st.t[1]}`;
+        if (goals.length) { showStand(); if (raceTop(st) !== before) { stand.classList.add('flip'); setTimeout(() => stand.classList.remove('flip'), 700); } }
+        if (st.min === 45) say('Half-time at both grounds.', '');
+        await wait(goals.length ? tick * 6 : tick);
+      }
+      over = true; [...btns.children].forEach(b => { b.disabled = true; });
+      clock.textContent = 'FT';
+      const won = raceTop(st);
+      memo.append(h('div', { class: 'verdict so-result ' + (won ? 'good' : 'bad') }, h('small', {}, won ? 'Champions' : 'Runners-up'), h('b', {}, won ? `${c.name} win the ${L.name} on the final day!` : `${rv.name} pip you to the ${L.name}.`)));
+      finishRace(won, r).catch(recover);
+    };
+    return memo;
+  }
+  async function finishRace(won, r) {
+    const before = snapshot(); const had = S.trophies.length; const hadAwards = S.awards.length;
+    applyChoice(won ? 0 : 1); save();
+    if (won) { celebrate([{ type: 'league', name: D.LEAGUES[r.league].name, league: r.league }]); confetti(); }
+    await wait(reduceMotion ? 100 : won ? 1400 : 2600);
+    renderCard(before, had, hadAwards); renderTable(); renderReport();
+    await tween(before, snapshot(), 800);
+    floatDelta(snapshot().rep - before.rep); revealNew(had, hadAwards);
+    await wait(reduceMotion ? 0 : won ? 1000 : 300);
+    if (won) { const c = club(r.clubId); await showScene('parade', `${c.name} parade the ${D.LEAGUES[r.league].name} trophy`, { p: c.p, s: c.s, trophy: { type: 'league', name: D.LEAGUES[r.league].name, league: r.league } }); }
+    if (S.phone) { const k = S.phone; S.phone = null; await phoneCall(k); }
+    renderDesk(); renderShapes(); renderCard(); floatDelta(0);
+    busy = false; announce();
   }
   async function finishFinal(won, memo, f, how = 'pens') {
     memo.append(h('div', { class: 'verdict so-result ' + (won ? 'good' : 'bad') }, h('small', {}, won ? 'Champions' : 'Runners-up'), h('b', {}, won ? `You win the ${f.name}!` : how === 'talk' ? 'Beaten in the final.' : 'Heartbreak on penalties.')));

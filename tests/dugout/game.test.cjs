@@ -11,7 +11,12 @@ function load() {
   const window = { matchMedia: () => ({ matches: true }) };
   const ctx = vm.createContext({ window, document: { addEventListener() {} }, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } }, sessionStorage: { getItem: () => null }, Math, Date, JSON, setTimeout });
   for (const f of ['data.js', 'squad.js', 'art.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
-  return { G: window.__dugout, D: window.DUGOUT_DATA, store };
+  // A final-day title race is a minigame: settle it like a player would (about 45% wins), unless a test wants to play it.
+  const G = window.__dugout; const ac = G.applyChoice; const adv = G.advance;
+  const settle = () => { while (!G.noAutoRace && G.state && G.state.pending && G.state.pending.kind === 'race') ac(Math.random() < 0.45 ? 0 : 1); };
+  G.applyChoice = i => { const r = ac(i); settle(); return r; };
+  G.advance = () => { const r = adv(); settle(); return r; };
+  return { G, D: window.DUGOUT_DATA, store };
 }
 
 function playCareer(G, opts, pickBest, onStep) {
@@ -610,4 +615,30 @@ test('every league is full of real clubs, each with one name', () => {
   const names = D.CLUBS.map(c => `${c.name}|${D.LEAGUES[c.league].c}`);
   assert.equal(new Set(names).size, names.length, 'no club twice in one country');
   Object.keys(D.MOVED).forEach(n => assert.ok(D.CLUBS.some(c => c.name === n), 'moved club exists: ' + n));
+});
+
+test('final day: a neck-and-neck title race is played, and a win makes you champions', () => {
+  const { G } = load(); G.noAutoRace = true;
+  let races = 0, wins = 0;
+  for (let n = 0; n < 160 && races < 24; n++) {
+    G.newCareer({ name: 'Test', formation: '4-3-3', bg: 'legend' });
+    for (let steps = 0; !G.state.done && steps < 80; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.kind === 'race') {
+        races += 1; const r = p.race; const row = G.state.rows[r.rowIndex]; const e = row.table[r.ti];
+        assert.ok(row && e, 'the race points at its season'); assert.equal(e.pos, 2, 'second until the final day is played');
+        assert.ok(G.club(r.rivalId) && G.club(r.rivalId).league === r.league && r.rivalId !== r.clubId, 'the rival is another club in the league');
+        const had = G.state.trophies.length; const win = races % 2 === 1;
+        G.applyChoice(win ? 0 : 1);
+        if (win) { wins += 1; assert.equal(e.pos, 1, 'champions'); assert.ok(row.won.includes('league')); if (row.role === 'head') assert.equal(G.state.trophies.length, had + 1); assert.ok(G.state.flags.finalday); }
+        else { assert.equal(e.pos, 2); assert.equal(G.state.trophies.length, had); }
+        assert.notEqual(G.state.pending.kind, 'race', 'one final day at a time');
+        continue;
+      }
+      if (p.kind === 'event') i = 0; else if (p.kind === 'final') i = 1;
+      else { const jobs = p.cards.map((c, j) => (c.clubId && c.type !== 'assistant' ? j : -1)).filter(j => j >= 0); i = jobs.length ? jobs.reduce((b, j) => (G.club(p.cards[j].clubId).q > G.club(p.cards[b].clubId).q ? j : b), jobs[0]) : 0; }
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+  }
+  assert.ok(races >= 8, 'title races happen: ' + races); assert.ok(wins >= 4);
 });
