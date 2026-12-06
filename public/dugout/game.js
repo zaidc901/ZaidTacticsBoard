@@ -18,6 +18,9 @@
   const BAL = {
     titleEdge: 5.2,      // how far above the league's best squad you must play to finish top
     noise: 4.6,          // season-to-season randomness in match strength
+    ntForm: 1,           // form lost at your club while you also manage a national team
+    nt: { form: 2, groupScale: 4, groupEdge: 2, scale: 8, oppEdge: 3.5, rounds: [[6, 22], [2, 11], [0, 6]] }, // international tournaments: group, then R16 / QF / SF opponents by world ranking
+    statureCatch: 0.4,   // how fast the board's expectations catch up with a changed squad (per season)
     repWeight: 0.1,      // how much your REP lifts a squad
     standing: 0.08, standingCap: 15, // REP against the squad: a big name gets more from a club, a novice at a giant gets less
     baseline: -1,        // fit and trait bonuses are relative to an average manager
@@ -30,7 +33,7 @@
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
     // Transfer windows: budget from club size and board trust; what each kind of signing does to the squad.
     market: { budget: [1.6, 45, 10.5], carry: 0.5, sell: 0.28, fee: { prospect: [0.3, 0.45], starter: [0.55, 0.8], star: [1.25, 1.6] },
-      gain: { prospect: [0.6, 0.5], starter: [1.6, 1.5], star: [3, 2.5] }, grow: 1.2, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, cheeky: 0.85 /* a lowball bid works about half the time */, starTrust: 8 },
+      gain: { prospect: [0.6, 0.5], starter: [1.6, 1.5], star: [3, 2.5] }, grow: 1.2, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 2.5 /* transfer budget at a big-money club */, starTrust: 8 },
     derbySwing: 1.5, // online: beating the other player in your league's derby lifts your season, and dents theirs
     raceGap: 3, raceChance: 0.75, // a title race this close goes to the final day, played by you
     titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
@@ -44,7 +47,7 @@
     giantQ: 85, giantWeight: 0.45, giantGap: 8, // how often the very biggest clubs come calling
     regionalTop: 86, smallLeagueEdge: 0.4, // regional tournaments and titles outside the top five leagues
     // Reactive REP: what each big moment is worth before league prestige and the soft cap near the top.
-    repEvent: { topTitle: 6, title: 4, cup: 2, continental: 7, libertadores: 5, shield: 3, worldCup: 10, regional: 5, promotion: 3, relegation: 6, bigClubFlop: 3, sacked: 2.5 },
+    repEvent: { topTitle: 6, title: 4, cup: 3, continental: 7, libertadores: 5, shield: 3, worldCup: 10, regional: 5, promotion: 3, relegation: 6, bigClubFlop: 3, sacked: 2.5 },
     upset: 7, upsetRef: { league: 0, cup: 0, continental: 90, shield: 84 }, // giant-killing: extra REP for a trophy won with a squad far below the usual winners
     repSwing: 0.75, repCap: 60, repEasy: 68, repFloor: 15,
     pressureFrom: 72, missCost: 5, sackBar: 20, // big-club patience: trust cost per place below target, and a higher sacking bar
@@ -190,6 +193,9 @@
   const prestige = L => clamp((L.hi - 40) / 50, 0.25, 1.05);
   // Gains get harder only near the very top, so a true legend can still reach the 90s.
   const softGain = x => (x > 0 && S.mgr.rep > BAL.repEasy ? x * clamp((99 - S.mgr.rep) / BAL.repCap, 0.1, 1) : x);
+  // Two jobs at once: a national team on the side costs your club side a little form, for as long as you hold both.
+  const ntDuty = () => !!(S.nt && S.job && S.job.role === 'head');
+  const formNow = () => S.form - (ntDuty() ? BAL.ntForm : 0);
   const addRep = x => { S.mgr.rep = clamp(S.mgr.rep + softGain(x), 20, 99); S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep); };
   // A country's top flight: the national cup is judged against it, not your own division.
   const topFlight = country => Object.values(D.LEAGUES).filter(x => x.c === country && !x.up).sort((a, b) => b.hi - a.hi)[0];
@@ -254,9 +260,12 @@
   const gradeOf = v => GRADES.find(([t]) => v >= t)[1];
   const gradeTone = g => (g[0] === 'A' ? 'ga' : g[0] === 'B' ? 'gb' : g[0] === 'C' ? 'gc' : 'gd');
   const boardMood = g => ({ A: 'The board is delighted.', B: 'The board is satisfied.', C: 'The board is concerned.', D: 'The board is furious.', F: 'The board is furious.' })[g[0]];
+  // Stature: what the board thinks the club is. It trails the squad, so new signings or a fresh promotion
+  // raise the squad first and the expectations a few seasons later (and a fallen giant still expects a lot).
+  const stature = c => (c.st != null ? c.st : c.q);
   function expectedRank(c) {
-    const rivals = leagueRivals(c);
-    return 1 + rivals.filter(q => q > c.q + 0.5).length + rivals.filter(q => Math.abs(q - c.q) <= 0.5).length / 2;
+    const rivals = leagueRivals(c); const s = stature(c);
+    return 1 + rivals.filter(q => q > s + 0.5).length + rivals.filter(q => Math.abs(q - s) <= 0.5).length / 2;
   }
   function expectationLabel(c) {
     const L = league(c); const r = Math.round(expectedRank(c));
@@ -300,7 +309,7 @@
   const fitLabel = f => f >= 4 ? ['Perfect fit', 'good'] : f >= 2.5 ? ['Good fit', 'good'] : f >= 0.5 ? ['Workable', ''] : ['Poor fit', 'bad'];
   function wage() {
     const c = S.job ? club(S.job.clubId) : null; const base = 0.06 * Math.exp((S.mgr.rep - 40) / 9.5);
-    return c ? base * (0.6 + (c.q - 40) / 60) * (S.job.role === 'assistant' ? 0.35 : 1) * (S.job.pay || 1) : base * 0.2;
+    return c ? base * (0.6 + (c.q - 40) / 60) * (S.job.role === 'assistant' ? 0.35 : 1) : base * 0.2;
   }
 
   // Careers started before the 2025-26 club update keep the divisions they began with.
@@ -725,7 +734,7 @@
       mgrBonus *= BAL.mgrScale; // the squad matters most; a great manager tips the balance
     }
     const sd = BAL.noise + (S.mgr.tactics.line - 1) * 0.6;
-    const eff = c.q + mgrBonus + (assistant ? 0 : S.form * BAL.formWeight + shapeBonus(c) + (S.janQ || 0) + (has('disciplinarian') ? BAL.trait.disciplinarian * BAL.formWeight : 0)) + (z == null ? gauss() : z) * sd;
+    const eff = c.q + mgrBonus + (assistant ? 0 : formNow() * BAL.formWeight + shapeBonus(c) + (S.janQ || 0) + (has('disciplinarian') ? BAL.trait.disciplinarian * BAL.formWeight : 0)) + (z == null ? gauss() : z) * sd;
     return { mgrBonus, eff };
   }
   // Top of the table on strength: how likely you are to hold on, from your lead over the nearest challenger.
@@ -848,13 +857,13 @@
     let patch = { lastRank: rank };
     const PR = playoffRules(c.league);
     if (O && O.copy) Object.assign(table, O.copy.table);
-    const playoff = O && O.copy ? O.copy.playoff : playoffSeason(c, rank, c.q + mgrBonus + (assistant ? 0 : S.form * BAL.formWeight * 0.5 + shapeBonus(c)));
+    const playoff = O && O.copy ? O.copy.playoff : playoffSeason(c, rank, c.q + mgrBonus + (assistant ? 0 : formNow() * BAL.formWeight * 0.5 + shapeBonus(c)));
     if (playoff && playoff.won && O && O.blockPO) losePlayoffFinal(playoff); // the other player already went up through these play-offs
     if (playoff && playoff.won && playoff.trophy) won.push({ type: 'playoff', name: playoff.trophy, league: c.league });
     const promoted = !!L.up && (rank <= PR.auto || (playoff && playoff.won));
     table.up = promoted; if (playoff) table.playoff = playoff;
-    if (promoted) { const up = D.LEAGUES[L.up]; patch = { ...patch, league: L.up, q: Math.max(c.q + 2, up.lo + 1 + (c.own ? (up.hi - up.lo) * 0.2 : 0)), lastRank: undefined }; tags.push('up'); } // an owner reinvests after going up
-    else if (L.down && rank > L.size - 3) { const dn = D.LEAGUES[L.down]; patch = { ...patch, league: L.down, q: Math.min(c.q - 2, dn.hi - 2), lastRank: undefined }; tags.push('down'); }
+    if (promoted) { const up = D.LEAGUES[L.up]; patch = { ...patch, league: L.up, q: Math.max(c.q + 2, up.lo + 1 + (c.own ? (up.hi - up.lo) * 0.2 : 0)), lastRank: undefined }; patch.st = Math.min(patch.q, up.lo + (up.hi - up.lo) * 0.3); tags.push('up'); } // newly promoted: staying up is the target // an owner reinvests after going up
+    else if (L.down && rank > L.size - 3) { const dn = D.LEAGUES[L.down]; patch = { ...patch, league: L.down, q: Math.min(c.q - 2, dn.hi - 2), lastRank: undefined, st: clamp(stature(c), dn.lo, dn.hi) }; tags.push('down'); } // a relegated club expects to bounce back
     else if (!assistant) {
       const growth = (rank === 1 ? 1 : 0) + (bg.develop ? 0.6 : 0) + (has('youth') ? BAL.trait.youth : 0) + (won.length ? 0.4 : 0) - (rank > exp + 4 ? 0.8 : 0);
       // Squads turn over: quality drifts back toward the club's natural level for its league.
@@ -862,6 +871,7 @@
       const natural = c.own ? (L.top ? L.hi - 15 : L.hi - 6) : clamp(clubBase(c.id).q, L.lo - 2, L.hi);
       patch.q = clamp(c.q + growth + (c.own ? BAL.ownGrowth : 0) + (natural - c.q) * (c.own ? 0.14 : 0.12), 35, 95);
     }
+    if (!patch.league && c.st != null) { const q2 = patch.q != null ? patch.q : c.q; const st = c.st + (q2 - c.st) * BAL.statureCatch; patch.st = Math.abs(st - q2) < 0.4 ? undefined : st; } // expectations catch up with the squad
     if (O && O.copy) patch = { ...O.copy.patch };
     setClub(c.id, patch);
     if (O) ONL.out = { fins: fins.map(e => (e.play ? { ...e, t: S.cycleFinal && S.cycleFinal.key === e.key ? { type: S.cycleFinal.type, name: S.cycleFinal.name, league: S.cycleFinal.league, country: S.cycleFinal.country } : null } : e)), clubId: c.id, league: c.league, rank, won: won.map(t => ({ ...t })), table: { ...table }, playoff, patch, poWon: !!(playoff && playoff.won) };
@@ -950,7 +960,13 @@
   function ntScore(nat, tname) {
     const world = tname === 'World Cup'; const field = ntField(nat, world); const topQ = Math.max(...field.map(x => x.q));
     const rel = world ? nat.q : nat.q + (BAL.regionalTop - topQ) - (field.length < 6 ? 3 : 0); // small regions are no shortcut
-    return { rel, score: rel + (S.mgr.rep - 65) * 0.18 + (has('biggame') ? 1.5 : 0) + gauss() * 5 };
+    // Played round by round: get out of the group, then beat ever stronger sides. Even the best team in the world loses most tournaments.
+    const T = BAL.nt; const my = nat.q + (S.mgr.rep - 65) * 0.18 + (has('biggame') ? 1.5 : 0) + gauss() * T.form;
+    const others = field.filter(x => x.code !== nat.code).sort((a, b) => b.q - a.q); const lg = x => 1 / (1 + Math.exp(-x));
+    const opp = ([a, b]) => { const lo = Math.min(a, others.length - 1), hi = Math.min(b, others.length - 1); return others[lo + Math.floor(rnd() * (hi - lo + 1))].q; };
+    let k = 0;
+    if (others.length && rnd() < lg((my - others[Math.floor(others.length / 2)].q + T.groupEdge) / T.groupScale)) { k = 1; for (const w of T.rounds) { if (rnd() < lg((my - opp(w) - T.oppEdge) / T.scale)) k += 1; else break; } }
+    return { rel, score: [0, 76, 83, 88, 92][k] }; // the stage reached, on the old score scale
   }
   // The tournament you play this season, if there is one.
   function ntUpcoming() {
@@ -1424,8 +1440,8 @@
       const st = S.ntStints[f.nation]; if (st) { st.best = 'Winners'; st.titles += 1; }
     } else {
       S.trophies.push(t);
-      const FL = f.clubId ? D.LEAGUES[club(f.clubId).league] : null;
-      addRep(f.type === 'continental' ? (A.isSouth(f.country) ? BAL.repEvent.libertadores : BAL.repEvent.continental) : BAL.repEvent.cup * (FL ? prestige(FL) : 1));
+      const FL = f.clubId ? D.LEAGUES[club(f.clubId).league] : null; const TF2 = FL ? topFlight(FL.c) || FL : null; // the national cup is judged against the top flight
+      addRep(f.type === 'continental' ? (A.isSouth(f.country) ? BAL.repEvent.libertadores : BAL.repEvent.continental) : BAL.repEvent.cup * (FL ? Math.max(prestige(FL), prestige(TF2)) : 1));
       if (S.job && S.job.clubId === f.clubId && S.job.role === 'head') S.job.trust = clamp(S.job.trust + (f.type === 'continental' ? 32 : 10), 0, 100);
       if (f.leagueWon && f.type === 'cup') S.flags.double = true;
     }
@@ -1440,6 +1456,13 @@
       const e = row.table[r.ti]; if (e) { e.pos = 1; e.finalDay = true; if (r.pts != null) e.pts = r.pts; e.grade = gradeOf((r.exp - 1) / Math.max(1, L.size - 1) * 10 + 4 + (r.won || []).reduce((a, x) => a + ({ cup: 2, continental: 5, shield: 2, playoff: 1 }[x] || 0), 0)); }
     }
     if (row && row.role === 'head') S.trophies.push({ ...t, clubId: r.clubId, age: r.age });
+    // Your rival can't also be champions of the same league that season: he drops to second.
+    const R = S.rival; const rs = R && !R.online && R.seasons && R.seasons.find(x => x.league === r.league && x.age === r.age && x.pos === 1);
+    if (rs) {
+      rs.pos = 2; rs.won = (rs.won || []).filter(x => x !== 'league');
+      const ti = (R.trophies || []).findIndex(x => x.type === 'league' && x.league === r.league && x.age === r.age); if (ti >= 0) R.trophies.splice(ti, 1);
+      if (R.last && R.last.age === r.age && R.last.pos === 1) { R.last.pos = 2; R.last.won = (R.last.won || []).filter(x => x !== L.name); }
+    }
     addRep(L.top ? BAL.repEvent.topTitle : BAL.repEvent.title * prestige(L));
     if (S.job && S.job.clubId === r.clubId && S.job.role === 'head') { S.job.trust = clamp(S.job.trust + 28, 0, 100); setClub(r.clubId, { lastRank: 1 }); }
     const ws = r.won || [];
@@ -2425,7 +2448,7 @@
     if ((L.top || L.cont) && exp <= 4) pros.push(A.isSouth(L.c) ? 'Libertadores football' : 'European football');
     if (exp <= 1.5) cons.push('Huge pressure');
     if (c.q >= 82 && card.type !== 'stay') cons.push('Impatient board');
-    if (card.pay > 1) pros.push('Triple wages');
+    if (card.pay > 1) pros.push('Huge transfer budget');
     if (card.trust && card.trust < 50) cons.push('Low board trust');
     if (card.trust && card.trust > 70) pros.push('Fans adore you');
     if (D.LEAGUES[c.league].c !== S.mgr.nation && (!cur || D.LEAGUES[cur.league].c !== D.LEAGUES[c.league].c) && card.type !== 'stay') pros.push('New country');
@@ -2566,7 +2589,8 @@
     await tween(before, after, 1500); await rolled; revealing = false; renderReport(); renderRival();
     floatDelta(after.rep - before.rep);
     revealNew(had, hadAwards);
-    if ((row.cups || []).length) { celebrate(row.cups); confetti(); }
+    const clubCups = (row.cups || []).filter(t => t.type !== 'world' || S.mode === 'simple'); // a World Cup is celebrated when its tournament plays out
+    if (clubCups.length) { celebrate(clubCups); confetti(); }
     if (row.won.includes('league')) slam('Champions', 'gold');
     else if (row.tags.includes('sacked')) slam('Sacked', 'bad');
     else if (row.tags.includes('down')) slam('Relegated', 'bad');
@@ -2574,11 +2598,14 @@
     const tierAfter = tier(after.rep);
     if (tierAfter !== tierBefore && after.rep > before.rep) { setTimeout(() => showToast('▲', 'Reputation up', tierName(after.rep) + ' manager'), 300); const b = $('#mcard .rep-badge'); if (b) b.classList.add('shine'); }
     await wait(reduceMotion ? 0 : row.won.length ? 1100 : 450);
-    if (row.tourneys && row.tourneys.length && S.mode !== 'simple') await playTournaments(row);
+    // The summer tournament comes after the club season is fully over: the final day and any club final first.
+    const tourLater = !!(row.tourneys && row.tourneys.length && S.mode !== 'simple' && clubSeasonOpen());
+    if (tourLater) S.tourDue = S.rows.indexOf(row);
+    else if (row.tourneys && row.tourneys.length && S.mode !== 'simple') await playTournaments(row);
     // Big moments get a scene; ultimatum verdicts get a phone call.
-    const rc = row.clubId ? club(row.clubId) : null; const big = (row.cups || []).find(t => t.type === 'continental' || t.type === 'world' || (t.type === 'league' && D.LEAGUES[t.league] && D.LEAGUES[t.league].top));
+    const rc = row.clubId ? club(row.clubId) : null; const big = (row.cups || []).find(t => t.type === 'continental' || (t.type === 'world' && !tourLater) || (t.type === 'league' && D.LEAGUES[t.league] && D.LEAGUES[t.league].top));
     if (big && rc) await showScene('parade', `${big.type === 'world' ? nationBy(row.nt).name : rc.name} parade the ${big.name}`, { p: big.type === 'world' ? '#1e3a8a' : rc.p, s: big.type === 'world' ? '#fcd34d' : rc.s, trophy: big });
-    else if ((row.awards || []).length) { const a = row.awards[0]; await showScene('ceremony', a.name, { kind: a.kind, label: a.kind === 'world' ? 'World Manager of the Year' : a.kind === 'intl' ? 'International Manager' : 'Manager of the Year' }); }
+    else if ((row.awards || []).some(a => !(tourLater && a.kind === 'intl'))) { const a = row.awards.find(x => !(tourLater && x.kind === 'intl')); await showScene('ceremony', a.name, { kind: a.kind, label: a.kind === 'world' ? 'World Manager of the Year' : a.kind === 'intl' ? 'International Manager' : 'Manager of the Year' }); }
     if (row.tags.includes('saved')) await phoneCall('extend');
     else if (row.tags.includes('ultfail')) await phoneCall('sack');
     else if (row.tags.includes('sacked') && rc) await showScene('sacked', `Clearing your desk at ${rc.name}`, {});
@@ -2587,6 +2614,18 @@
     renderDesk(); renderShapes(); renderCard(); renderRival(); floatDelta(0); hideSkipHint();
     busy = false; hurry = false;
     announce();
+  }
+  // Still to settle before the summer: the final day, or a club final.
+  const clubSeasonOpen = () => !!(S.pending && (S.pending.kind === 'race' || (S.pending.kind === 'final' && S.pending.final.type !== 'world')));
+  // A tournament held back until the club season was settled: play it now, then its parade.
+  async function playDueTournaments() {
+    if (S.tourDue == null || clubSeasonOpen()) return;
+    const row = S.rows[S.tourDue]; S.tourDue = null; save();
+    if (!row || !row.tourneys) return;
+    $('#desk').classList.add('dim'); await playTournaments(row);
+    const w = (row.cups || []).find(t => t.type === 'world');
+    if (w) await showScene('parade', `${nationBy(row.nt).name} parade the ${w.name}`, { p: '#1e3a8a', s: '#fcd34d', trophy: w });
+    $('#desk').classList.remove('dim');
   }
   function announce() {
     (S.newGoals || []).forEach((g, k) => setTimeout(() => showToast('🎯', `Goal complete · +${GOAL_REWARD[g.tier]} legacy`, g.text), 200 + k * 350));
@@ -2632,9 +2671,11 @@
     const c = club(row.clubId); const lines = [];
     if (row.table.length > 1) lines.push(`First season: ${ordinal(row.table[0].pos)} in the ${row.table[0].league}. Now for the second…`);
     const mid = S.mid && S.mid.t === S.rows.indexOf(row) ? S.mid : null; S.mid = null;
-    if (mid) lines.push(`You were ${ordinal(mid.p2)} at Christmas${mid.jan ? ', and made your January move' : ''}. The run-in…`, 'Final day. Everything still to play for…');
+    // Autumn and Christmas were already shown before January: they stay on the ticker, and the run-in carries on from them.
+    const shown = mid ? [`Autumn: ${ordinal(mid.p1)} after 10 games`, `Christmas: ${ordinal(mid.p2)}, ${midText(mid.p2, size)}`] : [];
+    if (mid) lines.push(mid.jan ? 'January done. The run-in…' : 'The run-in…', 'Final day. Everything still to play for…');
     else { const p1 = near(8), p2 = near(4); lines.push(`Autumn: ${ordinal(p1)} after 10 games`, `Christmas: ${ordinal(p2)}, ${midText(p2, size)}`, 'Final day. Everything still to play for…'); }
-    const list = h('ol', { class: 'tk-lines' });
+    const list = h('ol', { class: 'tk-lines' }, shown.map(t => h('li', { class: 'tk-old' }, t)));
     const desk = $('#desk'); desk.classList.remove('dim');
     desk.replaceChildren(h('article', { class: 'ticker' }, h('header', {}, h('span', { class: 'tk-live' }, 'LIVE'), h('b', {}, `${c.name} · age ${x.age}`)), list));
     for (const t of lines) { list.append(h('li', {}, t)); await wait(650); }
@@ -2656,7 +2697,7 @@
     const tk = h('article', { class: 'ticker' }, h('header', {}, h('span', { class: 'tk-live' }, 'LIVE'), h('b', {}, `${c.name} · age ${S.mgr.age}`)), list);
     desk.prepend(tk); tk.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     for (const t of [`Autumn: ${ordinal(p1)} after 10 games`, `Christmas: ${ordinal(p2)}, ${midText(p2, L.size)}`]) { list.append(h('li', {}, t)); await wait(700); }
-    await wait(600); tk.remove();
+    await wait(600); // it stays on the desk: the run-in carries on from it (a January window clears it first)
   }
 
   // ---------- Effects ----------
@@ -2680,7 +2721,7 @@
   const UNIT_NAME = { def: 'defence', mid: 'midfield', att: 'attack' };
   function marketBudget(c, neutral) {
     const [k, q0, sc] = BAL.market.budget; const j = neutral ? {} : S.job || {};
-    return k * Math.exp((c.q - q0) / sc) * (0.7 + clamp(j.trust || 50, 0, 100) / 100 * 0.6) * (j.owner ? 1.4 : 1) * (!neutral && has('dealer') ? 1.25 : 1);
+    return k * Math.exp((c.q - q0) / sc) * (0.7 + clamp(j.trust || 50, 0, 100) / 100 * 0.6) * (j.owner ? 1.4 : 1) * (j.pay > 1 ? BAL.market.bigMoney : 1) * (!neutral && has('dealer') ? 1.25 : 1); // big-money owners back you in the market
   }
   function weakestUnit(c) { return unitRatings(c).sort((a, b) => a.v - b.v)[0].k; }
   // A player for the window. Seeded when given a seed string, so both online players can see the same one.
@@ -2706,7 +2747,7 @@
   function applySigning(c, pl, paid) {
     const [gq, gu] = BAL.market.gain[pl.kind];
     const u = { ...(c.u || {}) }; u[pl.unit] = (u[pl.unit] || 0) + gu;
-    setClub(c.id, { q: clamp(c.q + gq, 35, 96), u });
+    setClub(c.id, { q: clamp(c.q + gq, 35, 96), u, st: stature(c) + gq * 0.3 }); // the board expects a bit more at once, the rest over the next seasons
     const from = club(pl.from); if (from && from.id !== c.id) setClub(from.id, { q: clamp(from.q - gq * 0.35, 35, 96) });
     if (pl.kind === 'prospect') (S.growth = S.growth || []).push({ clubId: c.id, unit: pl.unit, name: pl.name, rating: pl.rating, pot: pl.pot, left: 3 }); // grows on his own for three summers
     if (pl.kind === 'star' && paid > (S.market ? S.market.budget : paid)) { S.job.trust = clamp(S.job.trust - BAL.market.starTrust, 0, 100); }
@@ -2714,7 +2755,7 @@
     (S.signings = S.signings || []).push({ name: pl.name, pos: pl.pos, rating: pl.rating, kind: pl.kind, clubId: c.id, from: pl.from, fee: paid, age: S.mgr.age });
     return { q: gq, unit: pl.unit, u: gu };
   }
-  function undoSigning(c, g) { const u = { ...(c.u || {}) }; u[g.unit] = (u[g.unit] || 0) - g.u; setClub(c.id, { q: clamp(c.q - g.q, 35, 96), u }); }
+  function undoSigning(c, g) { const u = { ...(c.u || {}) }; u[g.unit] = (u[g.unit] || 0) - g.u; setClub(c.id, { q: clamp(c.q - g.q, 35, 96), u, ...(c.st != null ? { st: c.st - g.q * 0.3 } : {}) }); }
   function sellStar(c, bid) {
     const u = { ...(c.u || {}) }; u[bid.unit] = (u[bid.unit] || 0) - 1.2;
     setClub(c.id, { q: clamp(c.q - 1.4, 35, 96), u });
@@ -2853,11 +2894,11 @@
     const base = marketBudget(c, true); const purse = (S.kitty || 0) + base * 0.2; // your kitty, plus emergency money from the board
     const sign = (kind, dq, feeK, label) => { const pl = marketPlayer(kind, c, null, base); pl.rating = Math.round(clamp(c.q + dq, 35, 96)); pl.pot = pl.rating; pl.fee = base * feeK; pl.janLabel = label; return pl; };
     const opts = fight
-      ? [{ pl: sign('starter', 6, 0.12, 'On loan'), label: 'Loan a proven striker', hint: 'Goals for the run-in, back to his club in May.', outs: [{ p: 1, q: 2.5, t: 'Squad +2.5 for the run-in', msg: 'He arrives on deadline day and the goals come.' }] },
-         { pl: sign('starter', 2, 0.04, 'Free agent'), label: 'Sign a veteran free agent', hint: 'Cheap, experienced, a bit of a gamble on his legs.', outs: [{ p: 0.7, q: 1.5, t: 'Squad +1.5 · 70%', msg: 'Old head, calm feet. Just what you needed.' }, { p: 0.3, q: 0.5, t: 'Squad +0.5 · 30%', msg: 'He picks up a knock. Helps a little.' }] },
+      ? [{ pl: sign('starter', 6, 0.12, 'On loan'), label: 'Loan a proven striker', hint: 'Goals for the run-in, back to his club in May.', outs: [{ p: 0.7, q: 2, t: 'Squad +2 · 70%', msg: 'He arrives on deadline day and the goals come.' }, { p: 0.3, q: 0.8, t: 'Squad +0.8 · 30%', msg: 'He scores a couple, then pulls a hamstring.' }] },
+         { pl: sign('starter', 2, 0.04, 'Free agent'), label: 'Sign a veteran free agent', hint: 'Cheap, experienced, a bit of a gamble on his legs.', outs: [{ p: 0.6, q: 1.3, t: 'Squad +1.3 · 60%', msg: 'Old head, calm feet. Just what you needed.' }, { p: 0.4, q: 0.3, t: 'Squad +0.3 · 40%', msg: 'He picks up a knock. Helps a little.' }] },
          { ico: '🤝', label: 'Trust the squad', hint: 'No new faces. Fight it out together.', outs: [{ p: 0.5, q: 1, t: 'Squad +1 · 50%', msg: 'The dressing room responds.' }, { p: 0.5, q: 0, t: 'No change · 50%', msg: 'Nothing changes. It is going to be tight.' }] }]
-      : [{ pl: sign('star', 8, 0.45, 'Marquee'), label: 'Sign a star for the title run', hint: 'The last piece, if he settles quickly.', outs: [{ p: 0.65, q: 3.5, t: 'Squad +3.5 · 65%', msg: 'Instant impact. The title is yours to lose.' }, { p: 0.35, q: 1, trust: -6, t: 'Squad +1, trust −6 · 35%', msg: 'He takes time to settle. Not the difference-maker.' }] },
-         { pl: sign('starter', 3, 0.15, 'Squad depth'), label: 'Add depth for the run-in', hint: 'A solid pro to cover injuries and fixtures.', outs: [{ p: 1, q: 1.5, t: 'Squad +1.5', msg: 'Fresh legs for the run-in.' }] },
+      : [{ pl: sign('star', 8, 0.45, 'Marquee'), label: 'Sign a star for the title run', hint: 'The last piece, if he settles quickly.', outs: [{ p: 0.55, q: 3, t: 'Squad +3 · 55%', msg: 'Instant impact. The title is yours to lose.' }, { p: 0.3, q: 1, t: 'Squad +1 · 30%', msg: 'He takes time to settle. Not the difference-maker.' }, { p: 0.15, q: 0, trust: -6, t: 'Flop, trust −6 · 15%', msg: 'He never settles. The board asks what the money was for.' }] },
+         { pl: sign('starter', 3, 0.15, 'Squad depth'), label: 'Add depth for the run-in', hint: 'A solid pro to cover injuries and fixtures.', outs: [{ p: 0.75, q: 1.2, t: 'Squad +1.2 · 75%', msg: 'Fresh legs for the run-in.' }, { p: 0.25, q: 0.4, t: 'Squad +0.4 · 25%', msg: 'He barely gets a game.' }] },
          { ico: '🧱', label: 'Keep the group together', hint: 'No distractions. Stay the course.', outs: [{ p: 1, q: 0.5, t: 'Squad +0.5', msg: 'Steady as she goes.' }] }];
     return new Promise(resolve => {
       const box = $('#desk'); box.classList.remove('dim');
@@ -3125,7 +3166,7 @@
       h('div', { class: 'units' }, ur.map(u => h('div', { class: 'unit' }, h('div', { class: 'unit-top' }, h('small', {}, u.k.toUpperCase()), h('b', {}, String(u.v))), h('div', { class: 'ubar' }, h('i', { style: `width:${clamp((u.v - 30) / 69 * 100, 4, 100)}%` }))))),
       h('div', { class: 'team-tags' },
         (() => { const last = S.rows.slice(0, revealing ? -1 : undefined).reverse().find(x => x.clubId === c.id && x.table && x.table.length); const t = last && last.table[last.table.length - 1]; return t ? h('span', { class: 'tchip', title: 'Your latest league finish here' }, 'Last ', h('b', {}, `${ordinal(t.pos)}${t.grade ? ' · ' + t.grade : ''}`)) : null; })(),
-        h('span', { class: 'tchip ' + tone(S.form), title: 'Form from recent events and team talks. It counts in the next stretch of seasons.' }, 'Form ', h('b', {}, (S.form > 0 ? '+' : '') + S.form)),
+        h('span', { class: 'tchip ' + tone(formNow()), 'data-tip': ntDuty() ? `Form from recent events and team talks, minus ${BAL.ntForm} for running a national team on the side.` : 'Form from recent events and team talks. It counts in the next stretch of seasons.' }, 'Form ', h('b', {}, (formNow() > 0 ? '+' : '') + formNow()), ntDuty() ? h('small', {}, ' 🌍') : null),
         h('span', { class: 'tchip ' + fc, title: 'How well your style of play suits this squad' }, 'Style ', h('b', {}, fl)),
         h('span', { class: 'tchip ' + tone(sb), title: 'How well your formation uses the squad’s strongest unit' }, 'Shape ', h('b', {}, (sb >= 0 ? '+' : '') + sb.toFixed(1)))));
   }
@@ -3716,6 +3757,7 @@
     await wait(reduceMotion ? 0 : won ? 1000 : 300);
     if (won) { const c = club(r.clubId); await showScene('parade', `${c.name} parade the ${D.LEAGUES[r.league].name} trophy`, { p: c.p, s: c.s, trophy: { type: 'league', name: D.LEAGUES[r.league].name, league: r.league } }); }
     if (S.phone) { const k = S.phone; S.phone = null; await phoneCall(k); }
+    await playDueTournaments();
     renderDesk(); renderShapes(); renderCard(); floatDelta(0);
     busy = false; announce();
   }
@@ -3732,6 +3774,7 @@
     await wait(reduceMotion ? 0 : won ? 1000 : 300);
     if (won) { const c = f.type === 'world' ? null : club(f.clubId); await showScene('parade', `${c ? c.name : nationBy(f.nation).name} parade the ${f.name}`, { p: c ? c.p : '#1e3a8a', s: c ? c.s : '#fcd34d', trophy: { type: f.type, name: f.name, league: f.league, country: f.country } }); }
     if (S.phone) { const k = S.phone; S.phone = null; await phoneCall(k); }
+    await playDueTournaments();
     renderDesk(); renderShapes(); renderCard(); floatDelta(0);
     busy = false; announce();
   }

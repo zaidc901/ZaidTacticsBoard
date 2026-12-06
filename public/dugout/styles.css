@@ -1268,3 +1268,4 @@ dialog b { color: var(--ink); }
 .memo.intl.wc .race-st { background: #ffffff12; color: #f8fafc; border-color: #ffffff26; } .memo.intl.wc .race-st.on { background: #f4c430; color: #1a1200; }
 @media (max-width: 560px) { .wc-hero { gap: 10px; } .wc-trophy svg { width: 54px; height: auto; } .wc-trophy.small { display: none; } }
 @media (prefers-reduced-motion: reduce) { .wc-trophy, .wc .wc-glow, .wc-ball { animation: none; } }
+.tk-lines li.tk-old { animation: none; opacity: .6; }

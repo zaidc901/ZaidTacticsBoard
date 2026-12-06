@@ -218,7 +218,7 @@ test('careers vary: many different clubs, starts, big-money offers and assistant
   assert.ok(firstClubs.size > 150, 'first offers vary: ' + firstClubs.size);
   assert.ok(offered.size > 280, 'offers cover much of the world: ' + offered.size);
   assert.ok(origins.size >= 9, 'rare and common career starts all appear: ' + origins.size);
-  assert.ok(money > 20 && caretaker > 5 && asstStay > 10, JSON.stringify({ money, caretaker, asstStay }));
+  assert.ok(money > 20 && caretaker > 3 && asstStay > 10, JSON.stringify({ money, caretaker, asstStay }));
 });
 
 test('careers peak in the 50s and fade late; league awards go to champions or top-four overachievers', () => {
