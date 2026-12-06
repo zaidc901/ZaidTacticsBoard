@@ -45,6 +45,7 @@
     ownGrowth: 0.3,      // your own club: extra squad growth every season from the owner's investment
     build: { title: 2, over: 1, under: -0.8, cap: 10 }, // a club you lift raises its own level: titles and overachieving stick, slumps wear it off
     repCapBig: 28,       // top-flight titles in the big leagues and continental cups: the one route to the very top of REP
+    over: { per: 0.7, cap: 10 }, // overachievement points: places above the board's target, times league prestige (a 20-point title league gives up to 10 a season)
     caretakerChance: 0.35, // only after the club has a poor season, so it stays rare
     rivalAsst: 0.3, onlineUnder: 0.35 /* online: after a sacking, a staff job under the other player (if their REP is higher) */, // chance your rival starts as your assistant when you take a head job
     rivalOld: 0.15, rivalOldMax: 2, // chance he takes over the club you just left (once per move), and at most this many times a career
@@ -240,7 +241,10 @@
   }
   const trophyTotal = list => (list || []).reduce((a, t) => a + trophyPts(t), 0);
   // Who won the rivalry: peak REP plus trophy points (a big title is worth a few points of REP).
-  const rivalryScore = (peak, list) => (peak || 0) + trophyTotal(list) * 0.2;
+  const rivalryScore = (peak, list, over = 0) => (peak || 0) + (trophyTotal(list) + (over || 0)) * 0.2;
+  // Overachievement: finishing above the board's target counts like trophy points, so a Leeds side tipped 17th that finishes 2nd is rewarded.
+  const overPts = (L, exp, rank) => { const gap = Math.round(exp) - rank; return gap > 0 ? Math.round(Math.min(BAL.over.cap, gap * BAL.over.per) * lgPrestige(L) * 10) / 10 : 0; };
+  const overTotal = () => Math.round(S.over || 0);
   // ---------- World seed ----------
   // An optional random world: a seed reshuffles the pecking order and deals out storylines (fallen giants, takeovers,
   // crises, booming leagues...) that change what each job means. The same seed always builds the same world.
@@ -1223,6 +1227,7 @@
 
     // Reputation & board trust
     const perf = (exp - rank) / (L.size - 1) * 12;
+    if (!assistant) { const op = overPts(L, exp, rank); if (op > 0) { S.over = Math.round(((S.over || 0) + op) * 10) / 10; (S.overLog = S.overLog || []).push({ age: S.mgr.age, clubId: c.id, league: c.league, exp: Math.round(exp), pos: rank, pts: op }); } }
     // REP reacts to what happens: big moments move it a lot, in both directions, scaled by the league's prestige.
     let dRep;
     if (assistant) dRep = 1.9 * bg.learn * clamp((62 - S.mgr.rep) / 14, 0, 1); // learning on the staff tops out
@@ -1462,7 +1467,7 @@
       }
       R.news = line; return;
     }
-    const won = [];
+    const won = []; R.over = Math.round(((R.over || 0) + overPts(RL, ex, rank)) * 10) / 10;
     if (rank === 1) won.push({ type: 'league', name: RL.name, league: rc.league });
     if (rnd() < (rank <= 3 ? BAL.rivalCup[0] : BAL.rivalCup[1])) won.push({ type: 'cup', name: A.CUPS[RL.c] || 'Cup', league: rc.league, country: RL.c });
     if ((RL.top || RL.cont) && rank <= 3 && rc.q >= 84 && rnd() < BAL.rivalCont + (rc.q - 84) * 0.01) won.push({ type: 'continental', name: A.isSouth(RL.c) ? 'Copa Libertadores' : 'Champions League' });
@@ -1652,7 +1657,7 @@
   function legacy() {
     const trophyScore = trophyTotal(S.trophies);
     const goalScore = (S.goals || []).filter(g => g.done).reduce((a, g) => a + GOAL_REWARD[g.tier], 0);
-    const score = Math.round(trophyScore + S.mgr.peak * 2 + S.totals.W / 10 + S.promotions * 4 + goalScore + (S.speech ? S.speech.bonus : 0));
+    const score = Math.round(trophyScore + (S.over || 0) + S.mgr.peak * 2 + S.totals.W / 10 + S.promotions * 4 + goalScore + (S.speech ? S.speech.bonus : 0));
     const titles = careerTitles();
     return { score, title: titles[0].title, blurb: titles[0].blurb, also: titles.slice(1, 3).map(t => t.title) };
   }
@@ -2177,7 +2182,7 @@
     const lastRow = [...S.rows].reverse().find(r => r.table && r.table.length); const lt = lastRow && lastRow.table[lastRow.table.length - 1];
     const row = S.rows[S.rows.length - 1];
     return {
-      t: S.rows.length, name: fullName(S.mgr), nation: S.mgr.nation, look: S.mgr.look, rep: S.mgr.rep, peak: S.mgr.peak, age: S.mgr.age,
+      t: S.rows.length, name: fullName(S.mgr), nation: S.mgr.nation, look: S.mgr.look, rep: S.mgr.rep, peak: S.mgr.peak, age: S.mgr.age, over: S.over || 0,
       clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, done: !!S.done,
       trophies: S.trophies.map(t => ({ type: t.type, name: t.name, age: t.age, league: t.league, country: t.country, nation: t.nation, clubId: t.clubId, club: t.clubId && clubBase(t.clubId) ? club(t.clubId).name : '' })),
       stats: careerStats(), live: liveInfo(), recent: recentSeasons(),
@@ -2239,7 +2244,7 @@
     if (!p) return;
     const clubId = p.clubId || (p.path && p.path.length ? p.path[p.path.length - 1].clubId : null);
     S.custom = { ...(p.custom || {}), ...(S.custom || {}) };
-    S.rival = { ...(S.rival && S.rival.online ? S.rival : {}), online: true, name: p.name, nation: p.nation, look: p.look, rep: p.rep, peak: p.peak, clubId: clubId && clubBase(clubId) ? clubId : null, role: p.role || 'head',
+    S.rival = { ...(S.rival && S.rival.online ? S.rival : {}), online: true, name: p.name, nation: p.nation, look: p.look, rep: p.rep, peak: p.peak, over: p.over || 0, clubId: clubId && clubBase(clubId) ? clubId : null, role: p.role || 'head',
       trophies: p.trophies || [], stats: p.stats || null, live: p.live || null, recent: p.recent || [], path: (p.path || []).filter(x => clubBase(x.clubId)), seasons: p.seasons || [], last: p.last, news: p.done ? `${p.name} has retired.` : (p.news || ''), done: !!p.done, talent: 0, peakAge: 99 };
   }
   // The shared world: club changes travel with a turn stamp, and the newest one wins.
@@ -2757,7 +2762,7 @@
         p.path.length > 6 ? h('small', { class: 'muted' }, `+${p.path.length - 6} earlier clubs`) : null));
     return h('div', { class: 'rv-pop', role: 'region', 'aria-label': 'You compared with your rival' },
       R.online ? liveEl(R) : null,
-      h('div', { class: 'rvc-score' }, row('REP now', Math.round(mine.rep), Math.round(theirs.rep)), row('Peak REP', Math.round(mine.peak), Math.round(theirs.peak)), row('Trophies', mine.cups.length, theirs.cups.length), row('Trophy points', trophyTotal(mine.cups), trophyTotal(theirs.cups)), row('League titles', mine.titles, theirs.titles), row('Continental & world', mine.majors, theirs.majors), row('Clubs', new Set(mine.path.map(x => x.clubId)).size, new Set(theirs.path.map(x => x.clubId)).size)),
+      h('div', { class: 'rvc-score' }, row('REP now', Math.round(mine.rep), Math.round(theirs.rep)), row('Peak REP', Math.round(mine.peak), Math.round(theirs.peak)), row('Trophies', mine.cups.length, theirs.cups.length), row('Trophy points', trophyTotal(mine.cups), trophyTotal(theirs.cups)), row('Overachievement', overTotal(), Math.round(R.over || 0)), row('League titles', mine.titles, theirs.titles), row('Continental & world', mine.majors, theirs.majors), row('Clubs', new Set(mine.path.map(x => x.clubId)).size, new Set(theirs.path.map(x => x.clubId)).size)),
       withChart && S.rows.length ? h('div', { class: 'rvc-chart' }, h('div', { class: 'rvc-legend' }, h('small', {}, 'REP season by season'), h('span', { class: 'you' }, 'You'), h('span', { class: 'them' }, R.name)), h('div', { class: 'sx-chart', html: repSvg(520, 170, 1) })) : null,
       h('div', { class: 'rvc-sides' }, side(mine, 'me'), side(theirs, 'them')));
   }
@@ -4239,7 +4244,7 @@
     // The press conference: badges of the clubs that remember you fondly.
     await showScene('farewell', fond.length ? `One last press conference. ${fond.length === 1 ? club(fond[0].id).name + ' sent' : fond.length + ' of your old clubs sent'} their badges.` : 'One last press conference.', { clubs: fond.map(v => v.id), tie: best ? best.p : '#7c3aed' });
     // The speech: three lines, and the room reacts to each.
-    const R = S.rival; const rv = R && R.name ? R.name.split(' ')[0] : null; const beat = R ? rivalryScore(S.mgr.peak, S.trophies) > rivalryScore(R.peak, R.trophies) : false;
+    const R = S.rival; const rv = R && R.name ? R.name.split(' ')[0] : null; const beat = R ? rivalryScore(S.mgr.peak, S.trophies, S.over) > rivalryScore(R.peak, R.trophies, R.over) : false;
     const firstHead = V.slice().sort((a, b) => a.first - b.first)[0];
     const lines = [
       ['Open with…', [
@@ -4657,6 +4662,13 @@
       h('div', { class: 'mark-list' }, list.map(([id, l]) => { const c = club(id); const hated = l.k === 'hated'; const [ico, nm, what] = hated ? ['😡', 'The ultras hate you', 'turned the ultras against you'] : LEGACY[l.k];
         return h('div', { class: 'mark-row' + (hated ? ' hated' : '') }, shield(c, 34), h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, `You ${what}${l.age ? `, age ${l.age}` : ''}.`)), h('span', { class: 'mark-tag' }, (l.statue ? '🗿 ' : ico + ' ') + nm + (l.statue ? ' · statue' : ''))); })));
   }
+  // Beat the odds: the seasons you finished furthest above the board's target, with the points they earned.
+  function overEl() {
+    const log = (S.overLog || []).filter(o => o.pts >= 1 && clubBase(o.clubId)); if (!log.length) return null;
+    const top = log.slice().sort((x, y) => y.pts - x.pts).slice(0, 4);
+    return h('section', { class: 'sx-card sx-over' }, h('div', { class: 'sx-head' }, h('b', {}, 'Beat the odds'), h('small', {}, `+${overTotal()} overachievement points · counted like trophy points`)),
+      h('div', { class: 'over-list' }, top.map(o => { const c = club(o.clubId); return h('div', { class: 'over-row' }, shield(c, 26), h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, `Age ${o.age} · tipped ${ordinal(o.exp)}, finished ${ordinal(o.pos)}`)), h('em', {}, '+' + (Math.round(o.pts * 10) / 10))); })));
+  }
   function showSummary() {
     show('s-summary');
     if (S.online && ONL.room && otherProfile()) adoptRival(otherProfile()); // the other player's latest career
@@ -4684,16 +4696,16 @@
     const sumStat = (label, value) => h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, String(value)));
     const winp = t.P ? Math.round(t.W / t.P * 100) + '%' : '—';
     const R = S.rival;
-    const meScore = rivalryScore(m.peak, S.trophies), rvScore = R ? rivalryScore(R.peak, R.trophies) : 0;
+    const meScore = rivalryScore(m.peak, S.trophies, S.over), rvScore = R ? rivalryScore(R.peak, R.trophies, R.over) : 0;
     // Online: the other player's whole career next to yours.
     const duel = !!(S.online && R && R.online && R.stats);
     const X = duel ? R.stats : null; const rnm = R ? R.name.split(' ')[0] : '';
     const duelCard = () => {
       const h2hW = S.rows.filter(r => r.h2h === 'win').length, h2hL = S.rows.filter(r => r.h2h === 'loss').length;
       const rows = [['Seasons', seasons, X.seasons], ['Games', t.P, X.P], ['Wins', t.W, X.W], ['Win %', t.P ? Math.round(t.W / t.P * 100) : 0, X.P ? Math.round(X.W / X.P * 100) : 0, '%'],
-        ['Trophy points', trophyTotal(S.trophies), trophyTotal(R.trophies)], ['Trophies', S.trophies.length, R.trophies.length], ['Peak REP', Math.round(m.peak), Math.round(R.peak)], ['Legacy', lg.score, X.legacy], ['Awards', S.awards.length, (X.awards || []).length],
+        ['Trophy points', trophyTotal(S.trophies), trophyTotal(R.trophies)], ['Overachievement', overTotal(), Math.round(R.over || 0)], ['Trophies', S.trophies.length, R.trophies.length], ['Peak REP', Math.round(m.peak), Math.round(R.peak)], ['Legacy', lg.score, X.legacy], ['Awards', S.awards.length, (X.awards || []).length],
         ['Clubs', S.stintOrder.length, X.clubs], ['Countries', S.countries.length, X.countries], ['Finished above them', h2hW, h2hL], ...(S.online && S.online.h2h && (S.online.h2h.w + S.online.h2h.d + S.online.h2h.l) ? [['Derbies won', S.online.h2h.w, S.online.h2h.l]] : [])];
-      const lead = rows.slice(0, 8).reduce((a, [, x, y]) => a + (x > y ? 1 : x < y ? -1 : 0), 0);
+      const lead = rows.slice(0, 9).reduce((a, [, x, y]) => a + (x > y ? 1 : x < y ? -1 : 0), 0);
       return h('section', { class: 'sx-card sx-duel' },
         h('div', { class: 'sx-head' }, h('b', {}, 'Head to head'), h('span', { class: 'vs-mid ' + (meScore >= rvScore ? 'up' : 'down') }, meScore >= rvScore ? 'You won the rivalry' : `${rnm} won the rivalry`)),
         h('div', { class: 'duel-top' },
@@ -4717,7 +4729,7 @@
             h('div', { class: 'pills' }, natPill(nat), h('span', { class: 'pill phil' }, D.PHILOSOPHIES[m.phil].name), h('span', { class: 'pill' }, m.formation), ORIGIN_INFO[S.origin] ? h('span', { class: 'pill' }, ORIGIN_INFO[S.origin][0] + ' ' + ORIGIN_INFO[S.origin][1]) : null,
               ...(lg.also || []).map(x => h('span', { class: 'pill also-pill' }, x)))),
           h('div', { class: 'sx-badges' }, h('div', { class: 'rep-badge ' + tier(m.peak) }, h('small', {}, 'Peak'), h('b', {}, String(Math.round(m.peak)))), h('div', { class: 'legacy-score' }, h('small', {}, 'Legacy'), h('b', {}, String(lg.score))))),
-        h('div', { class: 'sx-ribbon' }, [['Seasons', seasons], ['Games', t.P], ['Wins', t.W], ['Win %', winp], ['Trophies', S.trophies.length], ['Trophy pts', trophyTotal(S.trophies)], ['Clubs', S.stintOrder.length], ['Countries', S.countries.length]]
+        h('div', { class: 'sx-ribbon' }, [['Seasons', seasons], ['Games', t.P], ['Wins', t.W], ['Win %', winp], ['Trophies', S.trophies.length], ['Trophy pts', trophyTotal(S.trophies)], ['Overachieved', overTotal()], ['Clubs', S.stintOrder.length]]
           .map(([k, v]) => h('div', {}, h('b', {}, String(v)), h('small', {}, k))))),
       duel && !R.done ? h('section', { class: 'sx-card sx-live', id: 'sx-live' }, liveEl(R)) : null,
       duel ? duelCard() : null,
@@ -4727,6 +4739,7 @@
         h('section', { class: 'sx-card sx-cabinet them' }, h('div', { class: 'sx-head' }, h('b', {}, `${rnm}'s trophy cabinet`), h('small', {}, `${R.trophies.length} troph${R.trophies.length === 1 ? 'y' : 'ies'} · ${(X.awards || []).length} award${(X.awards || []).length === 1 ? '' : 's'}`)), shelf(R.trophies, X.awards || [], `${rnm}'s cabinet stayed empty.`)))
       : h('section', { class: 'sx-card sx-cabinet' }, h('div', { class: 'sx-head' }, h('b', {}, 'Trophy cabinet'), h('small', {}, `${S.trophies.length} troph${S.trophies.length === 1 ? "y" : "ies"} · ${S.awards.length} award${S.awards.length === 1 ? "" : "s"}`)),
         shelf(S.trophies, S.awards, 'The cabinet stayed empty. There is always next career.')),
+      overEl(),
       worldMarkEl(),
       S.weekly && S.done ? weeklyBoardEl(S.weekly) : null,
       h('div', { class: 'sx-grid' + (R && !duel ? '' : ' solo') }, h('div', { class: 'sx-col' },
@@ -4869,7 +4882,7 @@
     x.fillStyle = '#ffffff12'; x.fillRect(0, H - 36, W, 36);
     x.fillStyle = '#94a3b8'; x.font = font(700, 17); x.fillText('zaidtacticsboard.com/dugout' + (S.weekly ? ` · Seed of the week ${S.weekly}` : S.world ? ` · World ${S.world.seed}` : ''), 64, H - 12);
     x.textAlign = 'right';
-    const rivalLine = R ? (rivalryScore(m.peak, S.trophies) >= rivalryScore(R.peak, R.trophies) ? `Beat rival ${R.name}` : `Lost the rivalry to ${R.name}`) : (() => { const n = S.world && S.world.legacy ? Object.values(S.world.legacy).filter(l => l.k !== 'hated').length : 0; return n ? `🗿 Remembered at ${n} club${n === 1 ? '' : 's'}` : `${(S.careerAch || []).length} achievements`; })();
+    const rivalLine = R ? (rivalryScore(m.peak, S.trophies, S.over) >= rivalryScore(R.peak, R.trophies, R.over) ? `Beat rival ${R.name}` : `Lost the rivalry to ${R.name}`) : (() => { const n = S.world && S.world.legacy ? Object.values(S.world.legacy).filter(l => l.k !== 'hated').length : 0; return n ? `🗿 Remembered at ${n} club${n === 1 ? '' : 's'}` : `${(S.careerAch || []).length} achievements`; })();
     x.fillText(fit(rivalLine, S.world ? 430 : 560), W - 64, H - 12); x.textAlign = 'left';
     return new Promise(res => cv.toBlob(res, 'image/png'));
   }
@@ -4880,7 +4893,7 @@
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) { /* fonts optional */ } }
     const m = S.mgr; const R = S.rival; const X = R.stats || {}; const lg = S.legacy || legacy(); const t = S.totals;
     const seasons = S.rows.reduce((a, r2) => a + (r2.seasons || 0), 0); const rnm = R.name.split(' ')[0];
-    const meScore = rivalryScore(m.peak, S.trophies), rvScore = rivalryScore(R.peak, R.trophies); const iWon = meScore >= rvScore;
+    const meScore = rivalryScore(m.peak, S.trophies, S.over), rvScore = rivalryScore(R.peak, R.trophies, R.over); const iWon = meScore >= rvScore;
     const ME = '#5eead4', TH = '#f87171';
     const font = (w, sz, fam = 'Inter, system-ui, -apple-system, sans-serif') => `${w} ${sz}px "Twemoji Country Flags", ${fam}`;
     const serif = 'Georgia, "Times New Roman", serif';
@@ -4920,7 +4933,7 @@
     x.textAlign = 'left';
     // Head-to-head rows
     const h2hW = S.rows.filter(r2 => r2.h2h === 'win').length, h2hL = S.rows.filter(r2 => r2.h2h === 'loss').length; const dh = S.online.h2h || { w: 0, d: 0, l: 0 };
-    const rows = [['Trophy points', trophyTotal(S.trophies), trophyTotal(R.trophies)], ['Trophies', S.trophies.length, R.trophies.length], ['Peak REP', Math.round(m.peak), Math.round(R.peak || 0)], ['Legacy', lg.score, X.legacy || 0], ['Wins', t.W, X.W || 0],
+    const rows = [['Trophy points', trophyTotal(S.trophies), trophyTotal(R.trophies)], ['Overachievement', overTotal(), Math.round(R.over || 0)], ['Trophies', S.trophies.length, R.trophies.length], ['Peak REP', Math.round(m.peak), Math.round(R.peak || 0)], ['Legacy', lg.score, X.legacy || 0], ['Wins', t.W, X.W || 0],
       ['Win %', t.P ? Math.round(t.W / t.P * 100) : 0, X.P ? Math.round(X.W / X.P * 100) : 0, '%'], ['Seasons', seasons, X.seasons || 0], ['Clubs', S.stintOrder.length, X.clubs || 0],
       ...(dh.w + dh.d + dh.l ? [['Derbies won', dh.w, dh.l]] : [['Finished above', h2hW, h2hL]])].filter(r2 => r2[1] || r2[2]); // a 0–0 row says nothing
     const RH = 40, top = 532;
