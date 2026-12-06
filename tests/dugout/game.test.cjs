@@ -718,3 +718,32 @@ test('online careers start on the same REP whatever your route in', () => {
   reps.forEach(r => assert.deepEqual(r, reps[0], 'same starting REP online'));
   G.newCareer({ k: 1, origin: 'legend' }); assert.equal(G.state.mgr.rep, reps[0][0] + 6, 'solo legends still start higher');
 });
+
+test('random worlds: a seed always builds the same world, seeds differ, and the default world is untouched', () => {
+  const { G, D } = load();
+  assert.equal(JSON.stringify(G.makeWorld('ROSSO-7341')), JSON.stringify(G.makeWorld('ROSSO-7341')), 'same seed, same world');
+  const sigs = new Set(); for (let i = 0; i < 40; i++) { const w = G.makeWorld('SEED-' + i); sigs.add(w.items.map(x => x.k + (x.clubId || x.league || x.nat || '')).join('|')); assert.ok(w.items.length >= 6 && w.items.length <= 8, 'six to eight stories'); }
+  assert.ok(sigs.size >= 38, 'different seeds, different worlds');
+  G.newCareer({ k: 1, phil: 'press', nation: 'ENG' }); assert.equal(G.state.world, undefined, 'default world by default');
+  G.newCareer({ k: 1, phil: 'press', nation: 'ENG', world: 'ferro-0042' }); const w = G.state.world;
+  assert.equal(w.seed, 'FERRO-0042'); assert.ok(G.state.worldDue, 'the briefing is due');
+  // A fallen giant really is down a division, and its storyline is still there after ten seasons of drift.
+  const fallen = Object.keys(w.tags).find(id => w.tags[id].k === 'fallen');
+  if (fallen) { const base = D.CLUBS.find(c => c.id === fallen); assert.equal(G.club(fallen).league, D.LEAGUES[base.league].down, 'relegated'); }
+  const tk = Object.keys(w.tags).find(id => w.tags[id].k === 'takeover');
+  const q0 = tk ? G.club(tk).q : 0; for (let i = 0; i < 10; i++) G.worldTick();
+  if (tk) assert.ok(G.club(tk).q > q0 + 5, 'a takeover club keeps growing');
+  assert.equal(w.y, 10); assert.ok(w.shocks.every(s => s.at > 10 || s.done), 'shocks fire on schedule');
+});
+
+test('random-world careers finish cleanly and stay about as hard as the default world', () => {
+  const { G } = load();
+  const run = world => { let leg = 0; for (let n = 0; n < 120; n++) { G.newCareer({ pace: 'normal', phil: ['press', 'possession', 'direct'][n % 3], nation: ['ENG', 'ESP', 'GER', 'ITA', 'BRA'][n % 5], world: world ? 'TEST-' + n : null });
+    for (let s = 0; !G.state.done && s < 150; s++) { const p = G.state.pending; let i = 0;
+      if (p.kind === 'event' || p.kind === 'final') i = Math.random() < 0.5 ? 0 : 1;
+      else { const j = p.cards.map((c, k) => (c.type === 'retire' ? -1 : k)).filter(k => k >= 0); i = j[Math.floor(Math.random() * j.length)]; }
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance(); }
+    assert.ok(G.state.done, 'career ends'); leg += G.legacy().score; } return leg / 120; };
+  const a = run(false), b = run(true);
+  assert.ok(Math.abs(b - a) / a < 0.12, `legacy ${a.toFixed(0)} vs ${b.toFixed(0)}`);
+});

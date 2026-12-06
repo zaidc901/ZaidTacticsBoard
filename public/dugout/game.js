@@ -105,7 +105,16 @@
   };
   const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   const nationBy = code => D.NATIONS.find(n => n.code === code);
-  const clubBase = id => D.CLUBS.find(c => c.id === id) || (S && S.custom && S.custom[id]);
+  const clubRaw = id => D.CLUBS.find(c => c.id === id) || (S && S.custom && S.custom[id]);
+  // A random world moves each club's base level; the result is cached until the world changes.
+  let WB = {}, WBkey = null;
+  const clubBase = id => {
+    const w = S && S.world; if (!w) return clubRaw(id);
+    const key = w.seed + '|' + w.ver; if (WBkey !== key) { WB = {}; WBkey = key; }
+    if (WB[id]) return WB[id];
+    const b = clubRaw(id); if (!b) return b; const d = b.own ? 0 : w.base[id] || 0;
+    return (WB[id] = d ? { ...b, q: clamp(Math.round((b.q + d) * 10) / 10, 30, 96) } : b);
+  };
   const money = m => m >= 1 ? '€' + (m >= 10 ? Math.round(m) : m.toFixed(1)) + 'M' : '€' + Math.round(m * 1000) + 'K';
   const tier = rep => rep >= 80 ? 'gold' : rep >= 65 ? 'silver' : 'bronze';
   const tierName = rep => ({ gold: 'Elite', silver: 'Established', bronze: 'Up-and-coming' })[tier(rep)];
@@ -206,7 +215,7 @@
   const LEAGUE_PRESTIGE = { ENG1: 1, ESP1: 0.95, ITA1: 0.85, GER1: 0.8, FRA1: 0.7, POR1: 0.5, BRA1: 0.5, NED1: 0.48, ARG1: 0.45, TUR1: 0.38, BEL1: 0.35, KSA1: 0.32, MEX1: 0.32, SCO1: 0.3, USA1: 0.3,
     GRE1: 0.28, AUT1: 0.26, SUI1: 0.25, DEN1: 0.25, CZE1: 0.25, CRO1: 0.25, COL1: 0.25, JPN1: 0.25, UKR1: 0.24, SRB1: 0.22, POL1: 0.22, URU1: 0.22, ECU1: 0.22, NOR1: 0.2, SWE1: 0.2, CHI1: 0.2, KOR1: 0.2, EGY1: 0.2, MAR1: 0.2, AUS1: 0.15,
     ENG2: 0.3, GER2: 0.22, ESP2: 0.2, ITA2: 0.2, FRA2: 0.15, BRA2: 0.15, ENG3: 0.12, GER3: 0.08, ESP3: 0.07, ITA3: 0.07, FRA3: 0.06, ENG4: 0.06 };
-  const lgPrestige = L => { if (!L) return 0.3; const k = Object.keys(D.LEAGUES).find(x => D.LEAGUES[x] === L); return LEAGUE_PRESTIGE[k] != null ? LEAGUE_PRESTIGE[k] : clamp((L.hi - 45) / 70, 0.05, 0.4); };
+  const lgPrestige = L => { if (!L) return 0.3; const k = Object.keys(D.LEAGUES).find(x => D.LEAGUES[x] === L); const wm = (S && S.world && S.world.lg[k]) || 1; return (LEAGUE_PRESTIGE[k] != null ? LEAGUE_PRESTIGE[k] : clamp((L.hi - 45) / 70, 0.05, 0.4)) * wm; }; // a random world can boom or sink a league
   // International tournaments: the World Cup, then the Euros and the Copa América, then the other regional cups.
   const WORLD_PTS = { 'World Cup': [35, 10], 'European Championship': [22, 6.5], 'Copa América': [20, 6] };
   const worldOf = name => WORLD_PTS[name] || [10, 3.5];
@@ -230,6 +239,191 @@
   const trophyTotal = list => (list || []).reduce((a, t) => a + trophyPts(t), 0);
   // Who won the rivalry: peak REP plus trophy points (a big title is worth a few points of REP).
   const rivalryScore = (peak, list) => (peak || 0) + trophyTotal(list) * 0.2;
+  // ---------- World seed ----------
+  // An optional random world: a seed reshuffles the pecking order and deals out storylines (fallen giants, takeovers,
+  // crises, booming leagues...) that change what each job means. The same seed always builds the same world.
+  // Everything goes through the club's base level, so squads drift toward the seeded level, not the real-life one.
+  const WORLD_WORDS = ['ROSSO', 'NORTE', 'FERRO', 'AZUL', 'VERDE', 'LUNA', 'SOLE', 'NEGRO', 'BLANCO', 'ORO', 'PIETRA', 'FIUME', 'TORRE', 'VENTO', 'FUEGO', 'MARE', 'STELLA', 'NEVE', 'TUONO', 'ALBA'];
+  const worldCode = (r = Math.random) => `${WORLD_WORDS[Math.floor(r() * WORLD_WORDS.length)]}-${String(Math.floor(r() * 10000)).padStart(4, '0')}`;
+  const normSeed = s => String(s || '').trim().toUpperCase().replace(/\s+/g, '-').replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+  // Each storyline: who it can land on, what it does to the club, and what it means if you manage there.
+  // grow: change to the club's level each season between from and to (world seasons). bud: budget multiplier. pat: how fast the board loses patience (1 normal, 2 twice as fast).
+  const STORY = {
+    fallen:   { icon: '🏚️', name: 'Fallen giant', tone: '#f97316', fx: 'fall' },
+    takeover: { icon: '💰', name: 'Takeover', tone: '#eab308', fx: 'coins', bud: 1.6, pat: 1.6 },
+    crisis:   { icon: '📉', name: 'Financial crisis', tone: '#ef4444', fx: 'crash' },
+    sleeping: { icon: '😴', name: 'Sleeping giant', tone: '#818cf8', fx: 'zzz', bud: 1.5 },
+    academy:  { icon: '🌱', name: 'Golden generation', tone: '#22c55e', fx: 'sprout' },
+    over:     { icon: '🚀', name: 'Overachievers', tone: '#38bdf8', fx: 'rocket' },
+    ageing:   { icon: '⏳', name: 'Ageing squad', tone: '#a8a29e', fx: 'hourglass' },
+    derby:    { icon: '⚔️', name: 'Bitter derby', tone: '#f43f5e', fx: 'clash' },
+    sacker:   { icon: '🪓', name: 'Sacking machine', tone: '#dc2626', fx: 'axe', bud: 1.25, pat: 2 },
+    loyal:    { icon: '💙', name: 'Loyal club', tone: '#3b82f6', fx: 'heart', bud: 0.75 },
+    deduction:{ icon: '⛔', name: 'Points deduction', tone: '#e11d48', fx: 'stamp' },
+    stadium:  { icon: '🏗️', name: 'New stadium', tone: '#f59e0b', fx: 'crane' },
+    boom:     { icon: '🌍', name: 'League boom', tone: '#14b8a6', fx: 'globe' },
+    decline:  { icon: '🥀', name: 'League in decline', tone: '#94a3b8', fx: 'wilt' },
+    dynasty:  { icon: '👑', name: 'Dynasty', tone: '#fbbf24', fx: 'crown' },
+    open:     { icon: '⚖️', name: 'Open era', tone: '#a78bfa', fx: 'scales' },
+    natgen:   { icon: '🌟', name: 'Golden generation', tone: '#facc15', fx: 'flag' },
+  };
+  const storyOf = id => (S && S.world && id ? S.world.tags[id] || null : null);
+  const worldY = () => (S && S.world ? S.world.y : 0);
+  // How the world bends a club's budget this season.
+  function worldBudget(c) {
+    const w = S && S.world; if (!w || !c) return 1;
+    let m = w.lg[c.league] && w.lg[c.league] > 1 ? 1.3 : 1;
+    const t = storyOf(c.id); if (!t) return m;
+    if (t.k === 'stadium') return m * (worldY() - t.from < 2 ? 0.8 : 1.5);
+    return m * (STORY[t.k].bud || 1);
+  }
+  // Points deductions hit the first season of the storyline: ten points is about three goals of strength over a season.
+  const worldPenalty = c => { const t = storyOf(c.id); return t && t.k === 'deduction' && worldY() === t.from ? 3.2 : 0; };
+  // Your own club's squad, season by season: an academy keeps producing, a club in crisis keeps selling.
+  const worldGrowth = c => { const t = storyOf(c.id); return !t ? 0 : t.k === 'academy' ? 0.7 : t.k === 'crisis' && worldY() - t.from < 4 ? -1 : 0; };
+  function addBase(id, d) {
+    const w = S.world; w.base[id] = Math.round(((w.base[id] || 0) + d) * 10) / 10; w.ver += 1;
+    const p = S.clubs[id]; if (p && p.q != null && !(S.job && S.job.clubId === id)) p.q = clamp(p.q + d, 35, 96); // clubs with their own record move too
+  }
+  function makeWorld(code) {
+    const r = seeded('world|' + code); const g = seededGauss('world|' + code + '|g');
+    const pickR = arr => arr[Math.floor(r() * arr.length)];
+    const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const w = { seed: code, ver: 1, y: 0, base: {}, tags: {}, lg: {}, items: [], shocks: [], breaking: [], nat: null, moves: {} };
+    // 1. The pecking order: every club moves a little.
+    D.CLUBS.forEach(c => { w.base[c.id] = clamp(Math.round(g() * 1.8 * 10) / 10, -4, 4); });
+    const q = c => c.q + (w.base[c.id] || 0); const L = c => D.LEAGUES[c.league];
+    const used = new Set(); const take = (c, tag) => { used.add(c.id); w.tags[c.id] = { from: 0, ...tag }; };
+    const free = f => shuffle(D.CLUBS.filter(c => !used.has(c.id) && f(c)));
+    const has = k => !!D.LEAGUES[k];
+    // 2. One or two world twists.
+    const twists = shuffle(['boom', 'decline', r() < 0.5 ? 'dynasty' : 'open', 'natgen']).slice(0, r() < 0.5 ? 1 : 2);
+    twists.forEach(k => {
+      if (k === 'boom') { const lk = pickR(['KSA1', 'USA1', 'TUR1', 'POR1', 'NED1', 'BRA1', 'MEX1'].filter(has)); if (!lk) return; w.lg[lk] = 1.45; D.CLUBS.filter(c => c.league === lk).forEach(c => { w.base[c.id] += 3; }); w.items.push({ k, league: lk }); }
+      if (k === 'decline') { const lk = pickR(['ITA1', 'GER1', 'FRA1', 'ESP1'].filter(has)); if (!lk) return; w.lg[lk] = 0.82; D.CLUBS.filter(c => c.league === lk).forEach(c => { w.base[c.id] -= 2; }); w.items.push({ k, league: lk }); }
+      if (k === 'dynasty') { const lk = pickR(['ENG1', 'ESP1', 'GER1', 'ITA1', 'FRA1'].filter(has)); const top = D.CLUBS.filter(c => c.league === lk).sort((a, b) => q(b) - q(a))[0]; if (!top) return; w.base[top.id] += 4; take(top, { k }); w.items.push({ k, clubId: top.id, league: lk }); }
+      if (k === 'open') { D.CLUBS.filter(c => L(c).top && q(c) > 83).forEach(c => { w.base[c.id] -= (q(c) - 83) * 0.6; }); w.items.push({ k }); }
+      if (k === 'natgen') { const n = pickR(D.NATIONS.filter(x => x.q >= 70 && x.q <= 84)); if (!n) return; w.nat = n.code; w.items.push({ k, nat: n.code }); }
+    });
+    // 3. Five or six club storylines.
+    const PICKS = {
+      fallen: () => free(c => L(c).top && L(c).down && q(c) >= 72 && q(c) <= 84)[0],
+      takeover: () => free(c => (L(c).top && q(c) >= 58 && q(c) <= 71) || (L(c).up && L(c).down && q(c) >= 55))[0],
+      crisis: () => free(c => L(c).top && q(c) >= 80)[0],
+      sleeping: () => free(c => !L(c).top && L(c).up && q(c) >= 44 && q(c) <= 64)[0],
+      academy: () => free(c => q(c) >= 60 && q(c) <= 82)[0],
+      over: () => free(c => L(c).top && q(c) >= 62 && q(c) <= 72)[0],
+      ageing: () => free(c => L(c).top && q(c) >= 82)[0],
+      derby: () => { const a = free(c => L(c).top && q(c) >= 62)[0]; if (!a) return null; const b = free(c => c.league === a.league && c.id !== a.id && Math.abs(q(c) - q(a)) <= 8)[0]; return b ? [a, b] : null; },
+      sacker: () => free(c => q(c) >= 70)[0],
+      loyal: () => free(c => q(c) >= 55 && q(c) <= 72)[0],
+      deduction: () => free(c => L(c).down && q(c) >= 58 && q(c) <= 76)[0],
+      stadium: () => free(c => q(c) >= 58 && q(c) <= 78)[0],
+    };
+    const n = 5 + (r() < 0.5 ? 1 : 0);
+    for (const k of shuffle(Object.keys(PICKS))) {
+      if (w.items.filter(x => STORY[x.k] && !['boom', 'decline', 'dynasty', 'open', 'natgen'].includes(x.k)).length >= n) break;
+      const c = PICKS[k](); if (!c) continue;
+      if (k === 'derby') { take(c[0], { k, mate: c[1].id }); take(c[1], { k, mate: c[0].id }); w.items.push({ k, clubId: c[0].id, mate: c[1].id }); continue; }
+      const base0 = q(c); const tag = { k };
+      if (k === 'fallen') { const dn = D.LEAGUES[L(c).down]; w.moves[c.id] = { league: L(c).down, q: dn.hi - 1, st: dn.hi + 2 }; }
+      if (k === 'takeover') Object.assign(tag, { grow: 1.8, to: 4 });
+      if (k === 'crisis') { Object.assign(tag, { grow: -1.3, to: 3 }); w.moves[c.id] = { st: base0 - 6 }; }
+      if (k === 'academy') Object.assign(tag, { grow: 0.4, to: 5 });
+      if (k === 'over') { w.base[c.id] += 5; w.moves[c.id] = { st: base0 }; Object.assign(tag, { grow: -1, to: 4 }); }
+      if (k === 'ageing') { w.base[c.id] += 2; Object.assign(tag, { grow: -1.2, to: 5 }); }
+      if (k === 'stadium') Object.assign(tag, { grow: 0.6, from: 0, gFrom: 2, to: 6 });
+      take(c, tag); w.items.push({ k, clubId: c.id });
+    }
+    // 4. One or two shocks later in the career.
+    const SH = shuffle(['takeover', 'collapse', 'homecoming', 'hype']);
+    w.shocks.push({ at: 5 + Math.floor(r() * 4), kind: SH[0] }); if (r() < 0.6) w.shocks.push({ at: 11 + Math.floor(r() * 5), kind: SH[1] });
+    w.name = worldTitle(w, w.items[0]);
+    return w;
+  }
+  // Apply the moves that need a club record (relegations, expectations). Called once the save exists.
+  function applyWorld() { const w = S.world; Object.entries(w.moves || {}).forEach(([id, m]) => setClub(id, m)); w.moves = {}; }
+  const lgName = k => (D.LEAGUES[k] ? D.LEAGUES[k].name : '');
+  // Headline, story and what it means for you, for the briefing and the offer cards.
+  function storyText(it) {
+    const c = it.clubId ? club(it.clubId) : null; const m = it.mate ? club(it.mate) : null; const Ln = c ? league(c).name : lgName(it.league);
+    const nat = it.nat ? nationBy(it.nat) : null;
+    return ({
+      fallen: [`${c && c.name} have fallen`, `Relegated last May. A giant in the ${Ln}, with a furious fanbase.`, 'Win promotion within two seasons: +5 REP. Miss it and the board turns on you.'],
+      takeover: [`${c && c.name} have been bought`, 'New owners with bottomless pockets. They want the top four within three years.', 'Budget ×1.6, but the board loses patience fast. Top four by year three, or you are out.'],
+      crisis: [`${c && c.name} are in crisis`, 'Debts have caught up with them. The best players are being sold.', 'Low expectations: top half counts as a triumph. The squad gets weaker every summer.'],
+      sleeping: [`${c && c.name}: the sleeping giant`, `A huge crowd stuck in the ${Ln}. Years without a good team.`, 'A bigger budget than the division, and +3 REP for every promotion.'],
+      academy: [`${c && c.name}'s golden generation`, 'Their academy has produced its best crop in decades.', 'The squad improves faster every season you stay.'],
+      over: [`${c && c.name} are flying`, 'A small club with a squad far better than its name. It will not last.', 'Low expectations now, but the squad fades every year.'],
+      ageing: [`${c && c.name} are getting old`, 'Champions-level today, but half the squad is over thirty.', 'Strong now, weaker every season unless results keep coming.'],
+      derby: [`${c && c.name} vs ${m && m.name}`, 'The fiercest derby in the game. Neither side forgives a defeat.', 'Finish above them: +REP and board trust. Below them: the board is furious.'],
+      sacker: [`${c && c.name}: the sacking machine`, 'Eleven managers in ten years. The owner has no patience at all.', 'A bigger budget, but the board turns on you twice as fast.'],
+      loyal: [`${c && c.name} never sack anyone`, 'Same board, same values, for fifty years.', 'You can never be sacked there, but the budget is small.'],
+      deduction: [`${c && c.name} docked ten points`, 'Punished for breaking the financial rules, before a ball is kicked.', 'Survive the first season: +3 REP and the fans love you forever.'],
+      stadium: [`${c && c.name} are building a new stadium`, 'Two lean years while it goes up. Then a lot more money.', 'A small budget for two seasons, then ×1.5 and a squad that grows.'],
+      boom: [`The ${Ln} boom`, 'Money is pouring in. Stars want to play there.', 'Its trophies are worth more in this world, and its clubs are stronger and richer.'],
+      decline: [`The ${Ln} in decline`, 'TV money has dried up and the stars are leaving.', 'Its trophies are worth less in this world.'],
+      dynasty: [`The ${c && c.name} dynasty`, `They have won the ${Ln} for years and look unstoppable.`, 'Win that league while they are around: +3 REP.'],
+      open: ['An open era', 'No superclubs this time. Every top league is a dogfight.', 'Titles are spread out: any top-six side can win.'],
+      natgen: [`${nat && nat.name}'s golden generation`, 'Their best group of players ever has come through together.', 'Their national team job could win a World Cup.'],
+    })[it.k] || ['', '', ''];
+  }
+  function worldTitle(w, it) {
+    if (!it) return 'A fresh world';
+    const c = it.clubId ? D.CLUBS.find(x => x.id === it.clubId) : null; const Ln = lgName(it.league);
+    return ({ boom: `The ${Ln} boom`, decline: `The ${Ln} slump`, dynasty: `The ${c && c.name} dynasty`, open: 'The open era', natgen: `The ${(nationBy(it.nat) || {}).name} generation`,
+      fallen: `The fall of ${c && c.name}`, takeover: `The ${c && c.name} takeover`, crisis: `${c && c.name} in crisis`, sleeping: `${c && c.name} awaken`, academy: `${c && c.name}'s kids`,
+      over: `The ${c && c.name} miracle`, ageing: `${c && c.name}'s last dance`, derby: `The ${c && c.short} derby`, sacker: `${c && c.name}'s revolving door`, loyal: `Loyal ${c && c.name}`,
+      deduction: `${c && c.name}'s great escape`, stadium: `${c && c.name}'s new home` })[it.k] || 'A fresh world';
+  }
+  // One season of the world: storylines play out, and the scheduled shocks land.
+  function worldTick() {
+    const w = S && S.world; if (!w) return null;
+    w.y += 1; const y = w.y; const r = seeded(`world|${w.seed}|y${y}`);
+    Object.entries(w.tags).forEach(([id, t]) => { if (t.grow && y > (t.from + (t.gFrom || 0)) && y <= t.from + t.to) addBase(id, t.grow); });
+    w.shocks.filter(s => s.at === y && !s.done).forEach(s => { s.done = true; const it = fireShock(s.kind, r); if (it) { w.items.push(it); w.breaking.push(it); } });
+    // One line of news from around the world.
+    const others = Object.entries(w.tags).filter(([id, t]) => !(S.job && S.job.clubId === id) && t.k !== 'derby' && clubBase(id));
+    if (!others.length) return null;
+    const [id, t] = others[Math.floor(r() * others.length)]; const c = club(id); const qq = Math.round(c.q);
+    return ({
+      takeover: `${c.name} keep spending: the squad is up to ${qq}.`, crisis: `More sales at ${c.name}. The squad is down to ${qq}.`, fallen: `${c.name} are fighting their way back in the ${league(c).name}.`,
+      sleeping: `${c.name} still drawing huge crowds in the ${league(c).name}.`, academy: `Another academy graduate breaks through at ${c.name}.`, over: `${c.name} are coming back to earth (squad ${qq}).`,
+      ageing: `${c.name}'s veterans are slowing down (squad ${qq}).`, sacker: `${c.name} sack another manager.`, loyal: `${c.name}'s board backs its manager again.`, deduction: `${c.name} still feel the ten-point deduction.`,
+      stadium: y - t.from < 2 ? `The cranes are still up at ${c.name}.` : `${c.name}'s new stadium is full every week.`, dynasty: `${c.name} roll on in the ${league(c).name}.`,
+    })[t.k] || null;
+  }
+  function fireShock(kind, r) {
+    const w = S.world; const mine = S.job ? S.job.clubId : null; const freeC = f => D.CLUBS.filter(c => !w.tags[c.id] && c.id !== mine && f(club(c.id)));
+    const pickR = arr => arr[Math.floor(r() * arr.length)];
+    if (kind === 'homecoming') {
+      const old = S.stintOrder.filter(id => id !== mine && clubBase(id) && !clubBase(id).own && S.stints[id] && S.stints[id].role === 'head' && !w.tags[id]);
+      if (old.length) { const id = pickR(old); w.tags[id] = { k: 'takeover', from: w.y, grow: 1.8, to: 4 }; w.callback = id; return { k: 'takeover', clubId: id, shock: 'homecoming' }; }
+      kind = 'takeover';
+    }
+    if (kind === 'takeover') { const c = pickR(freeC(c2 => league(c2).top && c2.q >= 58 && c2.q <= 72)); if (!c) return null; w.tags[c.id] = { k: 'takeover', from: w.y, grow: 1.8, to: 4 }; return { k: 'takeover', clubId: c.id, shock: 'takeover' }; }
+    if (kind === 'collapse') { const c = pickR(freeC(c2 => league(c2).top && c2.q >= 80)); if (!c) return null; addBase(c.id, -3); w.tags[c.id] = { k: 'crisis', from: w.y, grow: -1.5, to: 3 }; return { k: 'crisis', clubId: c.id, shock: 'collapse' }; }
+    if (kind === 'hype') { const lk = pickR(['KSA1', 'USA1', 'TUR1', 'POR1', 'NED1', 'BRA1', 'MEX1'].filter(k => D.LEAGUES[k] && !w.lg[k])); if (!lk) return null; w.lg[lk] = 1.4; D.CLUBS.filter(c => c.league === lk).forEach(c => addBase(c.id, 2.5)); return { k: 'boom', league: lk, shock: 'hype' }; }
+    return null;
+  }
+  // What a storyline does to your season: REP and board trust, on top of the normal verdict.
+  function worldSeason(c, L, rank, tags, job, eff) {
+    const out = { rep: 0, trust: 0, tags: [] }; const w = S.world; if (!w) return out;
+    const t = storyOf(c.id); const sn = job.seasons || 0;
+    if (t) {
+      if (t.k === 'fallen' && sn <= 1 && tags.includes('up')) { out.rep += 5; out.trust += 10; out.tags.push('saviour'); }
+      else if (t.k === 'fallen' && sn === 1 && !tags.includes('up')) out.trust -= 15;
+      if (t.k === 'sleeping' && tags.includes('up')) out.rep += 3;
+      if (t.k === 'takeover' && sn >= 2) { if (L.top ? rank > 4 : !tags.includes('up')) out.trust -= 20; else out.rep += 2; }
+      if (t.k === 'deduction' && worldY() === t.from && L.down && !tags.includes('down')) { out.rep += 3; out.trust += 10; out.tags.push('escape'); }
+      if (t.k === 'derby' && t.mate && club(t.mate).league === c.league) {
+        const theirs = club(t.mate).q + gauss() * BAL.rivalNoise;
+        if (eff > theirs) { out.rep += 1.5; out.trust += 6; out.tags.push('derbywin'); } else { out.trust -= 6; out.tags.push('derbyloss'); }
+      }
+    }
+    if (rank === 1) { const dyn = Object.entries(w.tags).find(([id, x]) => x.k === 'dynasty' && id !== c.id && club(id).league === c.league); if (dyn) { out.rep += 3; out.tags.push('dynastybreak'); } }
+    return out;
+  }
   // Leagues are played against the real clubs in them. Where fewer clubs are listed than the league
   // holds, unnamed sides fill the gaps from the bottom half of the league's range.
   let BY_LEAGUE = null;
@@ -331,6 +525,7 @@
     st.d25 = true; return st;
   }
   let evenStart = false; // set while building an online career
+  let worldNext; // online: the shared world (a seed both players build from), or null for the default world
   function newCareer(spec) {
     const bg = D.BACKGROUNDS[spec.bg] || D.BACKGROUNDS.journeyman;
     const startAge = clamp(spec.age || START_AGE, 30, 45);
@@ -348,6 +543,7 @@
       trophies: [], awards: [], stints: {}, stintOrder: [], usedEvents: [], lastWasEvent: false, pending: null, done: false,
       flags: {}, sackCount: 0, promotions: 0, countries: [], newAch: [], careerAch: [], startedAt: Date.now(),
     };
+    if (spec.world) { S.world = makeWorld(normSeed(spec.world) || worldCode()); WBkey = null; applyWorld(); S.worldDue = true; } // a random world, shown in a briefing before the first offers
     S.goals = pickGoals();
     { const ks = Object.keys(D.PHILOSOPHIES); const sh = ks.slice().sort(() => rnd() - 0.5); S.styleMap = Object.fromEntries(ks.map((k, i) => [k, sh[i]])); }
     S.mgr.signature = S.mgr.phil;
@@ -386,7 +582,7 @@
     const homeK = homeCountries(); const early = S.mgr.age < 48;
     const nationLeagues = Object.entries(D.LEAGUES).filter(([, L]) => homeK.includes(L.c)).map(([k]) => k);
     return D.CLUBS.filter(b => b.q <= maxBase).map(c => club(c.id)).filter(c => c.id !== exclude && c.q >= lo && c.q <= hi)
-      .map(c => ({ c, w: (nationLeagues.includes(c.league) ? (early ? 1.8 : 1.15) : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * ((S.seen || []).includes(c.id) ? 0.3 : 1) * (c.q >= BAL.giantQ ? BAL.giantWeight : 1) * (0.4 + rnd()) }))
+      .map(c => ({ c, w: (nationLeagues.includes(c.league) ? (early ? 1.8 : 1.15) : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * ((S.seen || []).includes(c.id) ? 0.3 : 1) * (c.q >= BAL.giantQ ? BAL.giantWeight : 1) * (storyOf(c.id) ? 1.8 : 1) * (0.4 + rnd()) })) // storyline clubs call more often
       .sort((a, b) => b.w - a.w).map(x => x.c);
   }
   function pickClubs(n, lo, hi, exclude, taken = [], maxBase = Infinity) {
@@ -543,6 +739,8 @@
     else { const c = extra(); if (c) cards.push({ type: 'head', clubId: c.id }); }
     if (kind === 'window' && cur && S.job.role === 'head' && S.mgr.age >= RETIRE_AGE) cards.splice(1, 0, { type: 'stay', clubId: cur });
     if (out && S.mgr.age < MAX_AGE - 4) cards.push({ type: 'sabbatical' });
+    // A shock brought your old club back: they call first.
+    if (S.world && S.world.callback && S.world.callback !== cur && !cold && club(S.world.callback).q <= r + 16) { const id = S.world.callback; S.world.callback = null; const k = cards.findIndex(c => c.clubId === id); if (k >= 0) cards.splice(k, 1); cards.unshift({ type: 'head', clubId: id, tag: '📞 Your old club calls' }); }
     const titles = {
       sacked: ['Clear your desk', 'The board has run out of patience. Your agent is already working the phones.', 'Dismissed'],
       expired: ['Contract not renewed', 'The club thanked you for your service and moved on. What next?', 'Contract'],
@@ -757,7 +955,7 @@
       mgrBonus *= BAL.mgrScale; // the squad matters most; a great manager tips the balance
     }
     const sd = BAL.noise + (S.mgr.tactics.line - 1) * 0.6;
-    const eff = c.q + mgrBonus + (assistant ? 0 : formNow() * BAL.formWeight + shapeBonus(c) + (S.janQ || 0) + (has('disciplinarian') ? BAL.trait.disciplinarian * BAL.formWeight : 0)) + (z == null ? gauss() : z) * sd;
+    const eff = c.q - worldPenalty(c) + mgrBonus + (assistant ? 0 : formNow() * BAL.formWeight + shapeBonus(c) + (S.janQ || 0) + (has('disciplinarian') ? BAL.trait.disciplinarian * BAL.formWeight : 0)) + (z == null ? gauss() : z) * sd;
     return { mgrBonus, eff };
   }
   // Top of the table on strength: how likely you are to hold on, from your lead over the nearest challenger.
@@ -875,7 +1073,7 @@
     const lW = clamp(Math.round((ppg * LG - lD) / 3), 0, LG - lD); const lL = LG - lW - lD;
     const extra = games - LG; const eW = Math.round(extra * winPct); const eD = Math.round((extra - eW) * 0.35);
     const W = lW + eW; const Dr = lD + eD; const Lo = games - W - Dr;
-    const table = { pos: rank, pts: lW * 3 + lD, W: lW, D: lD, L: lL, size: L.size, key: c.league, down: !!L.down && rank > L.size - 3, up: !!L.up && rank <= 2 };
+    const table = { pos: rank, pts: lW * 3 + lD - (worldPenalty(c) ? 10 : 0), W: lW, D: lD, L: lL, size: L.size, key: c.league, down: !!L.down && rank > L.size - 3, up: !!L.up && rank <= 2 };
     const tags = [];
     let patch = { lastRank: rank };
     const PR = playoffRules(c.league);
@@ -888,7 +1086,7 @@
     if (promoted) { const up = D.LEAGUES[L.up]; patch = { ...patch, league: L.up, q: Math.max(c.q + 2, up.lo + 1 + (c.own ? (up.hi - up.lo) * 0.2 : 0)), lastRank: undefined }; patch.st = Math.min(patch.q, up.lo + (up.hi - up.lo) * 0.3); tags.push('up'); } // newly promoted: staying up is the target // an owner reinvests after going up
     else if (L.down && rank > L.size - 3) { const dn = D.LEAGUES[L.down]; patch = { ...patch, league: L.down, q: Math.min(c.q - 2, dn.hi - 2), lastRank: undefined, st: clamp(stature(c), dn.lo, dn.hi) }; tags.push('down'); } // a relegated club expects to bounce back
     else if (!assistant) {
-      const growth = (rank === 1 ? 1 : 0) + (bg.develop ? 0.6 : 0) + (has('youth') ? BAL.trait.youth : 0) + (won.length ? 0.4 : 0) - (rank > exp + 4 ? 0.8 : 0);
+      const growth = worldGrowth(c) + (rank === 1 ? 1 : 0) + (bg.develop ? 0.6 : 0) + (has('youth') ? BAL.trait.youth : 0) + (won.length ? 0.4 : 0) - (rank > exp + 4 ? 0.8 : 0);
       // Squads turn over: quality drifts back toward the club's natural level for its league.
       // Your own club grows with you: the owner keeps investing, so it climbs toward the top of its league instead.
       const natural = c.own ? (L.top ? L.hi - 15 : L.hi - 6) : clamp(clubBase(c.id).q, L.lo - 2, L.hi);
@@ -935,6 +1133,8 @@
       if (has('loyalist') && job.seasons >= 2) up += BAL.trait.loyalist;
       dRep = softGain(up) + down;
     }
+    const WS = !assistant && S.world ? worldSeason(c, L, rank, tags, job, eff) : null; // the world's storylines judge your season too
+    if (WS) { dRep += WS.rep; WS.tags.forEach(t => tags.push(t)); }
     if (S.mgr.age >= BAL.fadeAge) dRep -= BAL.fade * (1 + (S.mgr.age - BAL.fadeAge) / 5); // the game moves on
     S.mgr.rep = clamp(Math.round((S.mgr.rep + dRep) * 10) / 10, Math.max(20, S.mgr.peak - BAL.repFloor), 99); // a big name never falls all the way
     S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep);
@@ -951,6 +1151,7 @@
       job.trust += (gradeTrust < 0 ? gradeTrust * (1 + pressure) : gradeTrust) - (job.badRun >= 2 ? BAL.badRunCost * job.badRun : 0);
       job.trust += won.reduce((a, t) => a + ({ league: 28, cup: 10, continental: 32, shield: 14, playoff: 6 }[t.type] || 0), 0) + (tags.includes('up') ? 25 : 0) - (tags.includes('down') ? 45 : 0) - (miss > 1 ? miss * BAL.missCost * pressure : 0) + (has('loyalist') && job.seasons >= 2 ? 4 : 0);
       if (has('thickskin') && job.trust < before) job.trust = before - (before - job.trust) * (1 - BAL.trait.thickskin);
+      if (WS) { const st = storyOf(c.id); const pat = st && STORY[st.k].pat || 1; if (job.trust < before) job.trust = before - (before - job.trust) * pat; job.trust += WS.trust; }
       if (job.ultimatum) {
         job.ultimatum = false;
         if (rank <= exp + 0.5 || won.length) { job.trust = Math.max(job.trust, 38); tags.push('saved'); } else { sacked = true; tags.push('ultfail'); }
@@ -960,6 +1161,7 @@
       if (job.badRun >= 3 && !won.length) sacked = true; // three poor seasons in a row
       // A final won under an ultimatum buys a full season: only a disaster ends it.
       if (job.owner) { sacked = false; job.trust = Math.max(job.trust, 60); }
+      if ((storyOf(c.id) || {}).k === 'loyal') { sacked = false; job.trust = Math.max(job.trust, 25); } // they never sack anyone
       if (sacked && job.seasons === 0 && !['D', 'F'].includes(table.grade) && !tags.includes('down') && !tags.includes('ultfail')) { sacked = false; job.trust = Math.max(job.trust, 24); } // boards give a new manager one season
       if (job.grace) { job.grace = false; if (sacked && !['D', 'F'].includes(table.grade) && !tags.includes('down')) { sacked = false; job.trust = Math.max(job.trust, 20); } }
       // League award for the champion or a club that hugely outperformed; a world award for the very best.
@@ -984,7 +1186,7 @@
     const world = tname === 'World Cup'; const field = ntField(nat, world); const topQ = Math.max(...field.map(x => x.q));
     const rel = world ? nat.q : nat.q + (BAL.regionalTop - topQ) - (field.length < 6 ? 3 : 0); // small regions are no shortcut
     // Played round by round: get out of the group, then beat ever stronger sides. Even the best team in the world loses most tournaments.
-    const T = BAL.nt; const my = nat.q + (S.mgr.rep - 65) * 0.18 + (has('biggame') ? 1.5 : 0) + gauss() * T.form;
+    const T = BAL.nt; const my = nat.q + (S.world && S.world.nat === nat.code ? 4 : 0) + (S.mgr.rep - 65) * 0.18 + (has('biggame') ? 1.5 : 0) + gauss() * T.form;
     const others = field.filter(x => x.code !== nat.code).sort((a, b) => b.q - a.q); const lg = x => 1 / (1 + Math.exp(-x));
     const opp = ([a, b]) => { const lo = Math.min(a, others.length - 1), hi = Math.min(b, others.length - 1); return others[lo + Math.floor(rnd() * (hi - lo + 1))].q; };
     let k = 0;
@@ -1211,6 +1413,7 @@
       row.table.push({ ...r.table, age: S.mgr.age });
       if (S.cycleRace && S.cycleRace.ti == null) Object.assign(S.cycleRace, { ti: row.table.length - 1, age: S.mgr.age, won: r.won.map(t => t.type) });
       r.awards.forEach(a => row.awards.push(a));
+      { const wn = worldTick(); if (wn) row.world = wn; }
       if (S.nt) { const n = simulateNationalSeason(); row.nt = n.code; if (n.path) (row.tourneys = row.tourneys || []).push({ name: n.tournament, code: n.code, stage: n.stage, path: n.path, age: S.mgr.age, host: n.host, group: n.group }); if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + n.stage; if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
       S.mgr.age += 1;
       if (r.sacked) {
@@ -1254,6 +1457,7 @@
     const row = { age: startAge, sabbatical: true, rep: before, repEnd: Math.round(S.mgr.rep), P: 0, W: 0, D: 0, L: 0, won: [], cups: [], awards: [], table: [], tags: [], seasons: 1 };
     row.headline = pick([`${lastName()} spotted studying training sessions across Europe`, `${lastName()} takes a year out to recharge`, `Sabbatical: ${lastName()} writes a coaching book`]);
     if (S.rival && !S.online) { rivalTick(); row.rival = S.rival.news; }
+    { const wn = worldTick(); if (wn) row.world = wn; }
     S.rows.push(row);
     return row;
   }
@@ -1596,7 +1800,7 @@
   // formation are dealt at random; the formation can be changed during the career.
   const QUICK_KEY = 'dugout:quick-v1';
   const SURNAMES = ['Moreno', 'Keller', 'Okafor', 'Lindqvist', 'Haddad', 'Ferraro', 'Novak', 'Brennan', 'Sato', 'Duarte', 'Varga', 'Mensah', 'Castell', 'Aziz', 'Holt', 'Ribeiro', 'Kowalski', 'Arteta', 'Dumont', 'Petrov'];
-  const quick = Object.assign({ name: '', nation: 'random', phil: 'possession', mode: 'intense', k: 2, look: null }, store.get(QUICK_KEY) || {});
+  const quick = Object.assign({ name: '', nation: 'random', phil: 'possession', mode: 'intense', k: 2, look: null, world: 'default', seed: '' }, store.get(QUICK_KEY) || {});
   quick.k = 1; // one season per decision
   let previewLook = quick.look || randomLook();
   const MODES = {
@@ -1615,6 +1819,9 @@
     const sel = $('#q-nation');
     if (!sel.options.length) { sel.append(h('option', { value: 'random' }, '🎲 Random')); [...D.NATIONS].sort((a, b) => a.name.localeCompare(b.name)).forEach(n => sel.append(h('option', { value: n.code }, n.name))); }
     const modes = $('#q-mode'); modes.replaceChildren(...Object.entries(MODES).map(([k, [name, desc]]) => h('button', { type: 'button', class: 'mode-card' + (quick.mode === k ? ' on' : ''), 'aria-pressed': String(quick.mode === k), onclick: () => { quick.mode = k; renderQuick(); } }, h('b', {}, name), h('span', {}, desc))));
+    const WORLDS = { default: ['Default world', 'The football world as it is: the same clubs at the top every time.'], random: ['Random world 🎲', 'A fresh world every save: fallen giants, takeovers, crises, booming leagues. Revealed in a briefing before your first job.'] };
+    const wbox = $('#q-world'); if (wbox) { wbox.replaceChildren(...Object.entries(WORLDS).map(([k, [name, desc]]) => h('button', { type: 'button', class: 'mode-card' + (quick.world === k ? ' on' : ''), 'aria-pressed': String(quick.world === k), onclick: () => { quick.world = k; renderQuick(); } }, h('b', {}, name), h('span', {}, desc))));
+      $('#q-seed-wrap').hidden = quick.world !== 'random'; $('#q-seed').value = quick.seed || ''; }
     renderLookEditor();
     sel.value = quick.nation; $('#q-name').value = quick.name;
     const box = $('#q-phil'); box.innerHTML = '';
@@ -1640,9 +1847,10 @@
     const traits = []; while (traits.length < 2) { const t = pick(Object.keys(D.TRAITS)); if (!traits.includes(t)) traits.push(t); }
     const phil = D.PHILOSOPHIES[quick.phil] ? quick.phil : 'possession';
     const formation = boardFormation() || pick(D.PHILOSOPHIES[phil].likes);
-    store.set(QUICK_KEY, { name: quick.name, nation: quick.nation, phil, mode: quick.mode, k: quick.k, look: quick.look });
+    store.set(QUICK_KEY, { name: quick.name, nation: quick.nation, phil, mode: quick.mode, k: quick.k, look: quick.look, world: quick.world });
     const nation = quick.nation === 'random' ? pick(D.NATIONS).code : quick.nation;
-    newCareer({ first, last, nation, phil, formation, tactics: { ...D.IDEAL[phil] }, traits, look: quick.look ? { ...quick.look } : randomLook(), bg: 'journeyman', age: START_AGE, k: quick.k, mode: quick.mode, pace: quick.k === 1 ? 'intense' : 'normal' });
+    newCareer({ first, last, nation, phil, formation, tactics: { ...D.IDEAL[phil] }, traits, look: quick.look ? { ...quick.look } : randomLook(), bg: 'journeyman', age: START_AGE, k: quick.k, mode: quick.mode, pace: quick.k === 1 ? 'intense' : 'normal',
+      world: worldNext !== undefined ? worldNext : quick.world === 'random' ? normSeed(quick.seed) || worldCode() : null });
     S.wheelDue = true; save();
     if (noShow === true) return;
     show('s-career'); renderAll();
@@ -1719,7 +1927,7 @@
         h('div', { class: 'mc-id' },
           h('div', { class: 'pills' }, natPill(nat), h('span', { class: 'pill phil' }, D.PHILOSOPHIES[m.phil].name), h('span', { class: 'pill' }, m.formation), m.traits.map(tr => h('span', { class: 'pill pill-trait', tabindex: '0', 'data-tip': D.TRAITS[tr].name + ': ' + D.TRAITS[tr].desc, 'aria-label': D.TRAITS[tr].name + ': ' + D.TRAITS[tr].desc }, D.TRAITS[tr].icon))),
           h('b', { class: 'mc-name' }, fullName()),
-          h('div', { class: 'mc-club' }, c ? shield(c, 22) : null, h('span', {}, c ? c.name : roleName()), c ? leagueEl(c.league, 16) : null, c ? h('small', {}, roleName()) : null),
+          h('div', { class: 'mc-club' }, c ? shield(c, 22) : null, h('span', {}, c ? c.name : roleName()), c ? storyChip(c.id, true) : null, c ? leagueEl(c.league, 16) : null, c ? h('small', {}, roleName()) : null),
           S.nt ? h('div', { class: 'mc-club mc-nt' }, h('span', { class: 'flag' }, A.flag(S.nt.code)), h('span', {}, nationBy(S.nt.code).name), h('small', {}, (() => { const nx = nextTourney(S.nt.code); return `${nx.in ? 'Next' : 'This summer'}: ${nx.name}${nx.in ? ' · next season' : ''}`; })())) : null),
         h('div', { class: 'mc-side' }, h('small', {}, 'Age'), h('b', { 'data-k': 'age' }, FMT.age(v.age)), h('small', {}, 'Peak'), h('b', { class: 'peak', title: 'Highest REP of your career' }, String(Math.round(m.peak))), h('small', {}, 'Wage'), h('b', { 'data-k': 'wage', class: 'wage' }, FMT.wage(v.wage)))),
       h('div', { class: 'mc-stats strip' }, statEl('games', 'Games', FMT.games(v.games)), statEl('wins', 'Wins', FMT.wins(v.wins)), statEl('winp', 'Win %', winPct(v)),
@@ -2284,7 +2492,7 @@
     const { code, role } = S.online; const n = (S.online.n || 0) + 1; const m = S.mgr; const chat = S.chat || []; const read = S.chatRead || 0;
     const keep = { ...quick }; const keepQ = store.get(QUICK_KEY);
     Object.assign(quick, { name: fullName(m), nation: m.nation, phil: m.phil, look: { ...m.look }, k: 1, mode: S.mode === 'simple' ? 'simple' : 'intense' });
-    onlineNewCareer(); Object.assign(quick, keep); if (keepQ) store.set(QUICK_KEY, keepQ);
+    onlineNewCareer(S.world ? worldCode(seeded('wc|' + seed)) : null); Object.assign(quick, keep); if (keepQ) store.set(QUICK_KEY, keepQ); // a rematch keeps the world setting, with a fresh seed
     onlineSetup(code, role, seed); S.online.n = n; S.online.rematch = { n, seed, go: true }; S.chat = chat; S.chatRead = read; save();
     ONL.sig = null; ONL.seenT = null; ONL.lastOther = null; ONL.reactFor = null; ONL.status = '';
     try { await onlinePublish(); } finally { ONL.rematching = false; }
@@ -2307,7 +2515,7 @@
     else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast('📋', 'Copied', `Code ${code} copied`)).catch(() => {});
   }
   // Build an online career with the form's settings, without touching the solo career's save.
-  function onlineNewCareer() { const solo = store.get(SAVE_KEY); evenStart = true; try { quickStart(true); } finally { evenStart = false; } if (solo) store.set(SAVE_KEY, solo); else store.del(SAVE_KEY); }
+  function onlineNewCareer(world) { const solo = store.get(SAVE_KEY); evenStart = true; worldNext = world || null; try { quickStart(true); } finally { evenStart = false; worldNext = undefined; } if (solo) store.set(SAVE_KEY, solo); else store.del(SAVE_KEY); }
   function onlineSetup(code, role, seed) {
     S.k = 1; S.pace = 'intense'; S.rival = null;
     S.online = { code, role, seed };
@@ -2319,10 +2527,10 @@
   async function onlineCreate() {
     if (!NET()) return;
     try {
-      onlineNewCareer();
-      const seed = Math.random().toString(36).slice(2, 10);
+      const seed = Math.random().toString(36).slice(2, 10); const world = quick.world === 'random' ? normSeed(quick.seed) || worldCode(seeded('wc|' + seed)) : '';
+      onlineNewCareer(world);
       const asst = ((S.pending && S.pending.cards) || []).find(c => c.type === 'assistant');
-      const code = await NET().create({ seed, asst: asst ? asst.clubId : '' });
+      const code = await NET().create({ seed, asst: asst ? asst.clubId : '', world });
       onlineSetup(code, 'host', seed); save();
       onlineConnect(); await onlinePublish();
       show('s-career'); renderAll();
@@ -2339,7 +2547,7 @@
       const room = await NET().get(code);
       if (!room) { showToast('⚠', 'Online', `No game with code ${code}`); return; }
       if (room.guest && room.guest.p) { showToast('⚠', 'Online', 'That game already has two players'); return; }
-      onlineNewCareer();
+      onlineNewCareer(room.world || null); // the host's world, built from the same seed
       const a = ((S.pending && S.pending.cards) || []).find(c => c.type === 'assistant');
       if (a && room.asst && clubBase(room.asst)) a.clubId = room.asst; // both offered a staff job: the same bench
       onlineSetup(code, 'guest', room.seed); save();
@@ -2439,6 +2647,8 @@
     const lastG = (r.table || []).slice(-1)[0];
     const notes = [];
     if (r.rival) notes.push(h('div', { class: 'rnote rival' + (r.h2h ? ' ' + r.h2h : '') }, h('span', { class: 'note-ico' }, '⚔️'), h('div', {}, h('small', {}, 'Your rival'), h('span', {}, r.rival))));
+    const wt = (r.tags || []).map(t => ({ saviour: '🏚️ Promoted within two seasons: the fallen giant is back. +5 REP.', escape: '⛔ Survived the points deduction. +3 REP.', derbywin: '⚔️ Finished above your derby rivals.', derbyloss: '⚔️ Your derby rivals finished above you. The board is not happy.', dynastybreak: '👑 You broke the dynasty. +3 REP.' })[t]).filter(Boolean);
+    if (r.world || wt.length) notes.push(h('div', { class: 'rnote world' }, h('span', { class: 'note-ico' }, '🌍'), h('div', {}, h('small', {}, 'Around the world'), ...wt.map(x => h('span', { style: 'display:block' }, x)), r.world ? h('span', { class: 'muted', style: 'display:block' }, r.world) : null)));
     box.append(...[h('small', {}, `Season report · age ${r.age}${r.seasons > 1 ? '–' + (r.age + r.seasons - 1) : ''}`), h('p', { class: 'headline' }, r.headline), ...lines, lastG && lastG.grade && !r.sabbatical ? h('p', { class: 'mood ' + gradeTone(lastG.grade) }, boardMood(lastG.grade)) : null, notes.length ? h('div', { class: 'rnotes' }, notes) : null].filter(Boolean));
   }
   function renderShapes() {
@@ -2509,6 +2719,12 @@
     return h('div', { class: 'outs' }, h('i', {}, 'Squad ' + Math.round(c.q)), h('i', { class: fc }, fl), h('i', { class: 'goal' }, expectationLabel(c)));
   }
   const pcList = ({ pros, cons }) => h('ul', { class: 'pc' }, ...pros.map(t => h('li', { class: 'pro' }, t)), ...cons.map(t => h('li', { class: 'con' }, t)));
+  // A storyline on a club: a chip with its icon and name, and what it means for you on hover.
+  function storyChip(id, small) {
+    const t = storyOf(id); if (!t) return null; const st = STORY[t.k];
+    const [, , you] = storyText({ k: t.k, clubId: id, mate: t.mate });
+    return h('span', { class: 'story-chip' + (small ? ' sm' : ''), style: `--tone:${st.tone}`, tabindex: '0', 'data-tip': `${st.name}: ${you}` }, h('i', {}, st.icon), small ? null : h('b', {}, st.name));
+  }
   function offerTile(card, i) {
     if (card.type === 'retire') return h('button', { class: 'option tile-opt special', onclick: () => choose(i) }, h('span', { class: 'big-ico' }, '🪑'), h('small', {}, 'Walk away'), h('b', {}, 'Retire'), h('span', { class: 'muted' }, 'End your career'));
     if (card.type === 'sabbatical') return h('button', { class: 'option tile-opt special', onclick: () => choose(i) }, h('span', { class: 'big-ico' }, '🌴'), h('small', {}, 'One year out'), h('b', {}, 'Sabbatical'), h('span', { class: 'muted' }, 'Rebuild your REP'));
@@ -2519,11 +2735,102 @@
     const dream = card.type === 'head' && c.q >= 85 && !card.tag;
     return h('button', { class: 'option tile-opt' + (card.type === 'stay' ? ' stay' : '') + (dream ? ' dream' : '') + (card.tag ? ' tagged' : ''), style: `--club:${c.p};--club2:${c.s}`, onclick: () => choose(i) },
       dream ? h('span', { class: 'dream-tag' }, '★ Dream job') : card.tag ? h('span', { class: 'dream-tag special-tag' }, card.tag) : null,
+      storyOf(c.id) ? storyChip(c.id) : null,
       shield(c, 50), h('small', {}, verb), h('b', {}, c.name), h('span', { class: 'lg-line' }, leagueEl(c.league, 18), h('span', {}, L.name), h('span', { class: 'flag' }, A.flag(L.c))),
       offerChips(card, c, asst), asst ? null : pcList(prosCons(card, c)));
   }
 
-  function renderAll() { renderCard(); renderReport(); renderDesk(); renderShapes(); renderTable(); renderRival(); renderOnlineBar(); if (S && S.wheelDue && !document.querySelector('.wheel-ov')) traitWheel(); }
+  function renderAll() { renderCard(); renderReport(); renderDesk(); renderShapes(); renderTable(); renderRival(); renderOnlineBar();
+    if (S && S.wheelDue && !document.querySelector('.wheel-ov')) traitWheel();
+    else if (S && !S.wheelDue && S.world && !busy && !document.querySelector('.wheel-ov, .wx-ov')) { if (S.worldDue) worldIntro(false); else if ((S.world.breaking || []).length) worldIntro(true); } } // the world briefing follows the trait draw
+
+  // ---------- World briefing: a TV news broadcast ----------
+  // The State of Football: one animated scene per storyline before your first job, and BREAKING NEWS when a shock lands mid-career.
+  function wxScene(it) {
+    const st = STORY[it.k] || {}; const fx = st.fx || 'globe';
+    const rnd2 = (a, b) => (a + Math.random() * (b - a)).toFixed(2);
+    const parts = (n, ch, cls = 'wx-p') => Array.from({ length: n }, (_, i) => `<span class="${cls}" style="--x:${rnd2(4, 96)}%;--d:${rnd2(0, 1.6)}s;--s:${rnd2(0.7, 1.4)};--r:${rnd2(-40, 40)}deg">${Array.isArray(ch) ? ch[i % ch.length] : ch}</span>`).join('');
+    const crest = (id, cls = '') => { const c = club(id); return `<div class="wx-crest ${cls}">${shieldSvg(c)}<b>${c.short || c.name}</b></div>`; };
+    const lgBadge = k => `<div class="wx-crest wx-lg">${A.leagueBadgeSvg(k, 120)}<b>${lgName(k)}</b></div>`;
+    const flagBig = code => `<div class="wx-crest wx-flagbig"><span>${A.flag(code)}</span><b>${(nationBy(code) || {}).name || code}</b></div>`;
+    let core = it.clubId ? crest(it.clubId) : it.league ? lgBadge(it.league) : it.nat ? flagBig(it.nat) : '<div class="wx-crest wx-globe">🌍</div>';
+    let fxHtml = '';
+    switch (fx) {
+      case 'fall': fxHtml = `<svg class="wx-crack" viewBox="0 0 100 100"><path d="M52 8 L44 30 L56 44 L42 62 L54 78 L48 96"/></svg><div class="wx-big wx-down">⬇</div>${parts(8, '💨', 'wx-dust')}`; break;
+      case 'coins': fxHtml = parts(18, ['💰', '🪙', '💶', '🪙']); break;
+      case 'crash': fxHtml = `<svg class="wx-chart" viewBox="0 0 300 120"><polyline points="0,20 50,30 90,24 130,52 170,46 210,80 250,74 300,112"/></svg><div class="wx-big wx-down red">📉</div>`; break;
+      case 'zzz': fxHtml = `<span class="wx-z" style="--d:0s">Z</span><span class="wx-z" style="--d:.7s">z</span><span class="wx-z" style="--d:1.4s">Z</span><div class="wx-moon">🌙</div>`; break;
+      case 'sprout': fxHtml = parts(14, ['✨', '🌱', '⭐', '🌱'], 'wx-pop'); break;
+      case 'rocket': fxHtml = `<div class="wx-rocket">🚀</div>${parts(10, '', 'wx-speed')}`; break;
+      case 'hourglass': fxHtml = `<div class="wx-hour">⏳</div>`; break;
+      case 'clash': core = `${crest(it.clubId, 'left')}<div class="wx-bolt">⚡</div>${crest(it.mate, 'right')}`; fxHtml = '<div class="wx-flashw"></div>'; break;
+      case 'axe': fxHtml = `<div class="wx-axe">🪓</div><div class="wx-door">🚪</div>`; break;
+      case 'heart': fxHtml = `<div class="wx-heart">💙</div>`; break;
+      case 'stamp': fxHtml = `<div class="wx-stamp">−10 PTS</div>`; break;
+      case 'crane': fxHtml = `<div class="wx-crane">🏗️</div><div class="wx-stand">${'<i></i>'.repeat(7)}</div>`; break;
+      case 'globe': fxHtml = `<div class="wx-spin">🌍</div>${parts(10, ['⬆', '💰', '⬆'], 'wx-rise')}`; break;
+      case 'wilt': fxHtml = `<div class="wx-big">🥀</div>${parts(8, '⬇', 'wx-fall')}`; break;
+      case 'crown': fxHtml = `<div class="wx-crown">👑</div>${parts(10, '✨', 'wx-pop')}`; break;
+      case 'scales': { const tops = D.CLUBS.filter(c => league(club(c.id)).top).sort((a, b) => club(b.id).q - club(a.id).q).slice(0, 4); core = `<div class="wx-scales">⚖️</div><div class="wx-minis">${tops.map(c => `<span>${shieldSvg(club(c.id))}</span>`).join('')}</div>`; break; }
+      case 'flag': fxHtml = parts(14, ['⭐', '🌟', '✨'], 'wx-pop'); break;
+    }
+    return `<div class="wx-scene fx-${fx}" style="--tone:${st.tone || '#14b8a6'}"><div class="wx-rays"></div>${core}${fxHtml}</div>`;
+  }
+  function worldIntro(breaking) {
+    const w = S && S.world; if (!w || document.querySelector('.wx-ov')) return;
+    const items = breaking ? (w.breaking || []).slice() : w.items.slice(); if (!items.length) { S.worldDue = false; save(); return; }
+    const SHOCK = { homecoming: '📞 Your old club', takeover: 'Takeover', collapse: 'Collapse', hype: 'Boom' };
+    const slides = breaking ? items : ['intro', ...items, 'outro'];
+    const tickerTxt = items.map(it => storyText(it)[0]).join('   •   ');
+    const bars = h('div', { class: 'wx-bars' }, slides.map(() => h('i', {}, h('b'))));
+    const body = h('div', { class: 'wx-body' });
+    const next = h('button', { type: 'button', class: 'btn wx-next' }, 'Next ›');
+    const skip = h('button', { type: 'button', class: 'btn ghost wx-skip' }, breaking ? 'Close' : 'Skip');
+    const ov = h('div', { class: 'wx-ov' + (breaking ? ' breaking' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': breaking ? 'Breaking news' : 'The state of football' },
+      h('div', { class: 'wx-tv' },
+        h('div', { class: 'wx-top' }, h('span', { class: 'wx-bug' }, h('i'), breaking ? 'BREAKING' : 'LIVE'), h('span', { class: 'wx-brand' }, 'DUGOUT ', h('b', {}, 'NEWS')), h('span', { class: 'wx-seed' }, `WORLD ${w.seed}`)),
+        bars, body,
+        h('div', { class: 'wx-ticker' }, h('span', { class: 'wx-tk-lbl' }, breaking ? 'BREAKING' : 'HEADLINES'), h('div', { class: 'wx-tk' }, h('span', {}, tickerTxt + '   •   ' + tickerTxt))),
+        h('div', { class: 'wx-ctrl' }, skip, next)));
+    document.body.append(ov);
+    const DUR = { intro: 3200, item: 5200, outro: 0 };
+    let i = -1, timer = null, done = false;
+    const close = () => {
+      if (done) return; done = true; clearTimeout(timer); ov.classList.add('out'); setTimeout(() => ov.remove(), 350);
+      if (breaking) w.breaking = []; else S.worldDue = false; save(); if (!busy) renderAll();
+    };
+    const go = k => {
+      clearTimeout(timer); if (k >= slides.length) { close(); return; } i = k; const sl = slides[i];
+      [...bars.children].forEach((b, j) => { b.className = j < i ? 'done' : j === i ? 'on' : ''; });
+      let card;
+      if (sl === 'intro') {
+        card = h('div', { class: 'wx-card wx-intro' }, h('div', { class: 'wx-globe-big' }, '🌍'), h('small', {}, 'Season 2026/27 · special report'), h('h1', {}, ...'THE STATE OF FOOTBALL'.split(' ').map((wd, j) => h('span', { style: `--d:${0.15 + j * 0.18}s` }, wd + ' '))),
+          h('p', { class: 'wx-name' }, w.name), h('p', { class: 'wx-sub' }, `${items.length} stories that change everything in this world. Watch closely: they decide which jobs are worth taking.`));
+        bars.children[i].style.setProperty('--dur', DUR.intro + 'ms');
+      } else if (sl === 'outro') {
+        card = h('div', { class: 'wx-card wx-outro' }, h('small', {}, `World ${w.seed}`), h('h2', {}, w.name),
+          h('div', { class: 'wx-grid' }, items.map(it => { const st = STORY[it.k]; return h('div', { class: 'wx-mini', style: `--tone:${st.tone}` }, h('i', {}, st.icon), h('span', {}, storyText(it)[0])); })),
+          h('p', { class: 'wx-sub' }, 'Storyline clubs carry a badge on their offers. Hover it to see what it means for you. Share the seed and a friend can play this exact world.'));
+        next.textContent = 'Pick your first job';
+      } else {
+        const st = STORY[sl.k]; const [title, story, you] = storyText(sl);
+        card = h('div', { class: 'wx-card wx-item', style: `--tone:${st.tone}` },
+          h('div', { class: 'wx-stage', html: wxScene(sl) }),
+          h('div', { class: 'wx-copy' },
+            h('span', { class: 'wx-kick' }, h('i', {}, st.icon), sl.shock ? `${SHOCK[sl.shock] || 'Breaking'} · ${st.name}` : st.name),
+            h('h2', {}, title), h('p', {}, sl.shock === 'homecoming' ? story + ' And they want you back.' : story),
+            h('div', { class: 'wx-you' }, h('small', {}, 'What it means for you'), h('span', {}, you))));
+        bars.children[i].style.setProperty('--dur', DUR.item + 'ms');
+        next.textContent = i === slides.length - 1 ? (breaking ? 'Back to work' : 'Next ›') : 'Next ›';
+      }
+      const flash = h('div', { class: 'wx-flash' });
+      body.replaceChildren(card, flash);
+      if (sl !== 'outro' && !reduceMotion) timer = setTimeout(() => go(i + 1), sl === 'intro' ? DUR.intro : DUR.item);
+    };
+    next.onclick = () => go(i + 1); skip.onclick = breaking ? close : () => go(slides.length - 1);
+    ov.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(i + 1); } if (e.key === 'Escape') close(); });
+    go(0); next.focus();
+  }
 
   // ---------- Trait draw ----------
   // A new career opens with a quick draw: a light races across every trait, slows, and locks onto your two.
@@ -2562,7 +2869,7 @@
       grid.classList.add('done');
       S.wheelDue = false; save();
       btn.disabled = false; btn.textContent = 'Start your career';
-      btn.onclick = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 300); };
+      btn.onclick = () => { ov.classList.add('out'); setTimeout(() => { ov.remove(); if (S && S.worldDue) worldIntro(false); }, 300); };
       btn.focus();
     })();
   }
@@ -2781,7 +3088,7 @@
   const UNIT_NAME = { def: 'defence', mid: 'midfield', att: 'attack' };
   function marketBudget(c, neutral) {
     const [k, q0, sc] = BAL.market.budget; const j = neutral ? {} : S.job || {};
-    return k * Math.exp((c.q - q0) / sc) * (0.7 + clamp(j.trust || 50, 0, 100) / 100 * 0.6) * (j.owner ? 1.4 : 1) * (j.pay > 1 ? BAL.market.bigMoney : 1) * (!neutral && has('dealer') ? 1.25 : 1); // big-money owners back you in the market
+    return k * Math.exp((c.q - q0) / sc) * (0.7 + clamp(j.trust || 50, 0, 100) / 100 * 0.6) * (j.owner ? 1.4 : 1) * (j.pay > 1 ? BAL.market.bigMoney : 1) * (!neutral && has('dealer') ? 1.25 : 1) * worldBudget(c); // big-money owners back you in the market; a random world bends budgets
   }
   function weakestUnit(c) { return unitRatings(c).sort((a, b) => a.v - b.v)[0].k; }
   // What a player is worth: his level (a prospect half-way to his potential) and his age. Same price on every screen.
@@ -4252,7 +4559,7 @@
       h('section', { class: 'sx-hero', style: `--club:${heroColor(best)}` },
         h('div', { class: 'sx-hero-main' },
           portrait(m.look, best ? best.p : '#1e3a8a', 'lg'),
-          h('div', { class: 'sx-id' }, h('small', { class: 'eyebrow' }, `Career complete · age ${m.startAge || 40}–${m.age}`), h('h2', {}, fullName()),
+          h('div', { class: 'sx-id' }, h('small', { class: 'eyebrow' }, `Career complete · age ${m.startAge || 40}–${m.age}${S.world ? ` · World ${S.world.seed}` : ''}`), h('h2', {}, fullName()),
             h('div', { class: 'sx-title' }, lg.title), h('p', { class: 'sx-blurb' }, lg.blurb),
             h('div', { class: 'pills' }, natPill(nat), h('span', { class: 'pill phil' }, D.PHILOSOPHIES[m.phil].name), h('span', { class: 'pill' }, m.formation), ORIGIN_INFO[S.origin] ? h('span', { class: 'pill' }, ORIGIN_INFO[S.origin][0] + ' ' + ORIGIN_INFO[S.origin][1]) : null,
               ...(lg.also || []).map(x => h('span', { class: 'pill also-pill' }, x)))),
@@ -4405,10 +4712,10 @@
       x.fillStyle = '#94a3b8'; x.font = font(700, 15); x.textAlign = 'center'; x.fillText(String(path[i].from), cx, 1298); x.textAlign = 'left'; }
     // Footer
     x.fillStyle = '#ffffff12'; x.fillRect(0, H - 36, W, 36);
-    x.fillStyle = '#94a3b8'; x.font = font(700, 17); x.fillText('zaidtacticsboard.com/dugout', 64, H - 12);
+    x.fillStyle = '#94a3b8'; x.font = font(700, 17); x.fillText('zaidtacticsboard.com/dugout' + (S.world ? ` · World ${S.world.seed}` : ''), 64, H - 12);
     x.textAlign = 'right';
     const rivalLine = R ? (rivalryScore(m.peak, S.trophies) >= rivalryScore(R.peak, R.trophies) ? `Beat rival ${R.name}` : `Lost the rivalry to ${R.name}`) : `${(S.careerAch || []).length} achievements`;
-    x.fillText(fit(rivalLine, 560), W - 64, H - 12); x.textAlign = 'left';
+    x.fillText(fit(rivalLine, S.world ? 430 : 560), W - 64, H - 12); x.textAlign = 'left';
     return new Promise(res => cv.toBlob(res, 'image/png'));
   }
 
@@ -4497,7 +4804,7 @@
     // Footer
     x.fillStyle = '#ffffff12'; x.fillRect(0, H - 36, W, 36);
     x.fillStyle = '#94a3b8'; x.font = font(700, 17); x.fillText('zaidtacticsboard.com/dugout', 64, H - 12);
-    x.textAlign = 'right'; x.fillText(`Code ${S.online.code} · play me`, W - 64, H - 12); x.textAlign = 'left';
+    x.textAlign = 'right'; x.fillText(`${S.world ? `World ${S.world.seed} · ` : ''}Code ${S.online.code} · play me`, W - 64, H - 12); x.textAlign = 'left';
     return new Promise(res => cv.toBlob(res, 'image/png'));
   }
   async function shareCareer() {
@@ -4522,6 +4829,7 @@
     $('#start').addEventListener('click', quickStart);
     $('#q-name').addEventListener('input', e => { quick.name = e.target.value; });
     $('#q-nation').addEventListener('change', e => { quick.nation = e.target.value; });
+    $('#q-seed').addEventListener('input', e => { quick.seed = normSeed(e.target.value); });
     $('#q-form').addEventListener('submit', e => { e.preventDefault(); quickStart(); });
     $('#resume-go').addEventListener('click', () => { S = keepDivisions(store.get(SAVE_KEY)); show('s-career'); renderAll(); });
     $('#resume-drop').addEventListener('click', () => { store.del(SAVE_KEY); renderStart(); });
@@ -4548,5 +4856,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), seasonMoment: () => seasonMoment(), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { makeWorld: code => makeWorld(code), worldTick: () => worldTick(), worldIntro: b => worldIntro(b), storyText: it => storyText(it), onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), seasonMoment: () => seasonMoment(), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();
