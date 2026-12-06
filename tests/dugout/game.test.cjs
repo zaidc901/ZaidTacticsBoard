@@ -711,3 +711,10 @@ test('online founders: one shared 1% roll, the same three countries, and a club 
   assert.ok(a.every(c => c.name === 'Host FC') && b.every(c => c.name === 'Guest FC'), 'each named after its founder');
   assert.ok(a.every(c => !b.some(d => d.id === c.id)), 'never the same club id');
 });
+
+test('online careers start on the same REP whatever your route in', () => {
+  const { G } = load();
+  const reps = ['standard', 'legend', 'teacher', 'gamer', 'academy', 'abroad'].map(origin => { G.newCareer({ k: 1, origin, even: true }); return [G.state.mgr.rep, G.state.mgr.peak]; });
+  reps.forEach(r => assert.deepEqual(r, reps[0], 'same starting REP online'));
+  G.newCareer({ k: 1, origin: 'legend' }); assert.equal(G.state.mgr.rep, reps[0][0] + 6, 'solo legends still start higher');
+});

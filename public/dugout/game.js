@@ -330,6 +330,7 @@
     D.CLUBS.forEach(c => { const m = D.MOVED[c.name]; if (!m) return; const o = st.clubs[c.id] || {}; st.clubs[c.id] = { ...o, league: o.league || m[0], q: o.q != null ? o.q : m[1] }; });
     st.d25 = true; return st;
   }
+  let evenStart = false; // set while building an online career
   function newCareer(spec) {
     const bg = D.BACKGROUNDS[spec.bg] || D.BACKGROUNDS.journeyman;
     const startAge = clamp(spec.age || START_AGE, 30, 45);
@@ -353,8 +354,9 @@
     // Your rival comes from your country and starts where you start; he is placed when you take your first job.
     { const rn = D.NATIONS.some(x => x.code === S.mgr.nation) ? S.mgr.nation : pick(D.NATIONS).code; S.rival = { name: squadLib().name(rn), nation: rn, look: randomLook(), rep: clamp(S.mgr.rep + gauss() * 1.5, 25, 70), talent: gauss() * 0.55, peakAge: 50 + Math.floor(rnd() * 12), peak: 0, clubId: null, role: 'head', trophies: [], news: '', last: null, path: [], seasons: [] }; S.rival.peak = S.rival.rep; }
     S.origin = spec.origin || (rnd() < 0.01 ? 'founder' : pickOrigin());
-    if (S.origin === 'legend') { S.mgr.rep += 6; S.mgr.peak = S.mgr.rep; }
-    if (S.origin === 'teacher' || S.origin === 'gamer') { S.mgr.rep -= 6; S.mgr.peak = S.mgr.rep; }
+    // Online, both managers start on the same REP: your route in still shapes your offers and gift, not your standing.
+    if (!(evenStart || spec.even) && S.origin === 'legend') { S.mgr.rep += 6; S.mgr.peak = S.mgr.rep; }
+    if (!(evenStart || spec.even) && (S.origin === 'teacher' || S.origin === 'gamer')) { S.mgr.rep -= 6; S.mgr.peak = S.mgr.rep; }
     const gift = { analyst: 'tactician', scout: 'dealer', gamer: 'tactician', teacher: 'motivator', translator: 'media' }[S.origin];
     if (gift && !S.mgr.traits.includes(gift)) S.mgr.traits = [gift, S.mgr.traits[0]];
     S.pending = firstOffers();
@@ -1885,7 +1887,7 @@
     showToast('📰', 'Rival news', sc ? sc.caption + '.' : `${nm} joins the staff at ${rc.name}.`);
     if (sc && (!prev.clubId || !clubBase(prev.clubId) || rc.q >= club(prev.clubId).q - 2 || nc === (you && you.id) || S.stintOrder.includes(nc))) {
       if (busy) S.rivalIntro = sc;
-      else { busy = true; showScene(sc.kind, sc.caption, sc.o).catch(() => {}).then(() => { busy = false; renderRival(); }); }
+      else { busy = true; showScene(sc.kind, sc.caption, sc.o).catch(() => {}).then(() => { busy = false; renderAll(); }); } // the scene borrows the desk: put your choices back after it
     }
     save();
     return true;
@@ -2299,7 +2301,7 @@
     else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => showToast('📋', 'Copied', `Code ${code} copied`)).catch(() => {});
   }
   // Build an online career with the form's settings, without touching the solo career's save.
-  function onlineNewCareer() { const solo = store.get(SAVE_KEY); quickStart(true); if (solo) store.set(SAVE_KEY, solo); else store.del(SAVE_KEY); }
+  function onlineNewCareer() { const solo = store.get(SAVE_KEY); evenStart = true; try { quickStart(true); } finally { evenStart = false; } if (solo) store.set(SAVE_KEY, solo); else store.del(SAVE_KEY); }
   function onlineSetup(code, role, seed) {
     S.k = 1; S.pace = 'intense'; S.rival = null;
     S.online = { code, role, seed };
@@ -2973,7 +2975,12 @@
     const box = $('#desk'); box.classList.remove('dim'); const others = [...box.children]; others.forEach(x => x.classList.add('tw-hide'));
     const memo = h('article', { class: 'memo memo-event moment m-' + M.kind }); box.prepend(memo); memo.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
     const out = h('div', { class: 'jan-out' });
-    const head = (stamp, title, text, ico) => [h('header', {}, h('span', { class: 'stamp' }, stamp), h('small', {}, `${c.name} · age ${S.mgr.age}`)), h('div', { class: 'memo-title' }, h('span', { class: 'moment-ico' }, ico), h('div', {}, h('h3', {}, title), h('p', { class: 'dtext' }, text)))];
+    // A live scoreboard for the match moments: [home, away, home goals, away goals, minute].
+    const board = (hm, aw, hg, ag, min) => h('div', { class: 'mo-board' },
+      h('div', { class: 'mo-team' + (hm.id === c.id ? ' you' : '') }, shield(hm, 30), h('b', {}, hm.short || hm.name)),
+      h('div', { class: 'mo-score' }, h('b', {}, `${hg} – ${ag}`), h('span', { class: 'mo-min' }, h('i', {}), min)),
+      h('div', { class: 'mo-team away' + (aw.id === c.id ? ' you' : '') }, h('b', {}, aw.short || aw.name), shield(aw, 30)));
+    const head = (stamp, title, text, ico, sb) => [h('header', {}, h('span', { class: 'stamp' }, stamp), h('small', {}, `${c.name} · age ${S.mgr.age}`)), sb || null, h('div', { class: 'memo-title' }, h('span', { class: 'moment-ico' }, ico), h('div', {}, h('h3', {}, title), h('p', { class: 'dtext' }, text)))].filter(Boolean);
     const finish = async r => {
       if (r.form) S.form += r.form; if (r.trust) S.job.trust = clamp(S.job.trust + r.trust, 0, 100); if (r.rep) addRep(r.rep);
       const bits = [r.form ? `Form ${r.form > 0 ? '+' : '−'}${Math.abs(r.form)}` : '', r.trust ? `Board trust ${r.trust > 0 ? '+' : '−'}${Math.abs(r.trust)}` : '', r.extra || ''].filter(Boolean).join(' · ') || 'No change';
@@ -2982,22 +2989,24 @@
       M.done = true; M.last = [M.kind, ...(M.last || [])].slice(0, 2); save(); renderCard();
       await wait(reduceMotion ? 300 : 2400); memo.remove(); others.forEach(x => { if (x.classList.contains('ticker')) x.classList.remove('tw-hide'); else x.remove(); });
     };
-    const choose = opts => new Promise(res => memo.append(h('div', { class: 'options' }, opts.map((o, i) => h('button', { type: 'button', class: 'option event-opt', onclick: e => { [...e.currentTarget.parentNode.children].forEach(b => { b.disabled = true; b.classList.toggle('picked', b === e.currentTarget); }); res(o); } }, h('span', { class: 'opt-key' }, 'ABCD'[i]), h('div', { class: 'opt-main' }, h('b', {}, o[0]), h('small', { class: 'jan-hint' }, o[1])))))));
+    const TAG = { safe: 'Safe', gamble: 'Gamble', costly: 'Costly', board: 'Board pleaser' };
+    const choose = opts => new Promise(res => memo.append(h('div', { class: 'mo-choices n' + opts.length }, opts.map(o => h('button', { type: 'button', class: 'mo-choice', onclick: e => { [...e.currentTarget.parentNode.children].forEach(b => { b.disabled = true; b.classList.toggle('picked', b === e.currentTarget); }); e.currentTarget.parentNode.classList.add('done'); res(o); } },
+      h('span', { class: 'mo-c-ico' }, o[3] || '•'), h('b', {}, o[0]), h('small', {}, o[1]), o[4] ? h('i', { class: 'mo-tag t-' + o[4] }, TAG[o[4]]) : null)))));
     if (M.kind === 'tactic') {
       // 60 minutes in, a goal down: read what they are doing and change it.
       const SIT = [['press', 'They are pressing you high and winning it back in your half.'], ['block', 'They have parked the bus: ten men behind the ball.'], ['wings', 'They are overloading your full-backs, crossing at will.']];
       const [sit, read] = pick(SIT);
       const FIX = { press: 'Go long over the press', block: 'Wingers on, stretch them wide', wings: 'Go to a back five' };
-      memo.append(...head("60' · Touchline", `1–0 down at ${opp.name}`, `${read} One change. What is it?`, '📋'));
-      const opts = Object.entries(FIX).sort(() => rnd() - 0.5).map(([k, label]) => [label, { press: 'Skip midfield, play in behind', block: 'Width and crosses', wings: 'An extra centre-back' }[k], k]);
+      memo.append(...head("60' · Touchline", `1–0 down at ${opp.name}`, `${read} One change. What is it?`, '📋', board(opp, c, 1, 0, "60'")));
+      const opts = Object.entries(FIX).sort(() => rnd() - 0.5).map(([k, label]) => [label, { press: 'Skip midfield, play in behind.', block: 'Width and crosses.', wings: 'An extra centre-back.' }[k], k, { press: '🚀', block: '↔️', wings: '🧱' }[k]]);
       const o = await choose(opts); memo.append(out);
       const right = o[2] === sit; const r = rnd();
       await finish(right ? (r < 0.75 ? { form: 1, good: true, msg: `Spot on. ${c.name} come back to win 2–1.` } : { form: 0.5, good: true, msg: 'It works. A late equaliser, 1–1.' }) : r < 0.35 ? { form: 0, msg: 'It doesn\'t really change much. 1–1 from a set piece.' } : { form: -1, good: false, msg: `Wrong call. ${opp.name} add a second.` });
     } else if (M.kind === 'youth') {
       // A kid from the academy, a tight game, and a choice.
       const lib = squadLib(); const pl = lib.player(pick(['MF', 'FW']), Math.round(c.q - 10), 17, D.LEAGUES[c.league].c);
-      memo.append(...head("75' · Academy", `${pl.name} wants to come on`, `0–0 at home to ${opp.name}. ${pl.name}, 17, has been flying in training. Throw him on?`, '🌱'));
-      const o = await choose([['Throw him on', 'Could be a star. Could freeze.', 'on'], ['Keep him on the bench', 'Not today, son.', 'off']]); memo.append(out);
+      memo.append(...head("75' · Academy", `${pl.name} wants to come on`, `0–0 at home to ${opp.name}. ${pl.name}, 17, has been flying in training. Throw him on?`, '🌱', board(c, opp, 0, 0, "75'")));
+      const o = await choose([['Throw him on', 'Could be a star. Could freeze.', 'on', '🔥', 'gamble'], ['Keep him on the bench', 'Not today, son.', 'off', '🪑', 'safe']]); memo.append(out);
       if (o[2] === 'off') await finish({ msg: 'You see it out. 0–0.' });
       else if (rnd() < 0.5) { (S.growth = S.growth || []).push({ clubId: c.id, unit: UNIT_OF[pl.pos] || 'mid', name: pl.name, rating: Math.round(c.q - 10), pot: Math.round(clamp(c.q + 2 + rnd() * 6, c.q - 4, 94)), left: 3 }); await finish({ form: 1, good: true, msg: `He scores on his debut! ${pl.name} joins your prospects.`, extra: '🌱 New prospect' }); }
       else await finish({ form: -0.5, good: false, msg: 'He freezes, loses the ball, and they score from it. 0–1.' });
@@ -3017,15 +3026,15 @@
       const base = marketBudget(c, true) * 0.08;
       memo.append(...head('Medical · Injury scare', 'Your top scorer feels his hamstring', `Two weeks out, says the physio. Maybe one, if you push it. ${opp.name} are next.`, '🩼'));
       const can = (S.kitty || 0) >= base;
-      const opts = [['Rush him back', 'He wants to play. His hamstring might not.', 'rush'], ['Rest him properly', 'Miss a couple of games, keep him for the run-in.', 'rest']];
-      if (can) opts.push([`Fly in a specialist (${money(base)})`, 'Expensive, but the best care money can buy.', 'pay']);
+      const opts = [['Rush him back', 'He wants to play. His hamstring might not.', 'rush', '⏩', 'gamble'], ['Rest him properly', 'Miss a couple of games, keep him for the run-in.', 'rest', '🛌', 'safe']];
+      if (can) opts.push([`Fly in a specialist`, `${money(base)}. The best care money can buy.`, 'pay', '🩺', 'costly']);
       const o = await choose(opts); memo.append(out);
       if (o[2] === 'rest') await finish({ form: -0.5, msg: 'You drop a couple of points without him, then he comes back fresh.' });
       else if (o[2] === 'pay') { S.kitty -= base; await finish({ form: rnd() < 0.85 ? 0.5 : -0.5, good: true, msg: 'Back in a week and flying.', extra: `−${money(base)} from your savings` }); }
       else await finish(rnd() < 0.55 ? { form: 1, good: true, msg: 'He plays through it and scores twice. Gamble paid off.' } : { form: -1.5, good: false, msg: 'It goes again after twenty minutes. Out for two months.' });
     } else if (M.kind === 'bustup') {
       memo.append(...head('Dressing room · Bust-up', 'Your captain and your star are at each other', 'It started over a free kick. Now the whole squad is picking sides.', '🥊'));
-      const o = await choose([['Back the captain', 'The dressing room respects order.', 'cap'], ['Back the star', 'He wins you games. Keep him happy.', 'star'], ['Fine them both', 'Nobody is bigger than the club.', 'both']]); memo.append(out);
+      const o = await choose([['Back the captain', 'The dressing room respects order.', 'cap', '©️', 'safe'], ['Back the star', 'He wins you games. Keep him happy.', 'star', '⭐', 'gamble'], ['Fine them both', 'Nobody is bigger than the club.', 'both', '🧾', 'board']]); memo.append(out);
       if (o[2] === 'cap') await finish({ form: 0.5, good: true, msg: 'The squad rallies behind the armband. The star sulks, but it passes.' });
       else if (o[2] === 'star') await finish(rnd() < 0.5 ? { form: 1, good: true, msg: 'He repays you with a hat-trick.' } : { form: -1, good: false, msg: 'The dressing room turns. The captain stops talking to you.' });
       else await finish({ trust: 4, form: -0.5, msg: 'The board loves it. The players need a week to get over it.' });
