@@ -68,5 +68,19 @@
     };
   }
 
-  window.DUGOUT_NET = { local, valid, create, get, open, available: !local || /[?&]online\b/.test(location.search) };
+  // ---------- Seed of the week: the world leaderboard ----------
+  // /weekly/<2026-W49>/<player id> = { n, s, t, f, pk, tr, at }. The database only lets each id write once, so it is one try per player.
+  const wurl = (week, q = '') => `${DB.replace(/\/$/, '')}/weekly/${week}.json${q}`;
+  async function weeklyPost(week, pid, entry) {
+    if (local) return false;
+    const r = await fetch(`${DB.replace(/\/$/, '')}/weekly/${week}/${pid}.json`, { method: 'PUT', body: JSON.stringify({ ...entry, at: { '.sv': 'timestamp' } }) });
+    return r.ok;
+  }
+  async function weeklyTop(week, n = 200) {
+    if (local) return [];
+    const r = await fetch(wurl(week, `?orderBy=%22s%22&limitToLast=${n}`)); if (!r.ok) throw new Error('Could not load the leaderboard');
+    const d = await r.json() || {};
+    return Object.entries(d).map(([id, e]) => ({ id, ...e })).sort((a, b) => b.s - a.s || a.at - b.at);
+  }
+  window.DUGOUT_NET = { local, valid, create, get, open, weeklyPost, weeklyTop, available: !local || /[?&]online\b/.test(location.search) };
 })();

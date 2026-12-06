@@ -599,6 +599,37 @@
   const weeklySeed = (k = weekKey()) => worldCode(seeded('weekly|' + k));
   const weeklyRec = () => { const r = store.get(WEEKLY_KEY); return r && r.key === weekKey() ? r : null; };
   const weeklyDaysLeft = () => 8 - (new Date().getDay() || 7);
+  // The world leaderboard: one entry per player per week, written once when the career ends.
+  const playerId = () => { let id = store.get('dugout:pid'); if (!/^[a-z0-9]{12}$/.test(id || '')) { id = Array.from({ length: 12 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join(''); store.set('dugout:pid', id); } return id; };
+  let weeklyPosting = null;
+  function weeklySubmit() {
+    const rec = store.get(WEEKLY_KEY); const net = NET();
+    if (!rec || rec.score == null || rec.posted || !net || !net.weeklyPost) return Promise.resolve(false);
+    const entry = { n: String(rec.name || 'Manager').slice(0, 40), s: clamp(Math.round(rec.score), 0, 5000), t: String(rec.title || '').slice(0, 40), f: String(rec.nat || '').slice(0, 4), pk: clamp(Math.round(rec.peak || 0), 0, 100), tr: clamp(rec.trophies || 0, 0, 300) };
+    weeklyPosting = net.weeklyPost(rec.key, playerId(), entry).then(ok => { const r2 = store.get(WEEKLY_KEY); if (r2 && r2.key === rec.key) store.set(WEEKLY_KEY, { ...r2, posted: true, ok }); return ok; }).catch(() => false);
+    return weeklyPosting;
+  }
+  // A ranked table for one week, filled in once the scores load.
+  function weeklyBoardEl(week, { top = 10, title = 'World leaderboard' } = {}) {
+    const me = playerId(); const body = h('div', { class: 'lb-body' }, h('p', { class: 'muted' }, 'Loading the world leaderboard…'));
+    const el = h('section', { class: 'sx-card lb-card' }, h('div', { class: 'sx-head' }, h('b', {}, `🌍 ${title}`), h('small', {}, `Seed of the week ${week} · ${weeklySeed(week)}`)), body);
+    const net = NET();
+    (weeklyPosting || Promise.resolve()).then(() => net && net.weeklyTop ? net.weeklyTop(week) : []).then(list => {
+      if (!list.length) { body.replaceChildren(h('p', { class: 'muted' }, 'No scores yet this week. Be the first.')); return; }
+      const mine = list.findIndex(e => e.id === me);
+      const row = (e, i) => h('div', { class: 'lb-row' + (e.id === me ? ' me' : '') + (i < 3 ? ' podium' : '') }, h('span', { class: 'lb-rank' }, i < 3 ? ['🥇', '🥈', '🥉'][i] : String(i + 1)), h('span', { class: 'lb-flag' }, e.f ? A.flag(e.f) : ''), h('div', { class: 'lb-who' }, h('b', {}, e.n + (e.id === me ? ' (you)' : '')), h('small', {}, [e.t, e.tr != null ? `${e.tr} troph${e.tr === 1 ? 'y' : 'ies'}` : '', e.pk ? `peak ${e.pk}` : ''].filter(Boolean).join(' · '))), h('b', { class: 'lb-score' }, String(e.s)));
+      const rows = list.slice(0, top).map(row);
+      if (mine >= top) rows.push(h('div', { class: 'lb-gap' }, '⋯'), row(list[mine], mine));
+      body.replaceChildren(h('p', { class: 'lb-sum' }, mine >= 0 ? `You are ${ordinal(mine + 1)} of ${list.length}${list.length >= 200 ? '+' : ''} managers this week.` : `${list.length}${list.length >= 200 ? '+' : ''} manager${list.length === 1 ? ' has' : 's have'} played this week.`), h('div', { class: 'lb-list' }, rows));
+    }).catch(() => body.replaceChildren(h('p', { class: 'muted' }, 'Could not reach the leaderboard. Check your connection and open it again.')));
+    return el;
+  }
+  function weeklyBoardOverlay(week) {
+    const ov = h('div', { class: 'lb-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'World leaderboard' });
+    const close = () => ov.remove();
+    ov.append(h('div', { class: 'lb-box' }, weeklyBoardEl(week, { top: 50 }), h('button', { type: 'button', class: 'btn', onclick: close }, 'Close')));
+    ov.addEventListener('click', e => { if (e.target === ov) close(); }); document.body.append(ov);
+  }
   let worldNext; // online: the shared world (a seed both players build from), or null for the default world
   function newCareer(spec) {
     const bg = D.BACKGROUNDS[spec.bg] || D.BACKGROUNDS.journeyman;
@@ -1667,7 +1698,7 @@
   function finishCareer() {
     checkAchievements();
     const lg = legacy(); S.legacy = lg;
-    if (S.weekly) { const rec = store.get(WEEKLY_KEY); if (rec && rec.key === S.weekly && rec.score == null) store.set(WEEKLY_KEY, { ...rec, score: lg.score, title: lg.title, peak: Math.round(S.mgr.peak), trophies: S.trophies.length }); }
+    if (S.weekly) { const rec = store.get(WEEKLY_KEY); if (rec && rec.key === S.weekly && rec.score == null) store.set(WEEKLY_KEY, { ...rec, score: lg.score, title: lg.title, peak: Math.round(S.mgr.peak), trophies: S.trophies.length, name: fullName(), nat: S.mgr.nation }); weeklySubmit(); }
     const hof = store.get(HOF_KEY) || [];
     hof.unshift({ name: fullName(), nation: S.mgr.nation, peak: Math.round(S.mgr.peak), trophies: S.trophies.length, P: S.totals.P, W: S.totals.W, at: Date.now(), score: lg.score, title: lg.title, look: S.mgr.look });
     store.set(HOF_KEY, hof.sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 10));
@@ -1900,7 +1931,10 @@
     const WORLDS = { default: ['Default world', 'The football world as it is: the same clubs at the top every time.'], random: ['Random world 🎲', 'A fresh world every save: fallen giants, takeovers, crises, booming leagues. Revealed in a briefing before your first job.'],
       weekly: ['Seed of the week 📅', wk ? (wk.score != null ? `Played: legacy ${wk.score}, ${wk.title}. ${left}` : (() => { const sv = (S && S.weekly ? S : store.get(SAVE_KEY)) || {}; return sv.weekly === wk.key && !sv.done ? `Your one go this week is in progress: resume it above. ${left}` : `Used: your one go this week is gone. ${left}`; })()) : `World ${weeklySeed()}. The same world for everyone this week. One attempt only, so make it count.`] };
     const wbox = $('#q-world'); if (wbox) { wbox.replaceChildren(...Object.entries(WORLDS).map(([k, [name, desc]]) => { const used = k === 'weekly' && !!wk; return h('button', { type: 'button', class: 'mode-card' + (quick.world === k ? ' on' : '') + (used ? ' used' : ''), 'aria-pressed': String(quick.world === k), disabled: used ? '' : null, onclick: () => { if (used) return; quick.world = k; renderQuick(); } }, h('b', {}, name), h('span', {}, desc)); }));
-      $('#q-seed-wrap').hidden = quick.world !== 'random'; $('#q-seed').value = quick.seed || ''; }
+      $('#q-seed-wrap').hidden = quick.world !== 'random'; $('#q-seed').value = quick.seed || '';
+      if (wk && wk.score != null && !wk.posted) weeklySubmit(); // an earlier send failed: try again
+      let lb = $('#q-lb'); if (!lb) { lb = h('button', { type: 'button', class: 'text-button lb-open', id: 'q-lb' }); wbox.after(lb); }
+      lb.textContent = '🌍 This week\'s world leaderboard'; lb.onclick = () => weeklyBoardOverlay(weekKey()); }
     renderLookEditor();
     sel.value = quick.nation; $('#q-name').value = quick.name;
     const box = $('#q-phil'); box.innerHTML = '';
@@ -4680,6 +4714,7 @@
       : h('section', { class: 'sx-card sx-cabinet' }, h('div', { class: 'sx-head' }, h('b', {}, 'Trophy cabinet'), h('small', {}, `${S.trophies.length} troph${S.trophies.length === 1 ? "y" : "ies"} · ${S.awards.length} award${S.awards.length === 1 ? "" : "s"}`)),
         shelf(S.trophies, S.awards, 'The cabinet stayed empty. There is always next career.')),
       worldMarkEl(),
+      S.weekly && S.done ? weeklyBoardEl(S.weekly) : null,
       h('div', { class: 'sx-grid' + (R && !duel ? '' : ' solo') }, h('div', { class: 'sx-col' },
         h('section', { class: 'sx-card' }, h('div', { class: 'sx-head' }, h('b', {}, 'REP through the years'), R ? h('small', { class: 'sx-legend' }, h('i', { class: 'me' }), 'You', h('i', { class: 'rv' }), R.name) : null), repChart()),
         h('section', { class: 'sx-card' }, h('div', { class: 'sx-head' }, h('b', {}, 'International career')),
@@ -4962,5 +4997,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { weekKey: d => weekKey(d), weeklySeed: k => weeklySeed(k), makeWorld: code => makeWorld(code), worldTick: () => worldTick(), worldIntro: b => worldIntro(b), storyText: it => storyText(it), onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), seasonMoment: () => seasonMoment(), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { weeklyBoard: w => weeklyBoardOverlay(w), weekKey: d => weekKey(d), weeklySeed: k => weeklySeed(k), makeWorld: code => makeWorld(code), worldTick: () => worldTick(), worldIntro: b => worldIntro(b), storyText: it => storyText(it), onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), seasonMoment: () => seasonMoment(), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();

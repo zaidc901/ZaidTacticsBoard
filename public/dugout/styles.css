@@ -1560,3 +1560,17 @@ body:has(#skip-hint) .toasts { bottom: calc(76px + env(safe-area-inset-bottom, 0
 .wx-plinth { margin-top: -6px; padding: 6px 14px; min-width: 150px; text-align: center; font: 800 11px var(--display, system-ui); letter-spacing: .12em; text-transform: uppercase; font-style: normal; color: #fde68a; background: linear-gradient(180deg, #57534e, #292524); border-radius: 4px; box-shadow: 0 8px 16px #000a; }
 .wx-cloth { position: absolute; inset: -10px -14px 24px; background: linear-gradient(180deg, #b91c1c, #7f1d1d); border-radius: 50% 50% 8px 8px / 30% 30% 8px 8px; box-shadow: inset 0 -12px 20px #0006; animation: wx-unveil .9s 1s cubic-bezier(.6,0,.8,.4) forwards; transform-origin: top center; }
 @keyframes wx-unveil { to { transform: translateY(240px) rotate(8deg); opacity: 0; } }
+/* Seed of the week: world leaderboard */
+.lb-open { margin-top: 8px; }
+.lb-sum { margin: 0 0 10px; font-weight: 700; }
+.lb-list { display: grid; gap: 6px; }
+.lb-row { display: grid; grid-template-columns: 34px 26px 1fr auto; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: #ffffff08; border: 1px solid #ffffff10; }
+.lb-row.podium { background: #fbbf240d; border-color: #fbbf2433; }
+.lb-row.me { background: #5eead41a; border-color: #5eead466; }
+.lb-rank { font-weight: 900; text-align: center; } .lb-flag { font-size: 18px; }
+.lb-who { min-width: 0; display: grid; } .lb-who b, .lb-who small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lb-who small { color: var(--dim); }
+.lb-score { font: 900 20px var(--display, system-ui); color: #fcd34d; }
+.lb-gap { text-align: center; color: var(--dim); }
+.lb-ov { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: #020617cc; backdrop-filter: blur(4px); }
+.lb-box { width: min(560px, 100%); max-height: 90vh; overflow: auto; display: grid; gap: 12px; padding: 4px; }
+.lb-box .btn { justify-self: end; }
