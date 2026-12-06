@@ -46,9 +46,10 @@
     // Reactive REP: what each big moment is worth before league prestige and the soft cap near the top.
     repEvent: { topTitle: 6, title: 4, cup: 2, continental: 7, libertadores: 5, shield: 3, worldCup: 10, regional: 5, promotion: 3, relegation: 6, bigClubFlop: 3, sacked: 2.5 },
     upset: 7, upsetRef: { league: 0, cup: 0, continental: 90, shield: 84 }, // giant-killing: extra REP for a trophy won with a squad far below the usual winners
-    repSwing: 0.75, repCap: 60, repEasy: 73, repFloor: 15,
+    repSwing: 0.75, repCap: 60, repEasy: 68, repFloor: 15,
     pressureFrom: 72, missCost: 5, sackBar: 20, // big-club patience: trust cost per place below target, and a higher sacking bar
-    rivalNoise: 4.2, rivalEdge: 0.2, mgrScale: 0.4,     // how much each rival's season swings around its squad quality
+    rivalNoise: 4.2, rivalEdge: 1, mgrScale: 0.4,
+    rivalGrow: 3.5, rivalCont: 0.08, rivalCup: [0.1, 0.03], // the rival's REP climb before his peak, and his continental odds at a giant     // how much each rival's season swings around its squad quality
     shapeWeight: 0.2, formWeight: 0.5, // formation fit with the squad's strongest unit, and form from events
     asstReturn: 0.4,     // chance a big club offers a staff job to an older or struggling manager
     talkFinal: 0.5,      // share of finals decided by a team talk instead of a shootout
@@ -189,6 +190,26 @@
   const addRep = x => { S.mgr.rep = clamp(S.mgr.rep + softGain(x), 20, 99); S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep); };
   // A country's top flight: the national cup is judged against it, not your own division.
   const topFlight = country => Object.values(D.LEAGUES).filter(x => x.c === country && !x.up).sort((a, b) => b.hi - a.hi)[0];
+  // Trophy points: what a trophy is worth, weighted by the league it was won in. A Premier League title is 10,
+  // a Scottish one 5, League One 1. Continental and international trophies are worth the most.
+  const leagueKeyOf = t => (D.LEAGUES[t.league] ? t.league : t.clubId && clubBase(t.clubId) ? clubBase(t.clubId).league : t.type === 'league' ? Object.keys(D.LEAGUES).find(k => D.LEAGUES[k].name === t.name) : null);
+  const leaguePts = L => (L ? Math.max(1, Math.round(10 * Math.pow(clamp((L.hi - 45) / 47, 0, 1.05), 2))) : 3);
+  function trophyPts(t) {
+    const L = D.LEAGUES[leagueKeyOf(t)] || null;
+    const country = t.country || (L && L.c) || (t.type === 'cup' ? Object.keys(A.CUPS).find(k => A.CUPS[k] === t.name) : null);
+    switch (t.type) {
+      case 'league': return leaguePts(L);
+      case 'cup': return Math.max(1, Math.round(leaguePts((country && topFlight(country)) || L) * 0.4));
+      case 'continental': return /Libertadores/.test(t.name || '') || A.isSouth(country) ? 10 : 15;
+      case 'shield': return /Sudamericana/.test(t.name || '') || A.isSouth(country) ? 4 : 6;
+      case 'playoff': return L && L.up && D.LEAGUES[L.up].top ? 2 : 1;
+      case 'world': return t.name === 'World Cup' ? 20 : /European Championship|Copa Am/.test(t.name || '') ? 12 : 8;
+      default: return 1;
+    }
+  }
+  const trophyTotal = list => (list || []).reduce((a, t) => a + trophyPts(t), 0);
+  // Who won the rivalry: peak REP plus trophy points (a big title is worth a few points of REP).
+  const rivalryScore = (peak, list) => (peak || 0) + trophyTotal(list) * 0.4;
   // Leagues are played against the real clubs in them. Where fewer clubs are listed than the league
   // holds, unnamed sides fill the gaps from the bottom half of the league's range.
   let BY_LEAGUE = null;
@@ -1022,7 +1043,8 @@
     if (!R.clubId) { R.clubId = rivalClub(R, R.rep - 2); rivalJoin(R, R.clubId, S.mgr.age - 1); }
     if (!R.clubId) return;
     const rc = club(R.clubId); const RL = league(rc); const ex = expectedRank(rc);
-    const eff = rc.q + BAL.rivalEdge + gauss() * 1.6;
+    // Like you, the rival gets more out of a squad as his name grows.
+    const eff = rc.q + BAL.rivalEdge + (R.rep - 60) * BAL.repWeight + clamp(R.rep - rc.q, -BAL.standingCap, BAL.standingCap) * BAL.standing + (R.talent || 0) * 2 + gauss() * 1.6;
     let rank = 1 + leagueRivals(rc).filter(q => q + gauss() * BAL.rivalNoise > eff).length;
     const shared = S.job && S.job.clubId === rc.id && myT && myT.key === rc.league; // the same club as you: the same season
     if (shared) rank = myT.pos;
@@ -1040,11 +1062,11 @@
       R.news = line; return;
     }
     const won = [];
-    if (rank === 1) won.push({ type: 'league', name: RL.name });
-    if (rnd() < (rank <= 3 ? 0.07 : 0.025)) won.push({ type: 'cup', name: A.CUPS[RL.c] || 'Cup' });
-    if ((RL.top || RL.cont) && rank <= 3 && rc.q >= 84 && rnd() < 0.05 + (rc.q - 84) * 0.01) won.push({ type: 'continental', name: A.isSouth(RL.c) ? 'Copa Libertadores' : 'Champions League' });
+    if (rank === 1) won.push({ type: 'league', name: RL.name, league: rc.league });
+    if (rnd() < (rank <= 3 ? BAL.rivalCup[0] : BAL.rivalCup[1])) won.push({ type: 'cup', name: A.CUPS[RL.c] || 'Cup', league: rc.league, country: RL.c });
+    if ((RL.top || RL.cont) && rank <= 3 && rc.q >= 84 && rnd() < BAL.rivalCont + (rc.q - 84) * 0.01) won.push({ type: 'continental', name: A.isSouth(RL.c) ? 'Copa Libertadores' : 'Champions League' });
     won.forEach(t => R.trophies.push({ ...t, age: S.mgr.age - 1, club: rc.name }));
-    const pk = R.peakAge || 56; const drift = S.mgr.age < pk ? 1.2 + (R.talent || 0) : S.mgr.age > pk + 6 ? -0.9 : 0.1;
+    const pk = R.peakAge || 56; const drift = S.mgr.age < pk ? BAL.rivalGrow + (R.talent || 0) : S.mgr.age > pk + 6 ? -0.9 : 0.1;
     const gain = drift + clamp((ex - rank) * 0.45, -2.5, 2.5) + won.reduce((a, t) => a + ({ league: 3, cup: 1, continental: 4 }[t.type] || 0), 0) + gauss() * 0.8;
     // Like yours, the rival's REP climbs slowly near the top.
     R.rep = clamp(R.rep + (gain > 0 ? gain * clamp((94 - R.rep) / 22, 0.08, 1) : gain), 30, 94);
@@ -1225,8 +1247,7 @@
     return fresh;
   }
   function legacy() {
-    const weights = { league: 12, cup: 5, continental: 25, shield: 8, playoff: 3, world: 30 };
-    const trophyScore = S.trophies.reduce((a, t) => a + (weights[t.type] || 0) * (t.type === 'league' && t.clubId && D.LEAGUES[clubBase(t.clubId).league].top ? 1.3 : 1), 0);
+    const trophyScore = trophyTotal(S.trophies) * 2;
     const goalScore = (S.goals || []).filter(g => g.done).reduce((a, g) => a + GOAL_REWARD[g.tier], 0);
     const score = Math.round(trophyScore + S.mgr.peak * 2 + S.totals.W / 10 + S.promotions * 4 + goalScore);
     const titles = careerTitles();
@@ -1578,7 +1599,7 @@
   // ---------- Career view ----------
   // Layout follows the reference loop: a manager card whose numbers count up after
   // every decision, the decision itself, and a career table with every age row waiting.
-  const trophyEl = (t, size = 26, extra = '') => h('span', { class: 'cup' + extra, 'data-tip': (t.name || trophyName(t.type)) + (t.age ? ' · age ' + t.age : ''), 'aria-label': t.name || trophyName(t.type), html: A.trophySvg(t, size) });
+  const trophyEl = (t, size = 26, extra = '') => h('span', { class: 'cup' + extra, 'data-tip': (t.name || trophyName(t.type)) + (t.age ? ' · age ' + t.age : '') + ' · ' + trophyPts(t) + ' pts', 'aria-label': t.name || trophyName(t.type), html: A.trophySvg(t, size) });
   const medalEl = (a, size = 22, extra = '') => h('span', { class: 'cup medal' + extra, 'data-tip': a.name + (a.age ? ' · age ' + a.age : ''), 'aria-label': a.name, html: A.medalSvg(a.kind, size) });
   const leagueEl = (key, size = 16) => h('span', { class: 'lg', html: A.leagueBadgeSvg(key, size) });
   const natPill = nat => h('span', { class: 'pill nat' }, h('span', { class: 'flag' }, A.flag(nat.code)), nat.code);
@@ -2203,7 +2224,7 @@
         p.path.length > 6 ? h('small', { class: 'muted' }, `+${p.path.length - 6} earlier clubs`) : null));
     return h('div', { class: 'rv-pop', role: 'region', 'aria-label': 'You compared with your rival' },
       R.online ? liveEl(R) : null,
-      h('div', { class: 'rvc-score' }, row('REP now', Math.round(mine.rep), Math.round(theirs.rep)), row('Peak REP', Math.round(mine.peak), Math.round(theirs.peak)), row('Trophies', mine.cups.length, theirs.cups.length), row('League titles', mine.titles, theirs.titles), row('Continental & world', mine.majors, theirs.majors), row('Clubs', new Set(mine.path.map(x => x.clubId)).size, new Set(theirs.path.map(x => x.clubId)).size)),
+      h('div', { class: 'rvc-score' }, row('REP now', Math.round(mine.rep), Math.round(theirs.rep)), row('Peak REP', Math.round(mine.peak), Math.round(theirs.peak)), row('Trophies', mine.cups.length, theirs.cups.length), row('Trophy points', trophyTotal(mine.cups), trophyTotal(theirs.cups)), row('League titles', mine.titles, theirs.titles), row('Continental & world', mine.majors, theirs.majors), row('Clubs', new Set(mine.path.map(x => x.clubId)).size, new Set(theirs.path.map(x => x.clubId)).size)),
       withChart && S.rows.length ? h('div', { class: 'rvc-chart' }, h('div', { class: 'rvc-legend' }, h('small', {}, 'REP season by season'), h('span', { class: 'you' }, 'You'), h('span', { class: 'them' }, R.name)), h('div', { class: 'sx-chart', html: repSvg(520, 170, 1) })) : null,
       h('div', { class: 'rvc-sides' }, side(mine, 'me'), side(theirs, 'them')));
   }
@@ -3423,9 +3444,9 @@
       const groups = {}; trophies.forEach(x => { const k = x.type + '|' + (x.name || ''); (groups[k] = groups[k] || []).push(x); });
       const ag = {}; awards.forEach(a => { (ag[a.name] = ag[a.name] || []).push(a); });
       const awardGroups = Object.values(ag).sort((a, b) => ['world', 'intl', 'league'].indexOf(a[0].kind) - ['world', 'intl', 'league'].indexOf(b[0].kind));
-      const honours = Object.values(groups).sort((a, b) => order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length);
+      const honours = Object.values(groups).sort((a, b) => trophyPts(b[0]) - trophyPts(a[0]) || order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length);
       return honours.length || awardGroups.length ? h('div', { class: 'sx-shelf' },
-        honours.map(list => h('div', { class: 'sx-cup' }, trophyEl(list[0], 54), list.length > 1 ? h('span', { class: 'sx-count' }, '×' + list.length) : null, h('b', {}, list[0].name || trophyName(list[0].type)), h('small', {}, list.map(x => x.age).filter(Boolean).join(', ')))),
+        honours.map(list => h('div', { class: 'sx-cup' }, trophyEl(list[0], 54), list.length > 1 ? h('span', { class: 'sx-count' }, '×' + list.length) : null, h('b', {}, list[0].name || trophyName(list[0].type)), h('small', {}, [list.map(x => x.age).filter(Boolean).join(', '), trophyPts(list[0]) * list.length + ' pts'].filter(Boolean).join(' · ')))),
         awardGroups.map(list => h('div', { class: 'sx-cup medal-cup' }, medalEl(list[0], 40), list.length > 1 ? h('span', { class: 'sx-count' }, '×' + list.length) : null, h('b', {}, list[0].name), h('small', {}, list.map(x => x.age).filter(Boolean).join(', ')))))
         : h('p', { class: 'case-empty' }, empty);
     };
@@ -3438,14 +3459,14 @@
     const sumStat = (label, value) => h('div', { class: 'stat' }, h('small', {}, label), h('b', {}, String(value)));
     const winp = t.P ? Math.round(t.W / t.P * 100) + '%' : '—';
     const R = S.rival;
-    const meScore = m.peak + S.trophies.length * 2, rvScore = R ? R.peak + R.trophies.length * 2 : 0;
+    const meScore = rivalryScore(m.peak, S.trophies), rvScore = R ? rivalryScore(R.peak, R.trophies) : 0;
     // Online: the other player's whole career next to yours.
     const duel = !!(S.online && R && R.online && R.stats);
     const X = duel ? R.stats : null; const rnm = R ? R.name.split(' ')[0] : '';
     const duelCard = () => {
       const h2hW = S.rows.filter(r => r.h2h === 'win').length, h2hL = S.rows.filter(r => r.h2h === 'loss').length;
       const rows = [['Seasons', seasons, X.seasons], ['Games', t.P, X.P], ['Wins', t.W, X.W], ['Win %', t.P ? Math.round(t.W / t.P * 100) : 0, X.P ? Math.round(X.W / X.P * 100) : 0, '%'],
-        ['Trophies', S.trophies.length, R.trophies.length], ['Awards', S.awards.length, (X.awards || []).length], ['Peak REP', Math.round(m.peak), Math.round(R.peak)], ['Legacy', lg.score, X.legacy],
+        ['Trophy points', trophyTotal(S.trophies), trophyTotal(R.trophies)], ['Trophies', S.trophies.length, R.trophies.length], ['Peak REP', Math.round(m.peak), Math.round(R.peak)], ['Legacy', lg.score, X.legacy], ['Awards', S.awards.length, (X.awards || []).length],
         ['Clubs', S.stintOrder.length, X.clubs], ['Countries', S.countries.length, X.countries], ['Finished above them', h2hW, h2hL], ...(S.online && S.online.h2h && (S.online.h2h.w + S.online.h2h.d + S.online.h2h.l) ? [['Derbies won', S.online.h2h.w, S.online.h2h.l]] : [])];
       const lead = rows.slice(0, 8).reduce((a, [, x, y]) => a + (x > y ? 1 : x < y ? -1 : 0), 0);
       return h('section', { class: 'sx-card sx-duel' },
@@ -3471,7 +3492,7 @@
             h('div', { class: 'pills' }, natPill(nat), h('span', { class: 'pill phil' }, D.PHILOSOPHIES[m.phil].name), h('span', { class: 'pill' }, m.formation), ORIGIN_INFO[S.origin] ? h('span', { class: 'pill' }, ORIGIN_INFO[S.origin][0] + ' ' + ORIGIN_INFO[S.origin][1]) : null,
               ...(lg.also || []).map(x => h('span', { class: 'pill also-pill' }, x)))),
           h('div', { class: 'sx-badges' }, h('div', { class: 'rep-badge ' + tier(m.peak) }, h('small', {}, 'Peak'), h('b', {}, String(Math.round(m.peak)))), h('div', { class: 'legacy-score' }, h('small', {}, 'Legacy'), h('b', {}, String(lg.score))))),
-        h('div', { class: 'sx-ribbon' }, [['Seasons', seasons], ['Games', t.P], ['Wins', t.W], ['Win %', winp], ['Trophies', S.trophies.length], ['Clubs', S.stintOrder.length], ['Countries', S.countries.length]]
+        h('div', { class: 'sx-ribbon' }, [['Seasons', seasons], ['Games', t.P], ['Wins', t.W], ['Win %', winp], ['Trophies', S.trophies.length], ['Trophy pts', trophyTotal(S.trophies)], ['Clubs', S.stintOrder.length], ['Countries', S.countries.length]]
           .map(([k, v]) => h('div', {}, h('b', {}, String(v)), h('small', {}, k))))),
       duel && !R.done ? h('section', { class: 'sx-card sx-live', id: 'sx-live' }, liveEl(R)) : null,
       duel ? duelCard() : null,
@@ -3587,7 +3608,7 @@
     if (y <= 456) x.fillText(line.trim(), 64, y);
     // Stat strip
     const winp = t.P ? Math.round(t.W / t.P * 100) + '%' : '—';
-    const stats = [['Trophies', S.trophies.length], ['Win %', winp], ['Games', t.P], ['Clubs', S.stintOrder.length], ['Countries', S.countries.length]];
+    const stats = [['Trophies', S.trophies.length], ['Trophy pts', trophyTotal(S.trophies)], ['Win %', winp], ['Games', t.P], ['Clubs', S.stintOrder.length]];
     glass(64, 484, W - 128, 120, 24);
     stats.forEach(([k, v], i) => { const cw = (W - 128) / stats.length; const X = 64 + cw * i + cw / 2; x.textAlign = 'center';
       x.fillStyle = i === 0 ? '#fcd34d' : '#fff'; x.font = font(900, 50); x.fillText(String(v), X, 560); label(k, X, 588, '#94a3b8', 14); x.textAlign = 'left';
@@ -3595,7 +3616,7 @@
     // Trophy shelf
     label('Trophy cabinet', 64, 652, '#fcd34d', 18);
     const groups = {}; S.trophies.forEach(tr => { const k = tr.type + '|' + tr.name; (groups[k] = groups[k] || []).push(tr); });
-    const order = ['world', 'continental', 'shield', 'league', 'cup', 'playoff']; const hon = Object.values(groups).sort((a, b) => order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length).slice(0, 6);
+    const order = ['world', 'continental', 'shield', 'league', 'cup', 'playoff']; const hon = Object.values(groups).sort((a, b) => trophyPts(b[0]) - trophyPts(a[0]) || order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length).slice(0, 6);
     glass(64, 670, W - 128, 190, 24, '#fcd34d0d', '#fcd34d26');
     x.fillStyle = '#fcd34d33'; x.fillRect(96, 820, W - 192, 4);
     if (!hon.length) { x.fillStyle = '#94a3b8'; x.font = font(700, 26); x.textAlign = 'center'; x.fillText('The cabinet stayed empty. Next career.', W / 2, 772); x.textAlign = 'left'; }
@@ -3620,7 +3641,7 @@
     x.fillStyle = '#ffffff12'; x.fillRect(0, H - 36, W, 36);
     x.fillStyle = '#94a3b8'; x.font = font(700, 17); x.fillText('zaidtacticsboard.com/dugout', 64, H - 12);
     x.textAlign = 'right';
-    const rivalLine = R ? (m.peak + S.trophies.length * 2 >= R.peak + R.trophies.length * 2 ? `Beat rival ${R.name}` : `Lost the rivalry to ${R.name}`) : `${(S.careerAch || []).length} achievements`;
+    const rivalLine = R ? (rivalryScore(m.peak, S.trophies) >= rivalryScore(R.peak, R.trophies) ? `Beat rival ${R.name}` : `Lost the rivalry to ${R.name}`) : `${(S.careerAch || []).length} achievements`;
     x.fillText(fit(rivalLine, 560), W - 64, H - 12); x.textAlign = 'left';
     return new Promise(res => cv.toBlob(res, 'image/png'));
   }
@@ -3631,7 +3652,7 @@
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) { /* fonts optional */ } }
     const m = S.mgr; const R = S.rival; const X = R.stats || {}; const lg = S.legacy || legacy(); const t = S.totals;
     const seasons = S.rows.reduce((a, r2) => a + (r2.seasons || 0), 0); const rnm = R.name.split(' ')[0];
-    const meScore = m.peak + S.trophies.length * 2, rvScore = R.peak + R.trophies.length * 2; const iWon = meScore >= rvScore;
+    const meScore = rivalryScore(m.peak, S.trophies), rvScore = rivalryScore(R.peak, R.trophies); const iWon = meScore >= rvScore;
     const ME = '#5eead4', TH = '#f87171';
     const font = (w, sz, fam = 'Inter, system-ui, -apple-system, sans-serif') => `${w} ${sz}px "Twemoji Country Flags", ${fam}`;
     const serif = 'Georgia, "Times New Roman", serif';
@@ -3664,7 +3685,7 @@
     x.textAlign = 'left';
     // Head-to-head rows
     const h2hW = S.rows.filter(r2 => r2.h2h === 'win').length, h2hL = S.rows.filter(r2 => r2.h2h === 'loss').length; const dh = S.online.h2h || { w: 0, d: 0, l: 0 };
-    const rows = [['Trophies', S.trophies.length, R.trophies.length], ['Peak REP', Math.round(m.peak), Math.round(R.peak || 0)], ['Legacy', lg.score, X.legacy || 0], ['Wins', t.W, X.W || 0],
+    const rows = [['Trophy points', trophyTotal(S.trophies), trophyTotal(R.trophies)], ['Trophies', S.trophies.length, R.trophies.length], ['Peak REP', Math.round(m.peak), Math.round(R.peak || 0)], ['Legacy', lg.score, X.legacy || 0], ['Wins', t.W, X.W || 0],
       ['Win %', t.P ? Math.round(t.W / t.P * 100) : 0, X.P ? Math.round(X.W / X.P * 100) : 0, '%'], ['Seasons', seasons, X.seasons || 0], ['Clubs', S.stintOrder.length, X.clubs || 0],
       ...(dh.w + dh.d + dh.l ? [['Derbies won', dh.w, dh.l]] : [['Finished above', h2hW, h2hL]])];
     glass(64, 540, W - 128, 46 * rows.length + 28, 24);
@@ -3683,13 +3704,13 @@
       label(name, X0, y0 + 18, col, 16);
       glass(X0, y0 + 32, 452, 150, 20, col + '0d', col + '33');
       const groups = {}; list.forEach(tr => { const k = tr.type + '|' + tr.name; (groups[k] = groups[k] || []).push(tr); });
-      const order = ['world', 'continental', 'shield', 'league', 'cup', 'playoff']; const hon = Object.values(groups).sort((a, b) => order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length).slice(0, 4);
+      const order = ['world', 'continental', 'shield', 'league', 'cup', 'playoff']; const hon = Object.values(groups).sort((a, b) => trophyPts(b[0]) - trophyPts(a[0]) || order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length).slice(0, 4);
       if (!hon.length) { x.fillStyle = '#64748b'; x.font = font(700, 20); x.textAlign = 'center'; x.fillText('Empty cabinet', X0 + 226, y0 + 116); x.textAlign = 'left'; return; }
       const slot = 452 / hon.length;
       for (let i = 0; i < hon.length; i++) { const cx = X0 + slot * i + slot / 2; const img = await svgImg(A.trophySvg(hon[i][0], 70)); if (img) x.drawImage(img, cx - 28, y0 + 48, 56, 68);
         if (hon[i].length > 1) { x.fillStyle = '#fcd34d'; rr(cx + 14, y0 + 44, 42, 26, 13); x.fill(); x.fillStyle = '#3b2502'; x.font = font(900, 16); x.textAlign = 'center'; x.fillText('×' + hon[i].length, cx + 35, y0 + 63); }
         x.fillStyle = '#e2e8f0'; x.font = font(700, 14); x.textAlign = 'center'; x.fillText(fit(hon[i][0].name || trophyName(hon[i][0].type), slot - 10), cx, y0 + 140); x.textAlign = 'left'; }
-      x.fillStyle = '#cbd5e1'; x.font = font(800, 15); x.textAlign = 'right'; x.fillText(`${list.length} troph${list.length === 1 ? 'y' : 'ies'}`, X0 + 452, y0 + 18); x.textAlign = 'left';
+      x.fillStyle = '#cbd5e1'; x.font = font(800, 15); x.textAlign = 'right'; x.fillText(`${list.length} troph${list.length === 1 ? 'y' : 'ies'} · ${trophyTotal(list)} pts`, X0 + 452, y0 + 18); x.textAlign = 'left';
     };
     await cab(S.trophies, 64, ME, 'Your cabinet'); await cab(R.trophies, W - 64 - 452, TH, `${rnm}'s cabinet`);
     y0 += 200;
@@ -3751,5 +3772,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { duelPng: () => duelPng(), BAL, ui: { phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();
