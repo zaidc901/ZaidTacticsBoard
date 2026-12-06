@@ -1307,3 +1307,4 @@ dialog b { color: var(--ink); }
 .fw-row.cold { opacity: .7; } .fw-row.cold em { color: var(--muted, #94a3b8); }
 .ctable td.stack span.race-open { display: inline-flex; white-space: normal; }
 .ctable td.stack span.race-open small { white-space: normal; text-align: center; max-width: 34px; font-size: 8.5px; line-height: 1; }
+.tw-grow.tw-churn { background: #dc262612; border-color: #dc262633; margin-bottom: 6px; } .tw-churn em { color: #b91c1c; }

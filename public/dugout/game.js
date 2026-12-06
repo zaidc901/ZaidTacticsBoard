@@ -35,7 +35,7 @@
     // A player's price comes from his rating and age alone (the same curve as club budgets), so a 90 costs the same wherever he is.
     market: { budget: [1.6, 45, 10.5], carry: 0.5, sell: 0.28, value: 0.75 /* a player's price, as a share of the budget of a club at his level */,
       lvl: { prospect: [-9, -6], starter: [-1, 3], star: [3, 6] }, cap: 92 /* almost nobody is better than this */,
-      gain: [0.5, 0.14, 0.15, 1.3] /* squad gain: base + per rating point above your level, clamped */, grow: 0.75, stack: 0.55 /* each extra signing in one window adds this much less */, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 1.6 /* transfer budget at a big-money club */, starTrust: 8 },
+      gain: [0.5, 0.14, 0.15, 1.3] /* squad gain: base + per rating point above your level, clamped */, grow: 0.75, stack: 0.55 /* each extra signing in one window adds this much less */, churn: 0.85 /* squad lost each summer to departures and age: a good window only replaces it */, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 1.6 /* transfer budget at a big-money club */, starTrust: 8 },
     derbySwing: 1.5, // online: beating the other player in your league's derby lifts your season, and dents theirs
     raceGap: 3, raceChance: 0.75, // a title race this close goes to the final day, played by you
     titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
@@ -2808,10 +2808,11 @@
   // Signing him: the squad gets better now (and a prospect keeps growing); the club he left gets a little weaker.
   // What a signing adds: less for each extra one in the same window, and less again when you already have the league's best squad.
   // A player only lifts the squad by how much better he is than it: a 70 does little for a side of 80s.
+  const topFactor = c => clamp((league(c).hi + 2 - c.q) / 6, 0.3, 1); // gains (and summer losses) shrink for the league's best squads
   function signingGain(c, pl) {
-    const [b, per, lo, hi] = BAL.market.gain; const L = league(c);
+    const [b, per, lo, hi] = BAL.market.gain;
     const base = clamp(b + per * (pl.rating - c.q), lo, hi) * (pl.fits ? 1.1 : 1);
-    const f = Math.pow(BAL.market.stack, (S.market && S.market.signedN) || 0) * clamp((L.hi + 2 - c.q) / 6, 0.3, 1);
+    const f = Math.pow(BAL.market.stack, (S.market && S.market.signedN) || 0) * topFactor(c);
     return [Math.round(base * f * 10) / 10, base * f * 0.9];
   }
   function applySigning(c, pl, paid) {
@@ -2821,7 +2822,6 @@
     const from = club(pl.from); if (from && from.id !== c.id) setClub(from.id, { q: clamp(from.q - gq * 0.35, 35, 96) });
     if (pl.kind === 'prospect') (S.growth = S.growth || []).push({ clubId: c.id, unit: pl.unit, name: pl.name, rating: pl.rating, pot: pl.pot, left: 3 }); // grows on his own for three summers
     if (pl.kind === 'star' && paid > (S.market ? S.market.budget : paid)) { S.job.trust = clamp(S.job.trust - BAL.market.starTrust, 0, 100); }
-    if (pl.kind === 'star') addRep(0.6);
     (S.signings = S.signings || []).push({ name: pl.name, pos: pl.pos, rating: pl.rating, kind: pl.kind, clubId: c.id, from: pl.from, fee: paid, age: S.mgr.age });
     return { q: gq, unit: pl.unit, u: gu };
   }
@@ -2867,11 +2867,14 @@
       extra.note ? h('span', { class: 'tw-tag ' + (extra.noteCls || '') }, extra.note) : null);
   }
   function transferWindow() {
-    const c = club(S.job.clubId); const t = S.rows.length;
+    let c = club(S.job.clubId); const t = S.rows.length;
     if (S.market && S.market.t === t && S.market.done) return Promise.resolve();
-    const grown = growProspects();
+    // Summer departures: players leave and age every year. A good window replaces them; a bad one leaves you weaker.
+    let churn = S.market && S.market.t === t ? S.market.churn : null;
+    if (churn == null) { churn = Math.round(BAL.market.churn * topFactor(c) * 10) / 10; setClub(c.id, { q: clamp(c.q - churn, 35, 96) }); c = club(c.id); }
+    const grown = growProspects(); c = club(c.id);
     const budget = marketBudget(c) + (S.kitty || 0); S.kitty = 0;
-    const M = S.market = { t, budget, spent: 0, done: false, tries: 2 };
+    const M = S.market = { t, budget, spent: 0, done: false, tries: 2, churn };
     const nm = S.online ? otherName() : null; const OR = S.online && S.rival && S.rival.online && !S.rival.done && S.rival.role === 'head' && S.rival.clubId ? club(S.rival.clubId) : null;
     return new Promise(resolve => {
       const box = $('#desk'); box.classList.remove('dim');
@@ -2883,6 +2886,7 @@
         h('header', {}, h('span', { class: 'stamp' }, 'Transfer window'), h('small', {}, 'Summer · age ' + S.mgr.age)),
         h('div', { class: 'memo-title' }, shield(c, 40), h('div', {}, h('h3', {}, `${c.name}: the summer window`), h('p', { class: 'dtext' }, 'Pick your target, then name your price. Whatever you don\'t spend, half of it stays for next summer.'))),
         h('div', { class: 'tw-budget' }, h('div', {}, h('small', {}, 'Budget left'), amt), h('div', { class: 'tw-bar' }, bar), note),
+        churn ? h('div', { class: 'tw-grow tw-churn' }, h('b', {}, '👋 Summer departures'), h('div', { class: 'tw-grow-row' }, h('span', {}, 'Contracts up, old legs, a couple sold'), h('em', {}, `squad −${churn.toFixed(1)}`), h('small', { class: 'muted' }, 'Replace them, or fall behind'))) : null,
         grown.length ? h('div', { class: 'tw-grow' }, h('b', {}, '🌱 Your prospects'), grown.map(g => h('div', { class: 'tw-grow-row' }, h('span', {}, g.name || 'Prospect'), g.pot ? h('span', { class: 'tw-grow-r' }, `${g.from} → ${g.to}`, h('small', {}, ` / ${g.pot} pot`)) : null, h('em', {}, `squad +${g.gain.toFixed(1)}`), h('small', { class: 'muted' }, g.left ? `${g.left} more summer${g.left > 1 ? 's' : ''}` : 'fully grown')))) : null,
         stage);
       const others = [...box.children]; others.forEach(x => x.classList.add('tw-hide')); box.prepend(memo); paint(); memo.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
