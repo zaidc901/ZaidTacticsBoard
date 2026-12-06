@@ -722,7 +722,7 @@ test('online careers start on the same REP whatever your route in', () => {
 test('random worlds: a seed always builds the same world, seeds differ, and the default world is untouched', () => {
   const { G, D } = load();
   assert.equal(JSON.stringify(G.makeWorld('ROSSO-7341')), JSON.stringify(G.makeWorld('ROSSO-7341')), 'same seed, same world');
-  const sigs = new Set(); for (let i = 0; i < 40; i++) { const w = G.makeWorld('SEED-' + i); sigs.add(w.items.map(x => x.k + (x.clubId || x.league || x.nat || '')).join('|')); assert.ok(w.items.length >= 6 && w.items.length <= 8, 'six to eight stories'); }
+  const sigs = new Set(); for (let i = 0; i < 40; i++) { const w = G.makeWorld('SEED-' + i); sigs.add(w.items.map(x => x.k + (x.clubId || x.league || x.nat || '')).join('|')); assert.ok(w.items.length >= 6 && w.items.length <= 9, 'six to nine stories'); }
   assert.ok(sigs.size >= 38, 'different seeds, different worlds');
   G.newCareer({ k: 1, phil: 'press', nation: 'ENG' }); assert.equal(G.state.world, undefined, 'default world by default');
   G.newCareer({ k: 1, phil: 'press', nation: 'ENG', world: 'ferro-0042' }); const w = G.state.world;

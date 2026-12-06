@@ -1510,3 +1510,32 @@ body:has(#skip-hint) .toasts { bottom: calc(76px + env(safe-area-inset-bottom, 0
 .rnote.world .note-ico { filter: none; }
 .option.tile-opt:has(.story-chip) { position: relative; }
 .seed-field input::placeholder { text-transform: none; letter-spacing: 0; font-weight: 500; }
+/* World scenes, second wave: wonderkid, curse, ultras, project, faded giant, scandal, sale */
+.wx-spot { position: absolute; z-index: 1; top: -20px; left: 50%; width: 260px; height: 280px; transform: translateX(-50%); background: conic-gradient(from 160deg at 50% 0%, transparent 0deg, #a5f3fc55 14deg, #a5f3fc22 26deg, transparent 40deg); filter: blur(4px); animation: wx-spotpulse 2.4s ease-in-out infinite; }
+@keyframes wx-spotpulse { 50% { opacity: .55; } }
+.wx-gem { position: absolute; z-index: 4; right: 17%; top: 20%; font-size: 58px; animation: wx-gem 2.2s ease-in-out infinite; filter: drop-shadow(0 0 18px #22d3ee); }
+@keyframes wx-gem { 0%, 100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-14px) rotate(8deg) scale(1.1); } }
+.fx-gem .wx-crest svg { animation: wx-shine 2.2s 1s ease-in-out infinite; } @keyframes wx-shine { 50% { filter: drop-shadow(0 0 26px #67e8f9) brightness(1.2); } }
+.wx-fog { position: absolute; z-index: 1; inset: 40% -20% -10%; background: radial-gradient(ellipse at 30% 50%, #a855f755, transparent 60%), radial-gradient(ellipse at 70% 60%, #6b21a855, transparent 60%); filter: blur(10px); animation: wx-fog 6s ease-in-out infinite alternate; }
+@keyframes wx-fog { to { transform: translateX(-60px); } }
+.wx-cat { position: absolute; z-index: 4; left: 16%; bottom: 18px; font-size: 54px; animation: wx-prowl 3.6s ease-in-out infinite; } @keyframes wx-prowl { 50% { transform: translateX(40px); } 51%, 100% { transform: translateX(40px) scaleX(-1); } }
+.wx-candles { position: absolute; z-index: 3; right: 15%; bottom: 20px; display: flex; gap: 14px; font-size: 34px; } .wx-candles span { animation: wx-flicker .9s ease-in-out infinite alternate; } .wx-candles span + span { animation-delay: .35s; }
+@keyframes wx-flicker { to { opacity: .55; filter: drop-shadow(0 0 12px #fbbf24); } }
+.fx-curse .wx-crest svg { animation: wx-haunt 2.6s 1s ease-in-out infinite; } @keyframes wx-haunt { 0%, 100% { filter: grayscale(.2) drop-shadow(0 14px 22px #000a); } 48% { filter: grayscale(.9) brightness(.6) drop-shadow(0 0 22px #a855f7); } 52% { filter: grayscale(.2) brightness(1.3) drop-shadow(0 0 30px #a855f7); } }
+.wx-smoke { position: absolute; z-index: 1; inset: 30% -10% -20%; background: radial-gradient(ellipse at 20% 70%, #ef444466, transparent 55%), radial-gradient(ellipse at 80% 70%, #f9731666, transparent 55%); filter: blur(14px); animation: wx-fog 3s ease-in-out infinite alternate; }
+.wx-flame { position: absolute; z-index: 3; left: var(--x); bottom: -30px; font-size: calc(24px * var(--s)); pointer-events: none; animation: wx-flame 1.8s ease-out var(--d) infinite; }
+@keyframes wx-flame { 0% { transform: translateY(0) scale(.6); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-200px) rotate(var(--r)) scale(1.2); opacity: 0; } }
+.fx-flare .wx-crest { animation: wx-crest .7s both, wx-shake .35s 1s 3; }
+.wx-steps { position: absolute; z-index: 1; left: 10%; right: 10%; bottom: 0; height: 90px; display: flex; align-items: flex-end; gap: 8px; opacity: .6; }
+.wx-steps i { flex: 1; height: 0; background: linear-gradient(180deg, #34d399, #065f46); border-radius: 4px 4px 0 0; animation: wx-step .6s ease-out forwards; }
+.wx-steps i:nth-child(1) { --h: 20%; animation-delay: .3s; } .wx-steps i:nth-child(2) { --h: 40%; animation-delay: .55s; } .wx-steps i:nth-child(3) { --h: 60%; animation-delay: .8s; } .wx-steps i:nth-child(4) { --h: 80%; animation-delay: 1.05s; } .wx-steps i:nth-child(5) { --h: 100%; animation-delay: 1.3s; }
+@keyframes wx-step { to { height: var(--h); } }
+.fx-ladder .wx-crest { animation: wx-crest .7s both, wx-bounce 1.1s 1.4s ease-in-out infinite; }
+.wx-web { position: absolute; z-index: 3; top: 6px; font-size: 54px; opacity: .7; } .wx-web.l { left: 10px; } .wx-web.r { right: 10px; transform: scaleX(-1); }
+.wx-clock { position: absolute; z-index: 3; right: 18%; bottom: 18px; font-size: 48px; transform-origin: 50% 0; animation: wx-swing 2s ease-in-out infinite; } @keyframes wx-swing { 50% { transform: rotate(-14deg); } }
+.fx-ruin .wx-crest svg { animation: wx-sepia 2s .8s forwards; }
+.wx-gavel { position: absolute; z-index: 5; right: 22%; top: 8%; font-size: 64px; transform-origin: 80% 80%; animation: wx-gavel 1s .3s ease-in 2 both; } @keyframes wx-gavel { 0% { transform: rotate(-60deg); } 60% { transform: rotate(15deg); } 100% { transform: rotate(-60deg); } }
+.fx-gavel .wx-stamp { font-size: 30px; animation-delay: 1.6s; } .fx-gavel .wx-crest { animation: wx-crest .7s both, wx-shake .25s 1.9s 2, wx-drop .8s 2.4s forwards; }
+.wx-stamp.green { color: #22c55e; border-color: #22c55e; box-shadow: 0 0 30px #22c55e66; }
+.fx-sold .wx-crest { animation: wx-crest .7s both, wx-shake .25s 1.4s 2; }
+@media (prefers-reduced-motion: reduce) { .wx-scene *, .wx-scene { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
