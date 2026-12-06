@@ -648,7 +648,7 @@ test('online: meeting the other manager in a tournament decides both sides the s
   const order = ['Group stage', 'Round of 16', 'Quarter-final', 'Semi-final', 'Final', 'Winners'];
   for (let i = 0; i < 120; i++) {
     G.newCareer({ pace: 'normal', phil: 'press', nation: 'ENG', traits: ['tactician', 'motivator'], origin: 'standard' });
-    const S = G.state; S.job = { clubId: D.CLUBS[0].id, role: 'head', trust: 60 }; S.nt = { code: 'FRA', seasons: 1, tournaments: 0 };
+    const S = G.state; S.job = { clubId: D.CLUBS[0].id, role: 'head', trust: 60 }; S.nt = { code: 'FRA', seasons: 1, tournaments: 0 }; S.mgr.age = 41; // a World Cup summer
     const k = i % 5; const res = k ? (i % 2 ? 'win' : 'loss') : 'draw';
     S.nt.pre = { t: S.rows.length, name: 'World Cup', rel: 85, score: [0, 76, 83, 88, 92][k] + (i % 3) };
     G.onl().season = { intl: { name: 'World Cup', code: 'FRA', opp: 'BRA', who: 'Sam', k, round: order[k], myG: res === 'loss' ? 0 : 2, thG: res === 'win' ? 1 : res === 'loss' ? 1 : 2, pens: false, res, host: 'USA', group: 'C' } };
@@ -660,6 +660,19 @@ test('online: meeting the other manager in a tournament decides both sides the s
     if (k === 4) assert.ok(!S.cycleFinal, 'a final between the two managers is not replayed as penalties');
     G.onl().season = null; S.cycleFinal = null;
   }
+});
+
+test('tournaments follow one calendar: the same summers for everyone, however long you have had the job', () => {
+  const { G, D } = load();
+  const seen = {};
+  for (const hired of [0, 1, 2, 3]) {
+    G.newCareer({ pace: 'normal', phil: 'press', nation: 'ENG', traits: ['tactician', 'motivator'], origin: 'standard' });
+    const S = G.state; S.job = { clubId: D.CLUBS[0].id, role: 'head', trust: 60 };
+    for (let t = 0; t < hired; t++) S.rows.push({});
+    S.nt = { code: 'FRA', seasons: 0, tournaments: 0 };
+    for (let t = hired; t < 9; t++) { S.nt = S.nt || { code: 'FRA', seasons: 0, tournaments: 0 }; S.mgr.age = 40 + t; const r = G.natSeason(); const name = r.tournament || null; const key = t; if (seen[key] === undefined) seen[key] = name; else assert.equal(name, seen[key], `season ${t} hired at ${hired}`); S.rows.push({}); }
+  }
+  assert.equal(seen[1], 'World Cup'); assert.equal(seen[5], 'World Cup'); assert.equal(seen[3], 'European Championship'); assert.equal(seen[2], null);
 });
 
 test('online founders: one shared 1% roll, the same three countries, and a club each', () => {

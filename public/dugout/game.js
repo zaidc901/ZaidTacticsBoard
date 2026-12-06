@@ -32,8 +32,10 @@
     perfGain: 0.55, youngGain: 1.5, // young managers rise fast
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
     // Transfer windows: budget from club size and board trust; what each kind of signing does to the squad.
-    market: { budget: [1.6, 45, 10.5], carry: 0.5, sell: 0.28, fee: { prospect: [0.3, 0.45], starter: [0.55, 0.8], star: [1.25, 1.6] },
-      gain: { prospect: [0.6, 0.5], starter: [1.6, 1.5], star: [3, 2.5] }, grow: 1.2, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 2.5 /* transfer budget at a big-money club */, starTrust: 8 },
+    // A player's price comes from his rating and age alone (the same curve as club budgets), so a 90 costs the same wherever he is.
+    market: { budget: [1.6, 45, 10.5], carry: 0.5, sell: 0.28, value: 0.75 /* a player's price, as a share of the budget of a club at his level */,
+      lvl: { prospect: [-9, -6], starter: [-1, 3], star: [3, 6] }, cap: 92 /* almost nobody is better than this */,
+      gain: [0.5, 0.14, 0.15, 1.3] /* squad gain: base + per rating point above your level, clamped */, grow: 0.75, stack: 0.55 /* each extra signing in one window adds this much less */, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 1.6 /* transfer budget at a big-money club */, starTrust: 8 },
     derbySwing: 1.5, // online: beating the other player in your league's derby lifts your season, and dents theirs
     raceGap: 3, raceChance: 0.75, // a title race this close goes to the final day, played by you
     titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
@@ -47,7 +49,7 @@
     giantQ: 85, giantWeight: 0.45, giantGap: 8, // how often the very biggest clubs come calling
     regionalTop: 86, smallLeagueEdge: 0.4, // regional tournaments and titles outside the top five leagues
     // Reactive REP: what each big moment is worth before league prestige and the soft cap near the top.
-    repEvent: { topTitle: 6, title: 4, cup: 3, continental: 7, libertadores: 5, shield: 3, worldCup: 10, regional: 5, promotion: 3, relegation: 6, bigClubFlop: 3, sacked: 2.5 },
+    repEvent: { title: 7 /* times league prestige */, cup: 3.5 /* times the top flight's prestige */, continental: 7, libertadores: 5, shield: 3, sudamericana: 2, playoff: 2, promotion: 3, relegation: 6, bigClubFlop: 3, sacked: 2.5 },
     upset: 7, upsetRef: { league: 0, cup: 0, continental: 90, shield: 84 }, // giant-killing: extra REP for a trophy won with a squad far below the usual winners
     repSwing: 0.75, repCap: 60, repEasy: 68, repFloor: 15,
     pressureFrom: 72, missCost: 5, sackBar: 20, // big-club patience: trust cost per place below target, and a higher sacking bar
@@ -199,26 +201,35 @@
   const addRep = x => { S.mgr.rep = clamp(S.mgr.rep + softGain(x), 20, 99); S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep); };
   // A country's top flight: the national cup is judged against it, not your own division.
   const topFlight = country => Object.values(D.LEAGUES).filter(x => x.c === country && !x.up).sort((a, b) => b.hi - a.hi)[0];
-  // Trophy points: what a trophy is worth, weighted by the league it was won in. A Premier League title is 10,
-  // a Scottish one 5, League One 1. Continental and international trophies are worth the most.
+  // League prestige: how much winning there means, set by hand (the Premier League 1, La Liga just behind, then Serie A,
+  // the Bundesliga and Ligue 1). Leagues not listed fall back to their level.
+  const LEAGUE_PRESTIGE = { ENG1: 1, ESP1: 0.95, ITA1: 0.85, GER1: 0.8, FRA1: 0.7, POR1: 0.5, BRA1: 0.5, NED1: 0.48, ARG1: 0.45, TUR1: 0.38, BEL1: 0.35, KSA1: 0.32, MEX1: 0.32, SCO1: 0.3, USA1: 0.3,
+    GRE1: 0.28, AUT1: 0.26, SUI1: 0.25, DEN1: 0.25, CZE1: 0.25, CRO1: 0.25, COL1: 0.25, JPN1: 0.25, UKR1: 0.24, SRB1: 0.22, POL1: 0.22, URU1: 0.22, ECU1: 0.22, NOR1: 0.2, SWE1: 0.2, CHI1: 0.2, KOR1: 0.2, EGY1: 0.2, MAR1: 0.2, AUS1: 0.15,
+    ENG2: 0.3, GER2: 0.22, ESP2: 0.2, ITA2: 0.2, FRA2: 0.15, BRA2: 0.15, ENG3: 0.12, GER3: 0.08, ESP3: 0.07, ITA3: 0.07, FRA3: 0.06, ENG4: 0.06 };
+  const lgPrestige = L => { if (!L) return 0.3; const k = Object.keys(D.LEAGUES).find(x => D.LEAGUES[x] === L); return LEAGUE_PRESTIGE[k] != null ? LEAGUE_PRESTIGE[k] : clamp((L.hi - 45) / 70, 0.05, 0.4); };
+  // International tournaments: the World Cup, then the Euros and the Copa América, then the other regional cups.
+  const WORLD_PTS = { 'World Cup': [35, 10], 'European Championship': [22, 6.5], 'Copa América': [20, 6] };
+  const worldOf = name => WORLD_PTS[name] || [10, 3.5];
+  // Trophy points: what a trophy is worth. Premier League 20, La Liga 19, Serie A 17, Bundesliga 16, Ligue 1 14, Eredivisie 10,
+  // Championship 6, League Two 1. Champions League 30, World Cup 35. Domestic cups about a third of their top flight.
   const leagueKeyOf = t => (D.LEAGUES[t.league] ? t.league : t.clubId && clubBase(t.clubId) ? clubBase(t.clubId).league : t.type === 'league' ? Object.keys(D.LEAGUES).find(k => D.LEAGUES[k].name === t.name) : null);
-  const leaguePts = L => (L ? Math.max(1, Math.round(10 * Math.pow(clamp((L.hi - 45) / 47, 0, 1.05), 2))) : 3);
+  const leaguePts = L => (L ? Math.max(1, Math.round(20 * lgPrestige(L))) : 4);
   function trophyPts(t) {
     const L = D.LEAGUES[leagueKeyOf(t)] || null;
     const country = t.country || (L && L.c) || (t.type === 'cup' ? Object.keys(A.CUPS).find(k => A.CUPS[k] === t.name) : null);
     switch (t.type) {
       case 'league': return leaguePts(L);
-      case 'cup': return Math.max(1, Math.round(leaguePts((country && topFlight(country)) || L) * 0.4));
-      case 'continental': return /Libertadores/.test(t.name || '') || A.isSouth(country) ? 10 : 15;
-      case 'shield': return /Sudamericana/.test(t.name || '') || A.isSouth(country) ? 4 : 6;
-      case 'playoff': return L && L.up && D.LEAGUES[L.up].top ? 2 : 1;
-      case 'world': return t.name === 'World Cup' ? 20 : /European Championship|Copa Am/.test(t.name || '') ? 12 : 8;
+      case 'cup': return Math.max(1, Math.round(20 * lgPrestige((country && topFlight(country)) || L) * 0.35));
+      case 'continental': return /Libertadores/.test(t.name || '') || A.isSouth(country) ? 18 : 30;
+      case 'shield': return /Sudamericana/.test(t.name || '') || A.isSouth(country) ? 6 : 10;
+      case 'playoff': return L && L.up && D.LEAGUES[L.up].top ? 3 : 1;
+      case 'world': return worldOf(t.name)[0];
       default: return 1;
     }
   }
   const trophyTotal = list => (list || []).reduce((a, t) => a + trophyPts(t), 0);
   // Who won the rivalry: peak REP plus trophy points (a big title is worth a few points of REP).
-  const rivalryScore = (peak, list) => (peak || 0) + trophyTotal(list) * 0.4;
+  const rivalryScore = (peak, list) => (peak || 0) + trophyTotal(list) * 0.2;
   // Leagues are played against the real clubs in them. Where fewer clubs are listed than the league
   // holds, unnamed sides fill the gaps from the bottom half of the league's range.
   let BY_LEAGUE = null;
@@ -902,7 +913,7 @@
       let up = BAL.expGain * bg.learn * prime + (S.mgr.age < 52 ? BAL.youngGain * bg.learn : 0);
       let down = 0;
       const swing = perf * BAL.repSwing * P; if (swing > 0) up += swing * bg.learn; else down += swing;
-      won.forEach(t => { up += { league: L.top ? R.topTitle : R.title * P, cup: R.cup * Math.max(P, prestige(TF)), continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: R.shield, playoff: R.cup * P }[t.type] || 0; });
+      won.forEach(t => { up += { league: R.title * lgPrestige(L), cup: R.cup * lgPrestige(TF || L), continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: A.isSouth(L.c) ? R.sudamericana : R.shield, playoff: R.playoff * Math.max(lgPrestige(L), 0.3) }[t.type] || 0; });
       // Giant-killing: the further the squad sits below the usual winners, the bigger the name it makes you.
       const ref = t => t.type === 'playoff' ? 0 : t.type === 'league' ? L.hi : t.type === 'cup' ? TF.hi : (A.isSouth(L.c) ? BAL.upsetRef[t.type] - 8 : BAL.upsetRef[t.type]);
       const upset = won.reduce((a, t) => a + (ref(t) ? BAL.upset * clamp((ref(t) - c.q - 4) / 12, 0, 1.5) * (t.type === 'league' && !L.top ? P : 1) : 0), 0);
@@ -973,17 +984,22 @@
     return { rel, score: [0, 76, 83, 88, 92][k] }; // the stage reached, on the old score scale
   }
   // The tournament you play this season, if there is one.
+  // One calendar for everyone: a tournament every other summer, World Cup and regional cup in turn, the same years on every screen.
+  const tourneyAt = (t, code) => (t % 2 === 1 ? (Math.floor(t / 2) % 2 === 0 ? 'World Cup' : A.regionalCup(code)) : null);
+  // The year on that calendar: the shared season count online (one season per turn), your age offline (several seasons can share a turn).
+  const calYear = () => (S.online ? S.rows.length : S.mgr.age);
+  const nextTourney = code => { const y0 = calYear(); let t = y0; while (t % 2 !== 1) t += 1; return { name: tourneyAt(t, code), in: t - y0 }; };
   function ntUpcoming() {
-    if (!S.nt || !S.job || (S.nt.seasons + 1) % 2 !== 0) return null;
-    const nat = nationBy(S.nt.code); return { nat, name: S.nt.tournaments % 2 === 0 ? 'World Cup' : A.regionalCup(nat.code) };
+    if (!S.nt || !S.job) return null;
+    const nat = nationBy(S.nt.code); const name = tourneyAt(calYear(), nat.code); return name ? { nat, name } : null;
   }
   function simulateNationalSeason() {
     const nat = nationBy(S.nt.code); const rec = { P: 9, W: 0, D: 0, L: 0, stage: null, won: false, code: nat.code };
     const wp = clamp(0.32 + (nat.q - 70) / 55 + (S.mgr.rep - 60) / 220, 0.15, 0.82);
     rec.W = clamp(Math.round(rec.P * (wp + gauss() * 0.06)), 0, rec.P); rec.D = Math.round((rec.P - rec.W) * 0.45); rec.L = rec.P - rec.W - rec.D;
     S.nt.seasons += 1;
-    if (S.nt.seasons % 2 === 0) {
-      const tname = S.nt.tournaments % 2 === 0 ? 'World Cup' : A.regionalCup(nat.code);
+    const tname = tourneyAt(calYear(), nat.code);
+    if (tname) {
       const world = tname === 'World Cup';
       const field = ntField(nat, world);
       // Online, the tournament was drawn before the season (so both players know how far each side gets).
@@ -1008,7 +1024,7 @@
         if (!S.cycleFinal && S.mode !== 'simple') { S.cycleFinal = { type: 'world', name: rec.tournament, nation: nat.code, myQ: nat.q, mode: rnd() < BAL.talkFinal ? 'talk' : 'pens', opp: { name: opp.name, short: opp.code, p: '#e7edf7', s: '#5b6b85', flag: opp.code, q: opp.q } }; }
         else if (rnd() < BAL.autoFinal) rec.stage = 'Winners';
       }
-      if (rec.stage === 'Winners') { rec.won = true; addRep(rec.tournament === 'World Cup' ? BAL.repEvent.worldCup : BAL.repEvent.regional); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: S.mgr.age, nation: nat.code }); rec.award = true; }
+      if (rec.stage === 'Winners') { rec.won = true; addRep(worldOf(rec.tournament)[1]); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: S.mgr.age, nation: nat.code }); rec.award = true; }
       if ((rec.stage === 'Group stage' && rel >= 80 && rnd() < 0.5) || (rec.stage === 'Round of 16' && rel >= 88 && rnd() < 0.4)) rec.fired = true;
       rec.path = tournamentPath(nat, field, rec.stage);
       if (I) {
@@ -1309,7 +1325,7 @@
     return fresh;
   }
   function legacy() {
-    const trophyScore = trophyTotal(S.trophies) * 2;
+    const trophyScore = trophyTotal(S.trophies);
     const goalScore = (S.goals || []).filter(g => g.done).reduce((a, g) => a + GOAL_REWARD[g.tier], 0);
     const score = Math.round(trophyScore + S.mgr.peak * 2 + S.totals.W / 10 + S.promotions * 4 + goalScore);
     const titles = careerTitles();
@@ -1416,7 +1432,7 @@
     if (S.job && S.job.clubId !== clubId) S.lastLeft = S.job.clubId;
     if (S.rival && S.rival.clubId === clubId && role === 'head' && !S.rival.brother) { S.rival.role = 'head'; S.rival.clubId = rivalClub(S.rival, S.rival.rep - 3); rivalJoin(S.rival, S.rival.clubId, S.mgr.age); S.rival.news = `You replaced ${S.rival.name} at ${club(clubId).name}.`; }
     const c = club(clubId); const bg = D.BACKGROUNDS[S.mgr.bg];
-    S.job = { clubId, role, owner: !!card.owner, trust: card.trust || (62 + bg.trust - (c.q > S.mgr.rep + 4 ? 8 : 0) + (has('motivator') ? 6 : 0) + (has('networker') ? BAL.trait.networker : 0)), sacked: false, seasons: 0, pay: card.pay || 1 };
+    S.job = { clubId, role, owner: !!card.owner, trust: card.trust || (62 + bg.trust - (c.q > S.mgr.rep + 4 ? 8 : 0) + (has('motivator') ? 6 : 0) + (has('networker') ? BAL.trait.networker : 0)), sacked: false, seasons: 0, pay: card.pay || 1, since: Date.now() };
     if (role === 'head' && has('dealer')) setClub(clubId, { q: clamp(c.q + BAL.trait.dealer, 35, 95) }); // a wheeler-dealer's first window
     if (card.pay > 1) S.flags.bigmoney = true;
     if (card.owner && S.origin === 'founder' && !S.online && !(S.rival && S.rival.brother)) makeBrother(c);
@@ -1437,7 +1453,7 @@
     if (row) { row.cups = row.cups || []; row.awards = row.awards || []; row.won.push(f.type); row.cups.push(t); }
     const room = clamp((99 - S.mgr.rep) / 32, 0.15, 1);
     if (f.type === 'world') {
-      S.trophies.push(t); addRep(f.name === 'World Cup' ? BAL.repEvent.worldCup : BAL.repEvent.regional);
+      S.trophies.push(t); addRep(worldOf(f.name)[1]);
       const aw = { kind: 'intl', name: 'International Manager of the Year', age: f.age, nation: f.nation }; S.awards.push(aw); if (row) { row.awards.push(aw); row.ntStage = f.name + ': Winners'; }
       if (f.name === 'World Cup' && rnd() < 0.4) { const wa = { kind: 'world', name: 'World Manager of the Year', age: f.age }; S.awards.push(wa); if (row) row.awards.push(wa); }
       S.ntTotals.best = 'Winners'; const tour = row && (row.tourneys || []).find(x => x.name === f.name && x.code === f.nation); if (tour) { tour.stage = 'Winners'; const fm = tour.path.find(m => m.round === 'Final'); if (fm) fm.r = 'W'; }
@@ -1445,7 +1461,7 @@
     } else {
       S.trophies.push(t);
       const FL = f.clubId ? D.LEAGUES[club(f.clubId).league] : null; const TF2 = FL ? topFlight(FL.c) || FL : null; // the national cup is judged against the top flight
-      addRep(f.type === 'continental' ? (A.isSouth(f.country) ? BAL.repEvent.libertadores : BAL.repEvent.continental) : BAL.repEvent.cup * (FL ? Math.max(prestige(FL), prestige(TF2)) : 1));
+      addRep(f.type === 'continental' ? (A.isSouth(f.country) ? BAL.repEvent.libertadores : BAL.repEvent.continental) : f.type === 'shield' ? (A.isSouth(f.country) ? BAL.repEvent.sudamericana : BAL.repEvent.shield) : BAL.repEvent.cup * lgPrestige(TF2 || FL));
       if (S.job && S.job.clubId === f.clubId && S.job.role === 'head') S.job.trust = clamp(S.job.trust + (f.type === 'continental' ? 32 : 10), 0, 100);
       if (f.leagueWon && f.type === 'cup') S.flags.double = true;
     }
@@ -1467,7 +1483,7 @@
       const ti = (R.trophies || []).findIndex(x => x.type === 'league' && x.league === r.league && x.age === r.age); if (ti >= 0) R.trophies.splice(ti, 1);
       if (R.last && R.last.age === r.age && R.last.pos === 1) { R.last.pos = 2; R.last.won = (R.last.won || []).filter(x => x !== L.name); }
     }
-    addRep(L.top ? BAL.repEvent.topTitle : BAL.repEvent.title * prestige(L));
+    addRep(BAL.repEvent.title * lgPrestige(L));
     if (S.job && S.job.clubId === r.clubId && S.job.role === 'head') { S.job.trust = clamp(S.job.trust + 28, 0, 100); setClub(r.clubId, { lastRank: 1 }); }
     const ws = r.won || [];
     if (ws.includes('cup')) S.flags.double = true; if (ws.includes('cup') && ws.includes('continental')) S.flags.treble = true;
@@ -1629,8 +1645,8 @@
     S.mgr.formation = f; if (S.mgr.shapes[S.mgr.shapes.length - 1] !== f) S.mgr.shapes.push(f);
     save(); return true;
   }
-  let preseason = null;
-  function setFormation(f) { if ((!busy || preseason) && changeFormation(f)) { if (preseason) { renderPreseason(); renderCard(); } else renderAll(); } }
+  let preseason = null, preseasonLabel = null;
+  function setFormation(f) { if ((!busy || preseason) && changeFormation(f)) { if (preseason) { renderPreseason(); renderCard(); } else if (S.pending && (S.pending.kind === 'final' || S.pending.kind === 'race')) { renderCard(); renderShapes(); } else renderAll(); } } // a shootout or final day in play is never redrawn
   // Match edge a shape gives at a club: squad fit plus whether it suits your style.
   const shapeEdge = (c, f) => shapeBonus(c, f) + (D.PHILOSOPHIES[S.mgr.phil].likes.includes(f) ? 1 : -1) * BAL.mgrScale;
   const signed = v => (v >= 0 ? '+' : '') + v.toFixed(1);
@@ -1652,7 +1668,7 @@
     const verdict = f === best ? ['★ Best choice here', 'good'] : edge >= 0.2 ? ['Strong choice', 'good'] : edge > -0.2 ? ['Workable', ''] : ['Costs you on the pitch', 'bad'];
     box.append(h('section', { class: 'preseason', style: `--club:${c.p};--club2:${c.s}` },
       h('header', { class: 'ps-head' }, shield(c, 44),
-        h('div', { class: 'grow' }, h('small', { class: 'ps-eyebrow' }, 'Pre-season · pick your shape'), h('b', {}, c.name),
+        h('div', { class: 'grow' }, h('small', { class: 'ps-eyebrow' }, preseasonLabel || 'Pre-season · pick your shape'), h('b', {}, c.name),
           h('span', { class: 'ps-meta' }, `${L.name} · Squad ${c.q} · Target: ${expectationLabel(c)}`))),
       h('div', { class: 'ps-main' },
         h('div', { class: 'ps-pitch' }, miniPitch(f, c.p, '#ffffff'), h('span', { class: 'ps-shape' }, f)),
@@ -1696,7 +1712,7 @@
           h('div', { class: 'pills' }, natPill(nat), h('span', { class: 'pill phil' }, D.PHILOSOPHIES[m.phil].name), h('span', { class: 'pill' }, m.formation), m.traits.map(tr => h('span', { class: 'pill pill-trait', tabindex: '0', 'data-tip': D.TRAITS[tr].name + ': ' + D.TRAITS[tr].desc, 'aria-label': D.TRAITS[tr].name + ': ' + D.TRAITS[tr].desc }, D.TRAITS[tr].icon))),
           h('b', { class: 'mc-name' }, fullName()),
           h('div', { class: 'mc-club' }, c ? shield(c, 22) : null, h('span', {}, c ? c.name : roleName()), c ? leagueEl(c.league, 16) : null, c ? h('small', {}, roleName()) : null),
-          S.nt ? h('div', { class: 'mc-club mc-nt' }, h('span', { class: 'flag' }, A.flag(S.nt.code)), h('span', {}, nationBy(S.nt.code).name), h('small', {}, 'Next: ' + (S.nt.tournaments % 2 === 0 ? 'World Cup' : A.regionalCup(S.nt.code)))) : null),
+          S.nt ? h('div', { class: 'mc-club mc-nt' }, h('span', { class: 'flag' }, A.flag(S.nt.code)), h('span', {}, nationBy(S.nt.code).name), h('small', {}, (() => { const nx = nextTourney(S.nt.code); return `${nx.in ? 'Next' : 'This summer'}: ${nx.name}${nx.in ? ' · next season' : ''}`; })())) : null),
         h('div', { class: 'mc-side' }, h('small', {}, 'Age'), h('b', { 'data-k': 'age' }, FMT.age(v.age)), h('small', {}, 'Peak'), h('b', { class: 'peak', title: 'Highest REP of your career' }, String(Math.round(m.peak))), h('small', {}, 'Wage'), h('b', { 'data-k': 'wage', class: 'wage' }, FMT.wage(v.wage)))),
       h('div', { class: 'mc-stats strip' }, statEl('games', 'Games', FMT.games(v.games)), statEl('wins', 'Wins', FMT.wins(v.wins)), statEl('winp', 'Win %', winPct(v)),
         S.job && S.job.role === 'head' && !S.done
@@ -1890,14 +1906,30 @@
   async function onlineBeforeSeason() {
     onlineConnect();
     const t = S.rows.length;
-    const me = S.online.ready && S.online.ready.t === t ? S.online.ready
-      : { t, sab: !S.job, clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, league: S.job ? club(S.job.clubId).league : null, eff: S.job ? seasonStrength(club(S.job.clubId), S.mid && S.mid.t === t && S.mid.me != null ? 0.94 * S.mid.me + 0.34 * gauss() : null).eff : null, dv: 1,
-        bid: S.market && S.market.t === t && S.market.hot ? { mult: S.market.hot.mult, gain: S.market.hot.gain.q, rep: S.mgr.rep, name: S.market.hot.name } : null, intl: intlEntry(t) };
+    let me = S.online.ready && S.online.ready.t === t ? S.online.ready
+      : { t, since: S.job ? S.job.since || 0 : 0, sab: !S.job, clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, league: S.job ? club(S.job.clubId).league : null, eff: S.job ? seasonStrength(club(S.job.clubId), S.mid && S.mid.t === t && S.mid.me != null ? 0.94 * S.mid.me + 0.34 * gauss() : null).eff : null, dv: 1,
+        tv: S.mode !== 'simple', bid: S.market && S.market.t === t && S.market.hot ? { mult: S.market.hot.mult, gain: S.market.hot.gain.q, rep: S.mgr.rep, name: S.market.hot.name } : null, intl: intlEntry(t) };
     S.online.ready = me; S.online.awaiting = t; save();
     await onlinePut('r', me); await onlinePublish();
     setOnlineStatus(otherProfile() ? `You're ready · waiting for ${otherName()} (1/2)` : `Waiting for a player to join with code ${S.online.code}`);
     let ot = await onlineWait(() => { const p2 = otherProfile(); if (p2 && p2.done) return { done: true }; const r = roomVal(otherSide(), 'r'); return r && r.t >= t ? r : null; });
     if (ot.done) ot = null;
+    // You both took the same head job in the same moment: whoever signed first keeps it, the other is hired elsewhere.
+    if (ot && !ot.sab && !me.sab && ot.clubId === me.clubId && me.role === 'head' && ot.role === 'head' && !ot.moved && !me.moved) {
+      const iKeep = (me.since || 0) !== (ot.since || 0) ? (me.since || 0) < (ot.since || 0) : S.online.role === 'host';
+      const c0 = club(me.clubId); const nm = otherName();
+      if (iKeep) {
+        setOnlineStatus(`${nm} also went for ${c0.name}. You signed first…`);
+        ot = await onlineWait(() => { const x = roomVal(otherSide(), 'r'); if (x && x.t >= t && x.moved) return x; const p2 = otherProfile(); return p2 && p2.done ? { done: true } : null; });
+        if (ot.done) ot = null; else showToast('✍', 'You got there first', `${nm} wanted ${c0.name} too, and ends up at ${club(ot.clubId).name}.`);
+      } else {
+        const alt = pickClubs(1, c0.q - 5, c0.q + 1, c0.id, [c0.id])[0];
+        if (alt) { startJob(alt.id, 'head'); showToast('📰', 'Too late', `${nm} signed for ${c0.name} first. ${alt.name} hired you instead.`); }
+        const cn = club(S.job.clubId);
+        me = { ...me, clubId: cn.id, league: cn.league, eff: seasonStrength(cn).eff, since: S.job.since, moved: true };
+        S.online.ready = me; save(); await onlinePut('r', me); await onlinePublish(); renderCard(); renderRival(); renderTable();
+      }
+    }
     onlineFollow();
     setOnlineStatus('2/2 ready · kick-off');
     const sameClub = !!(ot && !ot.sab && !me.sab && ot.clubId === me.clubId);
@@ -2086,7 +2118,7 @@
     const te = pf && pf.key && ts && (ts.fins || []).find(e => e.key === pf.key && e.clubId !== pf.clubId && clubBase(e.clubId));
     if (te) {
       const oc = club(te.clubId); pf.opp = { name: oc.name, short: oc.short, p: oc.p, s: oc.s, q: oc.q };
-      pf.vs = { t: S.rows.length - 1, name: R.name, both: !!te.play };
+      pf.vs = { t: S.rows.length - 1, name: R.name, both: !!te.play, otherClub: te.clubId };
       row.rival += ` You meet in the ${pf.name} final!`;
     }
     save();
@@ -2095,7 +2127,7 @@
   async function onlineFinal(i) {
     const f = S.pending.final; const v = f.vs; const mine = i === 0; const nm = v.name.split(' ')[0];
     const du = S.online.duel && S.online.duel.key === f.key && S.online.duel.t === v.t ? S.online.duel : null;
-    if (du && du.res) { await onlinePut('f', { t: v.t, key: f.key, so: { k: du.kicks, d: du.dives }, won: mine }); return i; } // a shootout you both played: the result is already agreed
+    if (du && du.res) { await onlinePut('f', { t: v.t, key: f.key, so: { p: du.picks || [] }, won: mine }); return i; } // a shootout you both played: the result is already agreed
     await onlinePut('f', { t: v.t, key: f.key, won: mine, q: f.myQ });
     if (!v.both) return i;
     setOnlineStatus(`Waiting for ${nm} to finish the final…`);
@@ -2557,6 +2589,7 @@
     }
     if (S.online && S.pending && S.pending.kind === 'final' && S.pending.final.vs) i = await onlineFinal(i);
     const { flash, retired, skip } = applyChoice(i);
+    if (S.online && card && card.clubId) { save(); onlinePublish(); } // your new job reaches the other player straight away
     if (flash) $('#desk .memo').append(h('div', { class: 'verdict' }, h('small', {}, 'Outcome'), h('b', {}, flash)));
     if (retired) { save(); if (S.online) onlinePublish(); await wait(flash ? 1300 : 400); slam(S.endReason === 'forced' ? 'Forced out' : 'Retired', S.endReason === 'forced' ? 'bad' : 'gold'); busy = false; renderAll(); return; }
     renderCard();
@@ -2579,7 +2612,12 @@
   // The season itself: simulate, then reveal. Online, both players lock in first and swap results before the reveal.
   async function simulateStep() {
     // Summer (and, if it matters, January) before the season: not again for a season you've already locked in online.
-    if (transferEligible() && !(S.online && S.online.ready && S.online.ready.t === S.rows.length)) { await transferWindow(); if (transferEligible()) { await midSeason(); await januaryWindow(); } }
+    if (transferEligible() && !(S.online && S.online.ready && S.online.ready.t === S.rows.length)) {
+      await transferWindow();
+      // New faces can change which shape suits the squad best: a quick look before the season.
+      if (S.mode !== 'simple' && S.market && S.market.signedN && S.job && S.job.role === 'head') { const c = club(S.job.clubId); preseasonLabel = 'After the window · check your shape'; await preseasonStep(c); preseasonLabel = null; }
+      if (transferEligible()) { await midSeason(); await januaryWindow(); }
+    }
     const lbl = $('#now-label');
     if (lbl) { lbl.textContent = (S.job ? `Simulating ${S.k > 1 ? S.k + ' seasons' : 'the season'}…` : 'A year away from the game…'); lbl.closest('tr').classList.add('sim'); }
     showSkipHint();
@@ -2732,28 +2770,46 @@
     return k * Math.exp((c.q - q0) / sc) * (0.7 + clamp(j.trust || 50, 0, 100) / 100 * 0.6) * (j.owner ? 1.4 : 1) * (j.pay > 1 ? BAL.market.bigMoney : 1) * (!neutral && has('dealer') ? 1.25 : 1); // big-money owners back you in the market
   }
   function weakestUnit(c) { return unitRatings(c).sort((a, b) => a.v - b.v)[0].k; }
+  // What a player is worth: his level (a prospect half-way to his potential) and his age. Same price on every screen.
+  function playerValue(rating, age, pot) {
+    const [k, q0, sc] = BAL.market.budget; const lvl = pot && pot > rating ? rating + (pot - rating) * 0.5 : rating;
+    const ageK = age <= 21 ? 1.15 : age <= 27 ? 1 : age <= 29 ? 0.8 : age <= 31 ? 0.55 : 0.35;
+    return k * Math.exp((lvl - q0) / sc) * BAL.market.value * ageK;
+  }
+  // Clubs the window never buys from: your own, and a club your friend runs online.
+  const marketOff = () => { const off = new Set(); if (S.job && S.job.clubId) off.add(S.job.clubId); if (S.online && S.rival && S.rival.clubId && !S.rival.done) off.add(S.rival.clubId); return off; };
   // A player for the window. Seeded when given a seed string, so both online players can see the same one.
-  function marketPlayer(kind, c, seedStr, budget) {
-    const r = seedStr ? seeded(seedStr) : rnd; const L = league(c);
+  function marketPlayer(kind, c, seedStr) {
+    const r = seedStr ? seeded(seedStr) : rnd; const off = marketOff(); off.add(c.id);
     const weak = weakestUnit(c); const posFor = u => (u === 'def' ? (r() < 0.15 ? 'GK' : 'DF') : u === 'mid' ? 'MF' : 'FW');
     const pos = kind === 'star' ? posFor(['def', 'mid', 'att'][Math.floor(r() * 3)]) : r() < 0.7 ? posFor(weak) : posFor(['def', 'mid', 'att'][Math.floor(r() * 3)]);
-    const age = kind === 'prospect' ? 18 + Math.floor(r() * 3) : kind === 'starter' ? 23 + Math.floor(r() * 6) : 25 + Math.floor(r() * 6);
-    const rating = Math.round(clamp(c.q + { prospect: -7, starter: 2, star: 8 }[kind] + (r() - 0.5) * 4, 35, 96));
-    const pot = kind === 'prospect' ? Math.round(clamp(c.q + 5 + r() * 9, rating + 4, 97)) : rating;
-    // Where he comes from: a prospect from a smaller club at home, a starter from a peer, a star from a bigger club.
-    const home = D.CLUBS.map(x => club(x.id)).filter(x => x.id !== c.id && D.LEAGUES[x.league].c === L.c);
-    const anyBig = D.CLUBS.map(x => club(x.id)).filter(x => x.id !== c.id && x.q >= c.q + 3);
-    const peers = D.CLUBS.map(x => club(x.id)).filter(x => x.id !== c.id && Math.abs(x.q - c.q) <= 4);
-    const small = home.filter(x => x.q <= c.q - 4); const pool = kind === 'prospect' ? (small.length ? small : home.slice().sort((a, b) => a.q - b.q).slice(0, 8)) : kind === 'star' ? (anyBig.length ? anyBig : peers) : peers;
-    const from = (pool.length ? pool : home)[Math.floor(r() * Math.max(1, (pool.length ? pool : home).length))] || c;
+    const age = kind === 'prospect' ? 18 + Math.floor(r() * 3) : kind === 'starter' ? 23 + Math.floor(r() * 7) : 24 + Math.floor(r() * 7);
+    const [d0, d1] = BAL.market.lvl[kind]; const top = BAL.market.cap + Math.floor(r() * 3);
+    const rating = Math.round(clamp(Math.min(c.q + d0 + r() * (d1 - d0), top), 35, 94));
+    const pot = kind === 'prospect' ? Math.round(clamp(c.q + r() * 7, rating + 4, 94)) : rating;
+    // Where he comes from: a club at his level (a prospect from a smaller club at home), never yours or your friend's.
+    const L = league(c); const all = D.CLUBS.map(x => club(x.id)).filter(x => !off.has(x.id));
+    const near = d => all.filter(x => Math.abs(x.q - (rating + 2)) <= d);
+    const home = all.filter(x => D.LEAGUES[x.league].c === L.c);
+    const pool = kind === 'prospect' ? home.filter(x => x.q <= c.q - 2) : near(3).length >= 3 ? near(3) : near(7);
+    const list = pool.length ? pool : all.slice().sort((x, y) => Math.abs(x.q - rating) - Math.abs(y.q - rating)).slice(0, 6);
+    const from = list[Math.floor(r() * list.length)];
     const nat = r() < 0.7 ? D.LEAGUES[from.league].c : D.NATIONS[Math.floor(r() * D.NATIONS.length)].code;
     const lib = seedStr ? window.DUGOUT_SQUAD.make(r) : squadLib(); const pl = lib.player(pos, rating, age, nat); pl.rating = rating; pl.pot = pot;
-    const [f0, f1] = BAL.market.fee[kind]; const fee = budget * (f0 + r() * (f1 - f0));
+    const fee = playerValue(rating, age, kind === 'prospect' ? pot : 0) * (0.88 + r() * 0.24); // the selling club haggles a little either way
     return { kind, name: pl.name, look: { ...pl.look, outfit: 1, outfitColor: 0 }, nat, pos, age, rating, pot, fee, from: from.id, unit: UNIT_OF[pos], fits: UNIT_OF[pos] === weak };
   }
   // Signing him: the squad gets better now (and a prospect keeps growing); the club he left gets a little weaker.
+  // What a signing adds: less for each extra one in the same window, and less again when you already have the league's best squad.
+  // A player only lifts the squad by how much better he is than it: a 70 does little for a side of 80s.
+  function signingGain(c, pl) {
+    const [b, per, lo, hi] = BAL.market.gain; const L = league(c);
+    const base = clamp(b + per * (pl.rating - c.q), lo, hi) * (pl.fits ? 1.1 : 1);
+    const f = Math.pow(BAL.market.stack, (S.market && S.market.signedN) || 0) * clamp((L.hi + 2 - c.q) / 6, 0.3, 1);
+    return [Math.round(base * f * 10) / 10, base * f * 0.9];
+  }
   function applySigning(c, pl, paid) {
-    const [gq, gu] = BAL.market.gain[pl.kind];
+    const [gq, gu] = signingGain(c, pl);
     const u = { ...(c.u || {}) }; u[pl.unit] = (u[pl.unit] || 0) + gu;
     setClub(c.id, { q: clamp(c.q + gq, 35, 96), u, st: stature(c) + gq * 0.3 }); // the board expects a bit more at once, the rest over the next seasons
     const from = club(pl.from); if (from && from.id !== c.id) setClub(from.id, { q: clamp(from.q - gq * 0.35, 35, 96) });
@@ -2801,7 +2857,7 @@
       h('div', { class: 'tw-meta' }, nat ? h('span', { class: 'flag' }, A.flag(nat.code)) : null, h('span', {}, `${POS_NAME[pl.pos]} · ${pl.age}`)),
       from ? h('div', { class: 'tw-from' }, shield(from, 18), h('span', {}, from.name)) : null,
       h('div', { class: 'tw-fee' }, h('small', {}, extra.feeLabel || 'Asking price'), h('b', {}, money(pl.fee))),
-      pl.fits ? h('span', { class: 'tw-tag good' }, `Fixes your ${UNIT_NAME[pl.unit]}`) : h('span', { class: 'tw-tag' }, `Boosts your ${UNIT_NAME[pl.unit]}`),
+      (() => { const g = S.job && S.market && !S.market.done && !pl.janLabel ? ` · squad +${signingGain(club(S.job.clubId), pl)[0]}` : ''; return pl.fits ? h('span', { class: 'tw-tag good' }, `Fixes your ${UNIT_NAME[pl.unit]}${g}`) : h('span', { class: 'tw-tag' }, `Boosts your ${UNIT_NAME[pl.unit]}${g}`); })(),
       extra.note ? h('span', { class: 'tw-tag ' + (extra.noteCls || '') }, extra.note) : null);
   }
   function transferWindow() {
@@ -2831,9 +2887,10 @@
       };
       // Targets: three cards, one of them shared with your friend online.
       const hotSeed = S.online ? `${S.online.seed}|${t}|hot` : null;
-      const hotClub = OR && OR.q > c.q ? OR : c;
-      const price = marketBudget(c, true); // asking prices follow the club's size, not your savings
-      const targets = [marketPlayer('prospect', c, null, price), marketPlayer('starter', c, null, price), OR ? { ...marketPlayer('star', hotClub, hotSeed, marketBudget(hotClub, true)), hot: true } : marketPlayer('star', c, null, price)];
+      // Your friend's target only reaches your shortlist when your clubs are at the same level, so it makes sense for you both.
+      const sharedHot = !!(OR && Math.abs(OR.q - c.q) <= 4);
+      const hotClub = sharedHot ? [OR, c].sort((x, y) => x.q - y.q || (x.id < y.id ? -1 : 1))[0] : c; // the same player and price on both screens
+      const targets = [marketPlayer('prospect', c), marketPlayer('starter', c), sharedHot ? { ...marketPlayer('star', hotClub, hotSeed), hot: true } : marketPlayer('star', c)];
       const showTargets = () => {
         const grid = h('div', { class: 'tw-grid' }, targets.map(pl => {
           const gone = pl.gone; const over = pl.fee > left();
@@ -2862,7 +2919,7 @@
             status.textContent = `✍ Deal done! ${pl2.name} signs for ${money(cost)}.`; status.classList.add('good'); confetti(36);
             showToast('✍', 'Signed', `${pl2.name} joins ${c.name} · squad +${g.q}`);
             await wait(reduceMotion ? 300 : 1700);
-            pl2.signed = true; pl2.gone = true;
+            pl2.signed = true; pl2.gone = true; M.signedN = (M.signedN || 0) + 1;
             // Money left and someone still on the list: back to the shortlist for another.
             if (left() > 0 && M.spent <= M.budget && targets.some(x => !x.gone)) showTargets();
             else finish(`${targets.filter(x => x.signed).map(x => x.name).join(' and ')} join${targets.filter(x => x.signed).length > 1 ? '' : 's'} ${c.name}.${M.spent > M.budget ? ' The board grumbles about the fee.' : ''}`);
@@ -2875,11 +2932,11 @@
         };
       };
       // Sometimes a bigger club wants your best player first.
-      const buyer = rnd() < BAL.market.sell ? pick(D.CLUBS.map(x => club(x.id)).filter(x => x.q >= c.q + 5 && x.id !== c.id && x.id !== (OR && OR.id))) : null;
+      const buyer = rnd() < BAL.market.sell ? pick(D.CLUBS.map(x => club(x.id)).filter(x => x.q >= c.q + 5 && !marketOff().has(x.id))) : null;
       if (buyer) {
         const unit = pick(['def', 'mid', 'att']); const pos = unit === 'def' ? 'DF' : unit === 'mid' ? 'MF' : 'FW';
-        const pl = squadLib().player(pos, c.q + 6, 24 + Math.floor(rnd() * 5), D.LEAGUES[c.league].c); const bidFee = M.budget * (0.9 + rnd() * 0.5);
-        const star = { kind: 'starter', name: pl.name, look: { ...pl.look, outfit: 1, outfitColor: 0 }, nat: pl.nat, pos, age: pl.age, rating: Math.round(c.q + 6), pot: Math.round(c.q + 6), fee: bidFee, from: c.id, unit, fits: false };
+        const age0 = 24 + Math.floor(rnd() * 5); const r0 = Math.round(clamp(c.q + 4, 35, 94)); const pl = squadLib().player(pos, r0, age0, D.LEAGUES[c.league].c); const bidFee = playerValue(r0, age0) * (1 + rnd() * 0.3);
+        const star = { kind: 'starter', name: pl.name, look: { ...pl.look, outfit: 1, outfitColor: 0 }, nat: pl.nat, pos, age: age0, rating: r0, pot: r0, fee: bidFee, from: c.id, unit, fits: false };
         const out = h('p', { class: 'tw-status' });
         stage.replaceChildren(h('div', { class: 'tw-deal sell' }, playerCard(star, { cls: 'big', feeLabel: `${buyer.name} bid` }), h('div', { class: 'tw-talks' },
           h('div', { class: 'tw-bidder' }, shield(buyer, 34), h('div', {}, h('b', {}, `${buyer.name} want ${pl.name}`), h('small', {}, `${money(bidFee)} on the table for your best ${POS_NAME[pos].toLowerCase()}.`))),
@@ -2900,14 +2957,14 @@
     if (!fight && !race) return Promise.resolve();
     // Prices come from the size of the club, never from what you have saved: saving up is how you afford the big one.
     const base = marketBudget(c, true); const purse = (S.kitty || 0) + base * 0.2; // your kitty, plus emergency money from the board
-    const sign = (kind, dq, feeK, label) => { const pl = marketPlayer(kind, c, null, base); pl.rating = Math.round(clamp(c.q + dq, 35, 96)); pl.pot = pl.rating; pl.fee = base * feeK; pl.janLabel = label; return pl; };
+    const sign = (kind, dq, feeK, label) => { const pl = marketPlayer(kind, c); pl.rating = Math.round(clamp(Math.min(c.q + dq, BAL.market.cap + 1), 35, 94)); pl.pot = pl.rating; if (label === 'Free agent') pl.age = 32 + Math.floor(rnd() * 3); pl.fee = playerValue(pl.rating, pl.age) * feeK; pl.janLabel = label; return pl; };
     const opts = fight
-      ? [{ pl: sign('starter', 6, 0.12, 'On loan'), label: 'Loan a proven striker', hint: 'Goals for the run-in, back to his club in May.', outs: [{ p: 0.7, q: 2, t: 'Squad +2 · 70%', msg: 'He arrives on deadline day and the goals come.' }, { p: 0.3, q: 0.8, t: 'Squad +0.8 · 30%', msg: 'He scores a couple, then pulls a hamstring.' }] },
-         { pl: sign('starter', 2, 0.04, 'Free agent'), label: 'Sign a veteran free agent', hint: 'Cheap, experienced, a bit of a gamble on his legs.', outs: [{ p: 0.6, q: 1.3, t: 'Squad +1.3 · 60%', msg: 'Old head, calm feet. Just what you needed.' }, { p: 0.4, q: 0.3, t: 'Squad +0.3 · 40%', msg: 'He picks up a knock. Helps a little.' }] },
-         { ico: '🤝', label: 'Trust the squad', hint: 'No new faces. Fight it out together.', outs: [{ p: 0.5, q: 1, t: 'Squad +1 · 50%', msg: 'The dressing room responds.' }, { p: 0.5, q: 0, t: 'No change · 50%', msg: 'Nothing changes. It is going to be tight.' }] }]
-      : [{ pl: sign('star', 8, 0.45, 'Marquee'), label: 'Sign a star for the title run', hint: 'The last piece, if he settles quickly.', outs: [{ p: 0.55, q: 3, t: 'Squad +3 · 55%', msg: 'Instant impact. The title is yours to lose.' }, { p: 0.3, q: 1, t: 'Squad +1 · 30%', msg: 'He takes time to settle. Not the difference-maker.' }, { p: 0.15, q: 0, trust: -6, t: 'Flop, trust −6 · 15%', msg: 'He never settles. The board asks what the money was for.' }] },
-         { pl: sign('starter', 3, 0.15, 'Squad depth'), label: 'Add depth for the run-in', hint: 'A solid pro to cover injuries and fixtures.', outs: [{ p: 0.75, q: 1.2, t: 'Squad +1.2 · 75%', msg: 'Fresh legs for the run-in.' }, { p: 0.25, q: 0.4, t: 'Squad +0.4 · 25%', msg: 'He barely gets a game.' }] },
-         { ico: '🧱', label: 'Keep the group together', hint: 'No distractions. Stay the course.', outs: [{ p: 1, q: 0.5, t: 'Squad +0.5', msg: 'Steady as she goes.' }] }];
+      ? [{ pl: sign('starter', 4, 0.2, 'On loan'), label: 'Loan a proven striker', hint: 'Goals for the run-in, back to his club in May.', outs: [{ p: 0.6, q: 1.2, t: 'Squad +1.2 · 60%', msg: 'He arrives on deadline day and the goals come.' }, { p: 0.4, q: 0.4, t: 'Squad +0.4 · 40%', msg: 'He scores a couple, then pulls a hamstring.' }] },
+         { pl: sign('starter', 1, 0.15, 'Free agent'), label: 'Sign a veteran free agent', hint: 'Cheap, experienced, a bit of a gamble on his legs.', outs: [{ p: 0.55, q: 0.8, t: 'Squad +0.8 · 55%', msg: 'Old head, calm feet. Just what you needed.' }, { p: 0.45, q: 0.2, t: 'Squad +0.2 · 45%', msg: 'He picks up a knock. Helps a little.' }] },
+         { ico: '🤝', label: 'Trust the squad', hint: 'No new faces. Fight it out together.', outs: [{ p: 0.5, q: 0.6, t: 'Squad +0.6 · 50%', msg: 'The dressing room responds.' }, { p: 0.5, q: 0, t: 'No change · 50%', msg: 'Nothing changes. It is going to be tight.' }] }]
+      : [{ pl: sign('star', 5, 0.7, 'Marquee'), label: 'Sign a star for the title run', hint: 'The last piece, if he settles quickly.', outs: [{ p: 0.45, q: 1.6, t: 'Squad +1.6 · 45%', msg: 'Instant impact. The title is yours to lose.' }, { p: 0.35, q: 0.6, t: 'Squad +0.6 · 35%', msg: 'He takes time to settle. Not the difference-maker.' }, { p: 0.2, q: 0, trust: -6, t: 'Flop, trust −6 · 20%', msg: 'He never settles. The board asks what the money was for.' }] },
+         { pl: sign('starter', 1, 0.3, 'Squad depth'), label: 'Add depth for the run-in', hint: 'A solid pro to cover injuries and fixtures.', outs: [{ p: 0.7, q: 0.8, t: 'Squad +0.8 · 70%', msg: 'Fresh legs for the run-in.' }, { p: 0.3, q: 0.3, t: 'Squad +0.3 · 30%', msg: 'He barely gets a game.' }] },
+         { ico: '🧱', label: 'Keep the group together', hint: 'No distractions. Stay the course.', outs: [{ p: 1, q: 0.4, t: 'Squad +0.4', msg: 'Steady as she goes.' }] }];
     return new Promise(resolve => {
       const box = $('#desk'); box.classList.remove('dim');
       const others = [...box.children]; others.forEach(x => x.classList.add('tw-hide'));
@@ -2930,7 +2987,7 @@
           let roll = rnd(), res = o.outs[o.outs.length - 1]; for (const x of o.outs) { if (roll < x.p) { res = x; break; } roll -= x.p; }
           S.janQ = (S.janQ || 0) + res.q; if (S.mid) S.mid.jan = true; if (res.trust) S.job.trust = clamp(S.job.trust + res.trust, 0, 100);
           if (o.pl) (S.signings = S.signings || []).push({ name: o.pl.name, pos: o.pl.pos, rating: o.pl.rating, kind: 'jan', clubId: c.id, from: o.pl.from, fee, age: S.mgr.age });
-          const good = res.q >= 1.5, bad = res.trust < 0 || res.q === 0;
+          const good = res.q >= 0.8, bad = res.trust < 0 || res.q === 0;
           out.replaceChildren(h('div', { class: 'verdict jan-verdict ' + (good ? 'mg-good' : bad ? 'mg-bad' : '') }, h('span', { class: 'jan-v-ico' }, good ? '✅' : bad ? '😬' : '➖'), h('div', {}, h('small', {}, o.pl ? `${o.pl.name} · ${o.label}` : o.label), h('b', {}, `${res.msg} Squad +${res.q} for the rest of the season.`))));
           if (good) confetti(24);
           save(); renderCard(); await wait(reduceMotion ? 300 : 2200); memo.remove(); others.forEach(x => x.remove()); resolve(); // the decision you already made stays answered: it does not come back
@@ -2940,7 +2997,7 @@
             h('span', { class: 'opt-key' }, 'ABC'[i]),
             o.pl ? h('span', { class: 'jan-face', html: portraitSvg(o.pl.look, club(o.pl.from) ? club(o.pl.from).p : '#1e293b', true) }, h('b', { class: 'jan-ovr' }, String(o.pl.rating))) : h('span', { class: 'jan-face ico' }, o.ico),
             h('div', { class: 'opt-main' }, h('b', {}, o.label), h('small', { class: 'jan-hint' }, o.pl ? `${o.pl.name} · ${POS_NAME[o.pl.pos]}, ${o.pl.age} · ${club(o.pl.from) ? club(o.pl.from).name : ''}` : o.hint),
-              h('div', { class: 'outs' }, o.outs.map(x => h('i', { class: x.q >= 1.5 ? 'good' : x.trust || !x.q ? 'bad' : '' }, x.t)))),
+              h('div', { class: 'outs' }, o.outs.map(x => h('i', { class: x.q >= 0.8 ? 'good' : x.trust || !x.q ? 'bad' : '' }, x.t)))),
             h('span', { class: 'jan-price' + (afford ? '' : ' no') }, h('small', {}, o.pl ? o.pl.janLabel : 'Free'), h('b', {}, fee ? money(fee) : '—'), afford ? null : h('small', {}, "Can't afford")));
         });
         memo.replaceChildren(h('header', {}, h('span', { class: 'stamp' }, 'January window'), h('small', {}, `Age ${S.mgr.age} · mid-season`)),
@@ -3017,9 +3074,56 @@
 
   // ---------- National team tournaments ----------
   // Plays each tournament out match by match on the desk. The Skip button speeds it up.
+  // Online, in the same tournament as the other player: you both start it together, watch each other's run, and finish together.
+  function tourneyPeer(row, t) {
+    const ot = ONL.lastOther; const ti = S.rows.indexOf(row);
+    if (!S.online || !ot || !ot.tv || !ot.intl || ot.intl.name !== t.name || ot.intl.code === t.code || ot.t !== ti) return null;
+    return { ti, nm: otherName() };
+  }
+  async function tourneySync(peer, t, phase) {
+    const ti = peer.ti; await onlinePut('w', { t: ti, phase, name: t.name, code: t.code, stage: t.stage, path: (t.path || []).map(m => ({ round: m.round, r: m.r, opp: m.opp, gf: m.gf, ga: m.ga })) });
+    const ok = x => x && x.t === ti && x.name === t.name && (phase === 'start' || x.phase === 'end');
+    if (ok(roomVal(otherSide(), 'w'))) { const x = roomVal(otherSide(), 'w'); return x; }
+    const wait0 = h('div', { class: 'memo memo-tour tour-wait' + (t.name === 'World Cup' ? ' wc' : '') }, h('header', {}, h('span', { class: 'stamp' }, t.name), h('small', {}, phase === 'start' ? 'The opening ceremony' : 'Full time')),
+      h('p', { class: 'dtext' }, phase === 'start' ? `${peer.nm} is in the ${t.name} too. Waiting for ${peer.nm} to arrive…` : `Waiting for ${peer.nm} to finish the ${t.name}…`), h('div', { class: 'tw-wait-dots' }, h('i'), h('i'), h('i')));
+    if (phase === 'start') $('#desk').replaceChildren(wait0); else $('#desk').append(wait0);
+    setOnlineStatus(phase === 'start' ? `${t.name} · waiting for ${peer.nm}…` : `${t.name} · waiting for ${peer.nm} to finish…`);
+    const x = await onlineWait(() => { const v = roomVal(otherSide(), 'w'); if (ok(v)) return v; const p2 = otherProfile(); return p2 && p2.done ? { gone: true } : null; });
+    setOnlineStatus(''); wait0.remove(); return x.gone ? null : x;
+  }
+  // The other player's run, revealed round by round next to yours.
+  function peerPanel(peer, info) {
+    const n = nationBy(info.code); const ROUNDS = ['Group', 'Round of 16', 'Quarter-final', 'Semi-final', 'Final'];
+    const short = { Group: 'Group', 'Round of 16': 'R16', 'Quarter-final': 'QF', 'Semi-final': 'SF', Final: 'Final' };
+    const reached = ROUNDS.map(r => info.path.filter(m => m.round === r));
+    const chips = ROUNDS.map((r, k) => h('span', { class: 'pp-chip', 'data-k': k }, short[r]));
+    const line = h('small', { class: 'pp-line' }, 'Kick-off soon…');
+    const el = h('div', { class: 'peer-panel' }, h('div', { class: 'pp-head' }, h('span', { class: 'flag' }, A.flag(n.code)), h('b', {}, `${peer.nm} · ${n.name}`)), h('div', { class: 'pp-road' }, chips, h('span', { class: 'pp-chip cup', 'data-k': 5 }, '🏆')), line);
+    let shown = -1;
+    const upTo = k => {
+      for (let i = shown + 1; i <= Math.min(k, 5); i++) {
+        shown = i;
+        if (i === 5) { if (info.stage === 'Winners') { el.querySelector('[data-k="5"]').classList.add('on'); line.textContent = `${n.name} win the ${info.name}!`; el.classList.add('won'); } continue; }
+        const ms = reached[i]; if (!ms.length) continue;
+        const out = i === 0 ? !reached[1].length && info.stage === 'Group stage' : ms.some(m => m.r === 'L');
+        chips[i].classList.add(out ? 'out' : 'on');
+        const last = ms[ms.length - 1];
+        line.textContent = i === 0 ? (out ? `Out in the group.` : `Through the group.`) : `${short[ROUNDS[i]]}: ${last.gf}–${last.ga} v ${nationBy(last.opp).name}${out ? ' · out' : ''}${last.r === '?' ? ' · into the final' : ''}`;
+      }
+    };
+    return { el, upTo };
+  }
   async function playTournaments(row) {
     const desk = $('#desk'); desk.classList.remove('dim');
     for (const t of row.tourneys) {
+      const peer = tourneyPeer(row, t); const info = peer ? await tourneySync(peer, t, 'start') : null; const pp = info ? peerPanel(peer, info) : null;
+      await playOneTournament(row, t, pp);
+      if (pp) { pp.upTo(5); await wait(reduceMotion ? 200 : 1200); await tourneySync(peer, t, 'end'); }
+    }
+  }
+  async function playOneTournament(row, t, pp) {
+    const desk = $('#desk');
+    {
       const nat = nationBy(t.code); const world = t.name === 'World Cup';
       const list = h('ol', { class: 'tour' }); const res = h('div', { class: 'tour-res' });
       const finalNext = S.pending && S.pending.kind === 'final' && S.pending.final.type === 'world' && S.pending.final.nation === t.code && S.pending.final.name === t.name;
@@ -3030,13 +3134,15 @@
         return h('li', { class: 'tm ' + (pending ? 'q' : m.r.toLowerCase()) + (m.online ? ' online' : '') }, h('span', { class: 'tm-round' }, m.round), h('span', { class: 'flag' }, A.flag(t.code)), h('b', {}, pending ? 'vs' : `${m.gf}–${m.ga}`), h('span', { class: 'flag' }, A.flag(m.opp)), h('span', { class: 'tm-opp' }, opp.name, vsOnline(m)), h('em', {}, verdict));
       };
       const verdictMsg = t.stage === 'Winners' ? [world ? `${nat.name} are world champions!` : `${nat.name} win the ${t.name}!`, 'good'] : finalNext ? ['Into the final! Penalties will decide it.', 'gold'] : t.stage === 'Final' ? ['Beaten in the final.', 'bad'] : t.stage === 'Group stage' ? ['Out in the group stage.', 'bad'] : [`Out in the ${t.stage}.`, t.stage === 'Semi-final' ? '' : 'bad'];
-      if (world) await playWorldCup(t, nat, matchRow, verdictMsg, finalNext, row);
+      const ROUND_K = { Group: 0, 'Round of 16': 1, 'Quarter-final': 2, 'Semi-final': 3, Final: 4 };
+      if (world) await playWorldCup(t, nat, matchRow, verdictMsg, finalNext, row, pp, ROUND_K);
       else {
         desk.replaceChildren(h('article', { class: 'memo memo-tour' },
           h('header', {}, h('span', { class: 'stamp' }, t.name), h('small', {}, 'Age ' + t.age)),
           h('div', { class: 'memo-title' }, h('span', { class: 'flag huge' }, A.flag(t.code)), h('div', {}, h('h3', {}, `${nat.name} at the ${t.name}`), h('p', { class: 'dtext' }, 'Your squad, your tournament.'))),
-          list, res));
-        for (const m of t.path) { list.append(matchRow(m)); await wait(reduceMotion ? 40 : 420); }
+          pp ? pp.el : null, list, res));
+        for (const m of t.path) { list.append(matchRow(m)); if (pp) pp.upTo(ROUND_K[m.round] || 0); await wait(reduceMotion ? 40 : 420); }
+        if (pp) { for (let k = 0; k <= 5; k++) { pp.upTo(k); await wait(reduceMotion ? 40 : 380); } }
         res.replaceChildren(h('div', { class: 'verdict tour-' + verdictMsg[1] }, h('small', {}, t.name), h('b', {}, verdictMsg[0])));
         if (t.stage === 'Winners') { confetti(); slam('Champions', 'gold'); } else if (finalNext) slam('Final!', 'gold');
         if (row.tags.includes('ntout') && !finalNext && t === row.tourneys[row.tourneys.length - 1]) res.append(h('p', { class: 'tour-fired' }, `The ${nat.name} federation has let you go.`));
@@ -3045,7 +3151,7 @@
     }
   }
   // The World Cup gets its own stage: the host, the draw, a group table, and the road to the final.
-  async function playWorldCup(t, nat, matchRow, verdictMsg, finalNext, row) {
+  async function playWorldCup(t, nat, matchRow, verdictMsg, finalNext, row, pp, ROUND_K) {
     const desk = $('#desk'); const step = ms => wait(reduceMotion ? 40 : ms);
     const host = t.host ? nationBy(t.host) : null; const grp = t.group || 'A';
     const groupMs = t.path.filter(m => m.round === 'Group'); const ko = t.path.filter(m => m.round !== 'Group');
@@ -3057,7 +3163,7 @@
       h('header', {}, h('span', { class: 'stamp' }, 'World Cup'), h('small', {}, host ? `Hosted by ${host.name} · age ${t.age}` : 'Age ' + t.age)),
       h('div', { class: 'wc-hero' }, h('div', { class: 'wc-trophy', html: A.trophySvg({ type: 'world', name: 'World Cup' }, 72) }),
         h('div', {}, h('small', { class: 'wc-kicker' }, host ? `${A.flag(host.code)} ${host.name}` : 'The world is watching'), h('h3', {}, `${nat.name} at the World Cup`), h('p', { class: 'dtext' }, 'Every four years, the whole world stops. This time it stops for your team.'))),
-      draw, road, stage, res);
+      pp ? pp.el : null, draw, road, stage, res);
     desk.replaceChildren(memo); memo.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
     // The draw: your group fills in one ball at a time.
     draw.append(h('small', { class: 'wc-label' }, `The draw · Group ${grp}`));
@@ -3067,16 +3173,17 @@
     // Group stage: three games, then the table.
     const glist = h('ol', { class: 'tour' }); stage.append(h('small', { class: 'wc-label' }, `Group ${grp}`), glist);
     for (const m of groupMs) { glist.append(matchRow(m)); await step(520); }
-    stage.append(wcGroupTable(t, groupMs, ko.length > 0)); await step(900);
+    stage.append(wcGroupTable(t, groupMs, ko.length > 0)); if (pp) pp.upTo(0); await step(900);
     // The knockouts: the road to the final lights up as you go.
     if (ko.length) {
       const klist = h('ol', { class: 'tour' }); stage.append(h('small', { class: 'wc-label' }, 'Knockouts'), klist);
       for (const m of ko) {
         const stop = road.querySelector(`[data-r="${m.round}"]`); if (stop) stop.classList.add('on');
-        klist.append(matchRow(m)); if (m.r === 'L') { if (stop) stop.classList.add('out'); }
+        klist.append(matchRow(m)); if (pp) pp.upTo(ROUND_K[m.round]); if (m.r === 'L') { if (stop) stop.classList.add('out'); }
         await step(m.round === 'Final' ? 900 : 650);
       }
     }
+    if (pp) { for (let k = 0; k <= 4; k++) { pp.upTo(k); await step(450); } }
     if (t.stage === 'Winners') road.querySelector('[data-r="Winners"]').classList.add('on');
     res.replaceChildren(h('div', { class: 'verdict tour-' + verdictMsg[1] }, h('small', {}, 'World Cup'), h('b', {}, verdictMsg[0])));
     if (t.stage === 'Winners') { memo.classList.add('champions'); confetti(160); slam('World champions', 'gold'); } else if (finalNext) slam('World Cup final!', 'gold');
@@ -3405,6 +3512,32 @@
           <rect x="522" y="60" width="118" height="200" fill="#020617" opacity=".45"/><ellipse cx="578" cy="250" rx="60" ry="8" fill="#000" opacity=".4"/>
           ${figureSvg(578, 250, 1.05, { look: ll, tie: won ? hisTie : p, pose: 'box', mood: 'sad', seated: true, chair: '#334155' })}
           <rect x="522" y="60" width="118" height="200" fill="#0b1120" opacity=".18"/>${tag(578, 80, won ? nm : 'You', won)}${vigRect}`;
+      } else if (kind === 'rivalpens' || kind === 'rivalpensend') {
+        // Penalties between the two of you: the goal under the floodlights, a lone kicker, and two managers who can't watch.
+        const end = kind === 'rivalpensend'; const won = !!o.won;
+        const kit = (x, y, sc, shirt, trim, arms) => `<g transform="translate(${x} ${y}) scale(${sc})"><path d="M-9 -40 L-13 -6 M9 -40 L13 -6" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/><path d="M-13 -40 h26 v10 h-26z" fill="#f8fafc"/><path d="M-15 -78 C-15 -84 15 -84 15 -78 L14 -40 H-14z" fill="${shirt}"/>${arms === 'up' ? `<path d="M-15 -76 l-10 -26 M15 -76 l10 -26" stroke="${shirt}" stroke-width="8" stroke-linecap="round"/>` : `<path d="M-15 -78 l-7 18 M15 -78 l7 18" stroke="${shirt}" stroke-width="8" stroke-linecap="round"/>`}<path d="M-6 -82 Q0 -76 6 -82" stroke="${trim}" stroke-width="2.4" fill="none"/><circle cy="-92" r="10" fill="#e5b38a"/><path d="M-10 -95 Q0 -106 10 -95" fill="#1f2937"/></g>`;
+        let net = ''; for (let k = 0; k <= 20; k++) net += `<path d="M${222 + k * 9.8} 112 V176" stroke="#e2e8f0" stroke-opacity=".22"/>`; for (let k = 0; k <= 6; k++) net += `<path d="M222 ${114 + k * 10} H418" stroke="#e2e8f0" stroke-opacity=".22"/>`;
+        const goalFrame = `<rect x="214" y="104" width="212" height="74" fill="#0b1120" opacity=".55"/>${net}<path d="M218 178 V108 H422 V178" stroke="#f8fafc" stroke-width="6" fill="none" stroke-linejoin="round"/><path d="M180 186 H460" stroke="#f8fafc" stroke-width="2.4" opacity=".8"/>`;
+        const banner = (t, col) => `<rect x="${320 - t.length * 6.2 - 18}" y="8" width="${t.length * 12.4 + 36}" height="22" rx="4" fill="${col}"/>${txt(320, 24, t, 12.5, '#fff', 'text-anchor="middle" letter-spacing="3"')}`;
+        let conf = ''; if (end) for (let k = 0; k < 40; k++) conf += `<rect class="tick t${k % 4}" x="${(k * 53) % 640}" y="${(k * 29) % 200}" width="4" height="9" fill="${[won ? mp : tp, won ? ms : ts, '#fcd34d', '#f8fafc'][k % 4]}" transform="rotate(${k * 31} ${(k * 53) % 640} ${(k * 29) % 200})"/>`;
+        const crowdCols = k => (k < 32 ? [mp, ms, mp] : [tp, ts, tp]);
+        if (!end) {
+          body = `<defs>${standDefs(mp, tp)}${glow('spot', '#fef9c3', 0.5)}${vig}</defs>${stand(crowdCols)}${pitch(132)}
+            <ellipse cx="320" cy="150" rx="200" ry="90" fill="url(#spot${n})"/>${goalFrame}
+            ${kit(320, 172, 0.62, '#22c55e', '#052e16', 'up')}
+            <ellipse cx="320" cy="226" rx="16" ry="4" fill="#000" opacity=".3"/><circle class="spark s1" cx="320" cy="219" r="7" fill="#f8fafc" stroke="#0f172a" stroke-width="1.4"/><path d="M316 216 l4 3 l4 -3 M320 219 v5" stroke="#0f172a" stroke-width="1.2" fill="none"/>
+            ${kit(352, 262, 0.95, mp, ms)}
+            ${banner('PENALTIES', '#dc2626')}
+            ${you(96, 262, 1.3, { pose: 'box' })}${him(544, 262, 1.3, { pose: 'box' })}${vigRect}`;
+        } else {
+          const wp = won ? mp : tp, wsc = won ? ms : ts, lp = won ? tp : mp, lsc = won ? ts : ms;
+          let pile = ''; for (let k = 0; k < 7; k++) pile += kit(250 + k * 22 + (k % 2) * 6, 236 - (k % 3) * 10, 0.8, wp, wsc, 'up');
+          let slump = ''; for (let k = 0; k < 3; k++) slump += kit(470 + k * 46 - (won ? 0 : 320), 250, 0.62, lp, lsc);
+          body = `<defs>${standDefs(wp, wsc)}${glow('spot', '#fde68a', 0.6)}${vig}</defs>${stand(k => (k < 32) === won ? [mp, ms, '#fcd34d'] : [tp, ts, tp])}${pitch(132)}
+            ${goalFrame}<circle cx="320" cy="150" r="160" fill="url(#spot${n})"/>${pile}${slump}${conf}
+            ${banner(won ? 'YOU WIN ON PENALTIES' : `${nm.toUpperCase().slice(0, 10)} WINS ON PENALTIES`, won ? '#16a34a' : '#7f1d1d')}
+            ${you(96, 262, 1.3, { pose: won ? 'up' : 'down', mood: won ? 'happy' : 'sad' })}${him(544, 262, 1.3, { pose: won ? 'down' : 'up', mood: won ? 'sad' : 'happy' })}${vigRect}`;
+        }
       } else if (kind === 'rivaldugout') {
         body = `<defs>${standDefs(mp, ms)}${grad('perspex', '#dbeafe', '#93c5fd')}${vig}</defs>${stand(() => [mp, ms, mp])}${pitch(132)}
           <path d="M120 238 V160 Q320 98 520 160 V238z" fill="url(#perspex${n})" opacity=".2"/><path d="M120 160 Q320 98 520 160" stroke="#e2e8f0" stroke-width="4" fill="none" opacity=".8"/><path d="M120 160 V238 M520 160 V238" stroke="#cbd5e1" stroke-width="4"/>
@@ -3614,7 +3747,7 @@
   // The same final, both of you in it: a real shootout. Each round you take a kick, then go in goal for theirs.
   function duelShootoutEl(f) {
     const v = f.vs; const nm = v.name.split(' ')[0]; const host = S.online.role === 'host'; const c = club(f.clubId);
-    const du = S.online.duel && S.online.duel.key === f.key && S.online.duel.t === v.t ? S.online.duel : (S.online.duel = { t: v.t, key: f.key, kicks: [], dives: [] });
+    const du = S.online.duel && S.online.duel.key === f.key && S.online.duel.t === v.t ? S.online.duel : (S.online.duel = { t: v.t, key: f.key, picks: [] });
     const st = { us: [], them: [], over: false }; const tok = ONL.duelTok = (ONL.duelTok || 0) + 1; const live = () => ONL.duelTok === tok && memo.isConnected;
     const score = h('b', { class: 'so-score' }, '0 – 0');
     const dots = () => h('div', { class: 'so-dots' }, [0, 1, 2].map(() => h('i')));
@@ -3644,40 +3777,53 @@
     const ask = (mode, text) => new Promise(res => { phase.className = 'duel-phase ' + mode; phase.textContent = mode === 'kick' ? '⚽ Your penalty' : '🧤 You\'re in goal'; msg.textContent = text; msg.className = 'so-msg'; goal.classList.toggle('gk', mode === 'dive'); zones.forEach(z => { z.disabled = false; }); onPick = res; });
     const shot = async (kick, dive, scored, mineKick, fast) => {
       goal.classList.toggle('gk', !mineKick); goal.dataset.ball = kick; goal.dataset.keeper = dive; goal.classList.add('kicked');
-      await wait(reduceMotion || fast ? 60 : 600);
+      await wait(reduceMotion || fast ? 60 : 650);
       (mineKick ? st.us : st.them).push(scored); paint();
       msg.textContent = mineKick ? (scored ? 'GOAL!' : dive === kick ? `${nm} saves it!` : 'Off the post!') : (scored ? `${nm} scores.` : dive === kick ? 'You save it!' : `${nm} hits the post!`);
       msg.className = 'so-msg ' + (scored === mineKick ? 'good' : 'bad');
-      await wait(reduceMotion || fast ? 60 : 900);
+      if (!fast && !reduceMotion) { score.classList.remove('bump'); void score.offsetWidth; score.classList.add('bump'); }
+      await wait(reduceMotion || fast ? 60 : 1000);
       goal.classList.remove('kicked'); delete goal.dataset.ball; delete goal.dataset.keeper;
       await wait(reduceMotion || fast ? 30 : 250);
     };
-    const luck = (k, who) => seeded(`${S.online.seed}|${v.t}|${f.key}|${k}|${who}`)() > 0.05;
+    const luck = (j) => seeded(`${S.online.seed}|${v.t}|${f.key}|kick${j}`)() > 0.05;
+    // A cutscene inside the shootout card, so the shootout itself stays put underneath.
+    const scene = async (kind, caption, o2) => {
+      if (reduceMotion || S.mode === 'simple' || !live()) return;
+      const fig = h('figure', { class: 'scene so-scene scene-' + kind }, h('div', { class: 'scene-art', html: sceneSvg(kind, { clubId: c.id, other: f.vs.otherClub || null, p: c.p, s: c.s, n: ++sceneN, ...o2 }) }), h('figcaption', {}, caption));
+      memo.classList.add('so-intro'); memo.prepend(fig); fig.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      await wait(3200); fig.remove(); memo.classList.remove('so-intro');
+    };
     const done = async res => {
       if (!live()) return; st.over = true; du.res = res; save(); phase.textContent = ''; phase.className = 'duel-phase';
-      if (res === 'win') confetti(40);
-      await wait(reduceMotion ? 50 : 500);
+      await wait(reduceMotion ? 50 : 700);
+      if (!du.outro) { du.outro = true; save(); await scene('rivalpensend', res === 'win' ? `You hold your nerve. ${nm} has to watch you lift it.` : `${nm} wins it on penalties. You can't look.`, { won: res === 'win' }); }
+      if (res === 'win') confetti(60);
       finishFinal(res === 'win', memo, f).catch(recover);
     };
     (async () => {
       await wait(30); busy = true;
       if (du.res) { done(du.res); return; }
-      for (let k = 0; !st.over; k++) {
-        const fast = du.kicks.length > k && du.dives.length > k;
-        if (du.kicks.length <= k) du.kicks.push(await ask('kick', k >= 3 ? `Sudden death. Pick your corner, ${nm} is in goal.` : `Round ${k + 1}. Pick your corner. ${nm} is in goal and guessing.`));
-        if (du.dives.length <= k) du.dives.push(await ask('dive', `Now swap. ${nm} steps up. Which way do you dive?`));
-        save();
-        await onlinePut('f', { t: v.t, key: f.key, so: { k: du.kicks, d: du.dives } });
-        phase.className = 'duel-phase wait'; phase.textContent = '⏳ Waiting'; msg.textContent = `Waiting for ${nm} to pick…`; msg.className = 'so-msg';
+      if (!du.intro) { await scene('rivalpens', `Level after extra time. It's you against ${nm}, one kick at a time.`); du.intro = true; save(); }
+      du.picks = du.picks || [];
+      // One kick at a time: the host's side kicks first, then you swap. Each kick, the kicker picks a corner and the keeper picks a dive.
+      for (let j = 0; !st.over; j++) {
+        const fast = du.picks.length > j; const myKick = (j % 2 === 0) === host; const round = Math.floor(j / 2);
+        if (du.picks.length <= j) {
+          const sd = round >= 3 ? 'Sudden death. ' : `Kick ${j + 1}. `;
+          du.picks.push(await ask(myKick ? 'kick' : 'dive', myKick ? `${sd}Your penalty. Pick your corner, ${nm} is in goal.` : `${sd}${nm} steps up. Which way do you dive?`));
+          save();
+        }
+        await onlinePut('f', { t: v.t, key: f.key, so: { p: du.picks } });
+        phase.className = 'duel-phase wait'; phase.textContent = '⏳ Waiting'; msg.textContent = myKick ? `Ball on the spot. Waiting for ${nm} to pick a dive…` : `Waiting for ${nm} to place the ball…`; msg.className = 'so-msg';
         setOnlineStatus(`Final · waiting for ${nm}…`);
-        const th = await onlineWait(() => { const x = roomVal(otherSide(), 'f'); if (x && x.t === v.t && x.key === f.key && x.so && x.so.k.length > k && x.so.d.length > k) return x.so; const p2 = otherProfile(); return p2 && p2.done ? { gone: true } : null; });
+        const th = await onlineWait(() => { const x = roomVal(otherSide(), 'f'); if (x && x.t === v.t && x.key === f.key && x.so && x.so.p && x.so.p.length > j) return x.so; const p2 = otherProfile(); return p2 && p2.done ? { gone: true } : null; });
         setOnlineStatus(''); if (!live()) return;
         if (th.gone) { msg.textContent = `${nm} has left the game. The trophy is yours.`; await done('win'); return; }
-        // Both screens play the same round: the host's kick first.
-        const mine = { kick: du.kicks[k], dive: du.dives[k] }; const theirs = { kick: th.k[k], dive: th.d[k] };
-        const myGoal = mine.kick !== theirs.dive && luck(k, host ? 'h' : 'g'); const theirGoal = theirs.kick !== mine.dive && luck(k, host ? 'g' : 'h');
-        const order = host ? [[mine.kick, theirs.dive, myGoal, true], [theirs.kick, mine.dive, theirGoal, false]] : [[theirs.kick, mine.dive, theirGoal, false], [mine.kick, theirs.dive, myGoal, true]];
-        for (const [kk, dd, sc, mk] of order) { await shot(kk, dd, sc, mk, fast); const res = decided(); if (res) { await done(res); return; } }
+        phase.className = 'duel-phase ' + (myKick ? 'kick' : 'dive'); phase.textContent = myKick ? '⚽ Your penalty' : `⚽ ${nm}'s penalty`;
+        const kick = myKick ? du.picks[j] : th.p[j]; const dive = myKick ? th.p[j] : du.picks[j];
+        await shot(kick, dive, kick !== dive && luck(j), myKick, fast);
+        const res = decided(); if (res) { await done(res); return; }
       }
     })().catch(recover);
     return memo;
