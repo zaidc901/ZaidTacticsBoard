@@ -1470,7 +1470,6 @@ body:has(#skip-hint) .toasts { bottom: calc(76px + env(safe-area-inset-bottom, 0
 /* Storyline chips on offers */
 .story-chip { position: absolute; top: 8px; left: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 99px; background: color-mix(in srgb, var(--tone) 18%, #fff); border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent); color: #0f172a; font-size: 10px; font-weight: 900; letter-spacing: .04em; cursor: help; }
 .story-chip i { font-style: normal; font-size: 13px; } .story-chip.sm { position: static; padding: 1px 4px; margin-left: 4px; vertical-align: middle; }
-.option.tile-opt:has(.dream-tag) .story-chip { top: 34px; }
 .seed-field { margin-top: 8px; } .seed-field input { text-transform: uppercase; letter-spacing: .08em; font-weight: 800; }
 .rnote.world .note-ico { filter: none; }
 .option.tile-opt:has(.story-chip) { position: relative; }
@@ -1649,3 +1648,17 @@ body:has(#skip-hint) .toasts { bottom: calc(76px + env(safe-area-inset-bottom, 0
 .over-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: #ffffff06; border: 1px solid var(--line); }
 .over-row b { display: block; font-size: 13px; } .over-row small { font-size: 11px; color: var(--muted); }
 .over-row em { font: 900 17px var(--display); font-style: normal; color: var(--teal); }
+/* Held cutscenes: they wait for Continue so you can screenshot them */
+.hold-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid #ffffff1a; background: #0b1220; animation: rise .35s ease both; }
+.memo .hold-bar { margin: 14px -4px -4px; border-radius: 12px; background: #0b122010; border-top: 0; }
+.hold-bar small { font-size: 11px; font-weight: 700; color: var(--muted); }
+.memo .hold-bar small { color: var(--paper-muted); }
+.hold-go { min-height: 40px; padding: 0 20px; }
+
+/* Storyline strip on job offers (seed worlds): sits in the tile, under the club colour, instead of floating over the badge */
+.tile-story { justify-self: stretch; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: -6px -4px 6px; }
+.tile-opt .story-chip { position: static; display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px 4px 7px; border-radius: 7px; background: color-mix(in srgb, var(--tone) 10%, #fff); border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent); color: color-mix(in srgb, var(--tone) 70%, #0f172a); font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; line-height: 1; white-space: nowrap; box-shadow: none; }
+.tile-opt .story-chip b { font-size: 10px; font-weight: 900; line-height: 1; color: inherit; }
+.tile-opt .story-chip i { font-size: 12px; line-height: 1; }
+.tile-opt .story-chip:hover, .tile-opt .story-chip:focus-visible { background: color-mix(in srgb, var(--tone) 18%, #fff); }
+.option.tile-opt.dream .tile-story { margin-top: 2px; }

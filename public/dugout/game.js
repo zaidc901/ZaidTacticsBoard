@@ -2888,7 +2888,7 @@
     const dream = card.type === 'head' && c.q >= 85 && !card.tag;
     return h('button', { class: 'option tile-opt' + (card.type === 'stay' ? ' stay' : '') + (dream ? ' dream' : '') + (card.tag ? ' tagged' : ''), style: `--club:${c.p};--club2:${c.s}`, onclick: () => choose(i) },
       dream ? h('span', { class: 'dream-tag' }, '★ Dream job') : card.tag ? h('span', { class: 'dream-tag special-tag' }, card.tag) : null,
-      storyOf(c.id) || legacyOf(c.id) ? h('span', { class: 'chip-stack' }, storyChip(c.id), legacyChip(c.id)) : null,
+      storyOf(c.id) || legacyOf(c.id) ? h('div', { class: 'tile-story' }, storyChip(c.id), legacyChip(c.id)) : null,
       shield(c, 50), h('small', {}, verb), h('b', {}, c.name), h('span', { class: 'lg-line' }, leagueEl(c.league, 18), h('span', {}, L.name), h('span', { class: 'flag' }, A.flag(L.c))),
       offerChips(card, c, asst), asst ? null : pcList(prosCons(card, c)));
   }
@@ -4217,11 +4217,23 @@
     return `<svg class="scene-svg" viewBox="0 0 640 260" aria-hidden="true">${body}</svg>`;
   }
   let sceneN = 0;
+  // Big moments (a trophy parade, an award, the end of a career) stay on screen until you tap Continue, so there's time to take a screenshot.
+  // Skip never hurries them; everything else plays and moves on by itself.
+  const HOLD_SCENES = new Set(['parade', 'ceremony', 'hospital', 'farewell']);
+  function holdOn(el, label = 'Continue') {
+    return new Promise(res => {
+      const prev = hurry; hurry = false;
+      const btn = h('button', { type: 'button', class: 'btn hold-go', onclick: e => { e.stopPropagation(); bar.remove(); hurry = prev && !!$('#skip-hint'); res(); } }, label, h('span', { 'aria-hidden': 'true' }, ' ▸'));
+      const bar = h('div', { class: 'hold-bar' }, h('small', {}, '📸 Take your time'), btn);
+      el.append(bar); setTimeout(() => btn.focus && btn.focus({ preventScroll: true }), 50);
+    });
+  }
   async function showScene(kind, caption, o = {}) {
     if (reduceMotion || S.mode === 'simple') return;
     const desk = $('#desk'); desk.classList.remove('dim');
-    desk.replaceChildren(h('figure', { class: 'scene scene-' + kind }, h('div', { class: 'scene-art', html: sceneSvg(kind, { ...o, n: ++sceneN }) }), h('figcaption', {}, caption)));
-    await wait(2800);
+    const fig = h('figure', { class: 'scene scene-' + kind }, h('div', { class: 'scene-art', html: sceneSvg(kind, { ...o, n: ++sceneN }) }), h('figcaption', {}, caption));
+    desk.replaceChildren(fig);
+    if (HOLD_SCENES.has(kind)) { await new Promise(r => setTimeout(r, 900)); await holdOn(fig); } else await wait(2800);
   }
 
   // ---------- Retirement ----------
@@ -4251,7 +4263,7 @@
     // A health scare: no press conference, just the hospital.
     if (isHealthExit()) {
       await showScene('hospital', `A health scare. The doctors are clear: it's time to stop.${best ? ` The flowers are from ${best.name}.` : ''}`, { p: best ? best.p : '#2563eb', s: best ? best.s : '#fff' });
-      if (fond.length) { const box = h('article', { class: 'memo memo-tour farewell' }, h('header', {}, h('span', { class: 'stamp' }, 'Get well soon'), h('small', {}, 'Messages')), h('div', { class: 'fw-list' }, fond.slice(0, 5).map(v => tributeRow(v, true)))); desk.replaceChildren(box); await wait(1200 + fond.length * 500); }
+      if (fond.length) { const box = h('article', { class: 'memo memo-tour farewell' }, h('header', {}, h('span', { class: 'stamp' }, 'Get well soon'), h('small', {}, 'Messages')), h('div', { class: 'fw-list' }, fond.slice(0, 5).map(v => tributeRow(v, true)))); desk.replaceChildren(box); await holdOn(box); }
       return;
     }
     // The press conference: badges of the clubs that remember you fondly.
@@ -4300,8 +4312,8 @@
       const list = h('div', { class: 'fw-list' }); memo.replaceChildren(h('header', {}, h('span', { class: 'stamp' }, 'Tributes'), h('small', {}, 'From your old clubs')), list);
       for (const v of V.filter(x => x.tier !== 'quiet').slice(0, 6)) { list.append(tributeRow(v)); await wait(650); }
       if (!list.children.length) list.append(h('p', { class: 'dtext' }, 'A quiet send-off. Football moves on fast.'));
-      await wait(2200);
-    }
+      await holdOn(memo, 'See your legacy');
+    } else await holdOn(memo, 'See your legacy');
   }
   function tributeRow(v, getWell) {
     const c = club(v.id); const used = tributeRow.used = tributeRow.used || new Set(); const pool = TRIBUTE[v.tier].filter(x => !used.has(x)); const say = (pool.length ? pool : TRIBUTE[v.tier])[Math.floor(rnd() * (pool.length || TRIBUTE[v.tier].length))]; used.add(say);
