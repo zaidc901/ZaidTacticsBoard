@@ -367,19 +367,21 @@
   // Apply the moves that need a club record (relegations, expectations). Called once the save exists.
   function applyWorld() { const w = S.world; Object.entries(w.moves || {}).forEach(([id, m]) => setClub(id, m)); w.moves = {}; }
   const lgName = k => (D.LEAGUES[k] ? D.LEAGUES[k].name : '');
+  // English puts 'the' before some league names and not others: the Premier League, the Bundesliga, but La Liga, Serie A, MLS.
+  const theLg = (n, cap) => (/League|Lig$|Eredivisie|Bundesliga/.test(n || '') ? (cap ? 'The ' : 'the ') : '') + (n || '');
   // Headline, story and what it means for you, for the briefing and the offer cards.
   function storyText(it) {
     const c = it.clubId ? club(it.clubId) : null; const m = it.mate ? club(it.mate) : null; const Ln = c ? league(c).name : lgName(it.league);
     const nat = it.nat ? nationBy(it.nat) : null;
     if (it.k === 'legacy') { const l = legacyOf(it.clubId) || {}; const yrs = Math.max(1, worldY() - (l.y || 0)); return [`${c && c.name} unveil a statue of you`, `${yrs} years after you ${(LEGACY[l.k] || LEGACY.champion)[2]}, they have never forgotten. ${fullName()}, in bronze, outside the ground.`, 'Go back there one day and the board starts with +15 trust.']; }
-    if (it.shock === 'scandal') return [`${c && c.name} thrown out`, `Relegated by the league after a match-fixing scandal. They start again in the ${Ln}.`, 'Win promotion within two seasons: +5 REP. Miss it and the board turns on you.'];
+    if (it.shock === 'scandal') return [`${c && c.name} thrown out`, `Relegated by the league after a match-fixing scandal. They start again in ${theLg(Ln)}.`, 'Win promotion within two seasons: +5 REP. Miss it and the board turns on you.'];
     if (it.shock === 'sold') return [`${c && c.name} sell their wonderkid`, 'A world-record fee. The boy is gone.', 'The squad drops now, but the budget there is ×1.4 from here on.'];
     if (it.shock === 'yours') return [`${c && c.name} have been bought`, 'Your club has new owners. They want the top four within three years, and they will not wait.', 'Budget ×1.6 from now on, but the board loses patience fast. Deliver, or you are out.'];
     return ({
-      fallen: [`${c && c.name} have fallen`, `Relegated last May. A giant in the ${Ln}, with a furious fanbase.`, 'Win promotion within two seasons: +5 REP. Miss it and the board turns on you.'],
+      fallen: [`${c && c.name} have fallen`, `Relegated last May. A giant in ${theLg(Ln)}, with a furious fanbase.`, 'Win promotion within two seasons: +5 REP. Miss it and the board turns on you.'],
       takeover: [`${c && c.name} have been bought`, 'New owners with bottomless pockets. They want the top four within three years.', 'Budget ×1.6, but the board loses patience fast. Top four by year three, or you are out.'],
       crisis: [`${c && c.name} are in crisis`, 'Debts have caught up with them. The best players are being sold.', 'Low expectations: top half counts as a triumph. The squad gets weaker every summer.'],
-      sleeping: [`${c && c.name}: the sleeping giant`, `A huge crowd stuck in the ${Ln}. Years without a good team.`, 'A bigger budget than the division, and +3 REP for every promotion.'],
+      sleeping: [`${c && c.name}: the sleeping giant`, `A huge crowd stuck in ${theLg(Ln)}. Years without a good team.`, 'A bigger budget than the division, and +3 REP for every promotion.'],
       academy: [`${c && c.name}'s golden generation`, 'Their academy has produced its best crop in decades.', 'The squad improves faster every season you stay.'],
       over: [`${c && c.name} are flying`, 'A small club with a squad far better than its name. It will not last.', 'Low expectations now, but the squad fades every year.'],
       ageing: [`${c && c.name} are getting old`, 'Champions-level today, but half the squad is over thirty.', 'Strong now, weaker every season unless results keep coming.'],
@@ -388,22 +390,22 @@
       loyal: [`${c && c.name} never sack anyone`, 'Same board, same values, for fifty years.', 'You can never be sacked there, but the budget is small.'],
       deduction: [`${c && c.name} docked ten points`, 'Punished for breaking the financial rules, before a ball is kicked.', 'Survive the first season: +3 REP and the fans love you forever.'],
       stadium: [`${c && c.name} are building a new stadium`, 'Two lean years while it goes up. Then a lot more money.', 'A small budget for two seasons, then ×1.5 and a squad that grows.'],
-      boom: [`The ${Ln} boom`, 'Money is pouring in. Stars want to play there.', 'Its trophies are worth more in this world, and its clubs are stronger and richer.'],
-      decline: [`The ${Ln} in decline`, 'TV money has dried up and the stars are leaving.', 'Its trophies are worth less in this world.'],
-      dynasty: [`The ${c && c.name} dynasty`, `They have won the ${Ln} for years and look unstoppable.`, 'Win that league while they are around: +3 REP.'],
+      boom: [`${theLg(Ln, true)} boom`, 'Money is pouring in. Stars want to play there.', 'Its trophies are worth more in this world, and its clubs are stronger and richer.'],
+      decline: [`${theLg(Ln, true)} in decline`, 'TV money has dried up and the stars are leaving.', 'Its trophies are worth less in this world.'],
+      dynasty: [`The ${c && c.name} dynasty`, `They have won ${theLg(Ln)} for years and look unstoppable.`, 'Win that league while they are around: +3 REP.'],
       open: ['An open era', 'No superclubs this time. Every top league is a dogfight.', 'Titles are spread out: any top-six side can win.'],
       natgen: [`${nat && nat.name}'s golden generation`, 'Their best group of players ever has come through together.', 'Their national team job could win a World Cup.'],
       wonderkid: [`${c && c.name} have a wonderkid`, 'A seventeen-year-old the whole world is talking about. Every giant wants him.', 'The squad is stronger now. In year three he is sold: the squad drops, the budget jumps.'],
       cursed: [`The ${c && c.name} curse`, `Decades without a ${Ln} title. The fans say the club is cursed.`, 'Win the league there: +6 REP and you become a legend.'],
       ultras: [`${c && c.name}'s ultras`, 'The loudest, angriest fans in the country. They make and break managers.', 'Finish top four: the board loves you. Bottom half: the stands turn, and the board follows.'],
       project: [`The ${c && c.name} project`, 'A local billionaire with a ten-year plan to reach the top flight.', 'A bigger budget, a squad that grows every season, and +3 REP for every promotion.'],
-      faded: [`${c && c.name} have faded`, `A giant name drifting in mid-table in the ${Ln}. The squad is a shadow of the old one.`, 'Low expectations, and the squad rebuilds every season. Top four within three seasons: +4 REP.'],
+      faded: [`${c && c.name} have faded`, `A giant name drifting in mid-table in ${theLg(Ln)}. The squad is a shadow of the old one.`, 'Low expectations, and the squad rebuilds every season. Top four within three seasons: +4 REP.'],
     })[it.k] || ['', '', ''];
   }
   function worldTitle(w, it) {
     if (!it) return 'A fresh world';
     const c = it.clubId ? D.CLUBS.find(x => x.id === it.clubId) : null; const Ln = lgName(it.league);
-    return ({ boom: `The ${Ln} boom`, decline: `The ${Ln} slump`, dynasty: `The ${c && c.name} dynasty`, open: 'The open era', natgen: `The ${(nationBy(it.nat) || {}).name} generation`,
+    return ({ boom: `${theLg(Ln, true)} boom`, decline: `${theLg(Ln, true)} slump`, dynasty: `The ${c && c.name} dynasty`, open: 'The open era', natgen: `The ${(nationBy(it.nat) || {}).name} generation`,
       fallen: `The fall of ${c && c.name}`, takeover: `The ${c && c.name} takeover`, crisis: `${c && c.name} in crisis`, sleeping: `${c && c.name} awaken`, academy: `${c && c.name}'s kids`,
       over: `The ${c && c.name} miracle`, ageing: `${c && c.name}'s last dance`, derby: `The ${c && c.short} derby`, sacker: `${c && c.name}'s revolving door`, loyal: `Loyal ${c && c.name}`,
       deduction: `${c && c.name}'s great escape`, stadium: `${c && c.name}'s new home`, wonderkid: `${c && c.name}'s wonderkid`, cursed: `The ${c && c.name} curse`,
@@ -427,16 +429,19 @@
     if (!others.length) return null;
     const [id, t] = others[Math.floor(r() * others.length)]; const c = club(id); const qq = Math.round(c.q);
     return ({
-      takeover: `${c.name} keep spending: the squad is up to ${qq}.`, crisis: `More sales at ${c.name}. The squad is down to ${qq}.`, fallen: `${c.name} are fighting their way back in the ${league(c).name}.`,
-      sleeping: `${c.name} still drawing huge crowds in the ${league(c).name}.`, academy: `Another academy graduate breaks through at ${c.name}.`, over: `${c.name} are coming back to earth (squad ${qq}).`,
+      takeover: `${c.name} keep spending: the squad is up to ${qq}.`, crisis: `More sales at ${c.name}. The squad is down to ${qq}.`, fallen: `${c.name} are fighting their way back in ${theLg(league(c).name)}.`,
+      sleeping: `${c.name} still drawing huge crowds in ${theLg(league(c).name)}.`, academy: `Another academy graduate breaks through at ${c.name}.`, over: `${c.name} are coming back to earth (squad ${qq}).`,
       ageing: `${c.name}'s veterans are slowing down (squad ${qq}).`, sacker: `${c.name} sack another manager.`, loyal: `${c.name}'s board backs its manager again.`, deduction: `${c.name} still feel the ten-point deduction.`,
-      stadium: y - t.from < 2 ? `The cranes are still up at ${c.name}.` : `${c.name}'s new stadium is full every week.`, dynasty: `${c.name} roll on in the ${league(c).name}.`,
+      stadium: y - t.from < 2 ? `The cranes are still up at ${c.name}.` : `${c.name}'s new stadium is full every week.`, dynasty: `${c.name} roll on in ${theLg(league(c).name)}.`,
       wonderkid: t.sold ? `${c.name} are spending the wonderkid money.` : `${c.name}'s wonderkid scores again. The scouts keep coming.`, cursed: t.broken ? `${c.name} are still celebrating the end of the curse.` : `Another season without the title for ${c.name}. The curse lives on.`,
       ultras: `Flares and fury at ${c.name} again.`, project: `${c.name}'s project rolls on: the squad is up to ${qq}.`, faded: `${c.name} are rebuilding (squad ${qq}).`,
     })[t.k] || null;
   }
   function fireShock(kind, r) {
-    const w = S.world; const mine = S.job ? S.job.clubId : null; const freeC = f => D.CLUBS.filter(c => !w.tags[c.id] && c.id !== mine && f(club(c.id)));
+    // Online, both players share one world: shocks pick from the same list on both screens, so nothing depends on whose club is whose.
+    const w = S.world; const shared = !!S.online; const mine = !shared && S.job ? S.job.clubId : null;
+    const freeC = f => D.CLUBS.filter(c => !w.tags[c.id] && c.id !== mine && f(shared ? { ...club(c.id), q: clubBase(c.id).q } : club(c.id)));
+    if (shared && (kind === 'homecoming' || kind === 'yours')) kind = 'takeover';
     const pickR = arr => arr[Math.floor(r() * arr.length)];
     if (kind === 'homecoming') {
       const old = S.stintOrder.filter(id => id !== mine && clubBase(id) && !clubBase(id).own && S.stints[id] && S.stints[id].role === 'head' && !w.tags[id]);
@@ -1894,12 +1899,14 @@
     if (saved && !saved.done) $('#resume-desc').textContent = `${fullName(saved.mgr)}, age ${saved.mgr.age}, REP ${Math.round(saved.mgr.rep)}`;
     const hof = store.get(HOF_KEY) || [];
     $('#hof').innerHTML = '';
-    if (hof.length) $('#hof').append(h('h3', {}, 'Hall of fame'), h('ol', {}, hof.slice(0, 5).map((x, i) => h('li', {}, h('span', { class: 'hof-rank' }, String(i + 1)), x.look ? portrait(x.look, '#1e293b', 'xs') : null, h('span', { class: 'hof-name' }, h('b', {}, x.name), h('small', {}, `${x.title || ''} · ${x.nation}`)), h('span', { class: 'hof-score', title: 'Legacy score' }, String(x.score || 0))))));
+    $('#hof').append(h('h3', {}, 'Hall of fame'));
+    if (!hof.length) $('#hof').append(h('p', { class: 'side-empty' }, 'Finish a career and your legacy lands here.'));
+    if (hof.length) $('#hof').append(h('ol', {}, hof.slice(0, 5).map((x, i) => h('li', {}, h('span', { class: 'hof-rank' }, String(i + 1)), x.look ? portrait(x.look, '#1e293b', 'xs') : null, h('span', { class: 'hof-name' }, h('b', {}, x.name), h('small', {}, `${x.title || ''} · ${x.nation}`)), h('span', { class: 'hof-score', title: 'Legacy score' }, String(x.score || 0))))));
     const got = store.get(ACH_KEY) || {};
     const n = D.ACHIEVEMENTS.filter(a => got[a.id]).length;
-    const ha = $('#hero-ach'); if (ha) ha.textContent = `${D.ACHIEVEMENTS.length} achievements to chase`;
+    const ha = $('#hero-ach'); if (ha) ha.replaceChildren(h('b', {}, String(D.ACHIEVEMENTS.length)), ' achievements');
     $('#ach').innerHTML = '';
-    $('#ach').append(h('h3', {}, `Achievements · ${n}/${D.ACHIEVEMENTS.length}`), h('div', { class: 'ach-grid' }, D.ACHIEVEMENTS.map(a => h('span', { class: 'ach' + (got[a.id] ? ' got' : ''), title: a.name + ': ' + a.desc }, got[a.id] ? '★ ' : '☆ ', a.name))));
+    $('#ach').append(h('h3', {}, 'Achievements', h('span', {}, `${n}/${D.ACHIEVEMENTS.length}`)), h('div', { class: 'ach-bar' }, h('i', { style: `width:${Math.round(n / D.ACHIEVEMENTS.length * 100)}%` })), h('div', { class: 'ach-grid' }, D.ACHIEVEMENTS.map(a => h('span', { class: 'ach' + (got[a.id] ? ' got' : ''), title: a.name + ': ' + a.desc }, got[a.id] ? '★ ' : '☆ ', a.name))));
   }
 
   // ---------- Quick setup ----------
@@ -1928,13 +1935,15 @@
     const modes = $('#q-mode'); modes.replaceChildren(...Object.entries(MODES).map(([k, [name, desc]]) => h('button', { type: 'button', class: 'mode-card' + (quick.mode === k ? ' on' : ''), 'aria-pressed': String(quick.mode === k), onclick: () => { quick.mode = k; renderQuick(); } }, h('b', {}, name), h('span', {}, desc))));
     const wk = weeklyRec(); const dl = weeklyDaysLeft(); const left = `A new world in ${dl} day${dl === 1 ? '' : 's'}.`;
     if (wk && quick.world === 'weekly') quick.world = 'default';
-    const WORLDS = { default: ['Default world', 'The football world as it is: the same clubs at the top every time.'], random: ['Random world 🎲', 'A fresh world every save: fallen giants, takeovers, crises, booming leagues. Revealed in a briefing before your first job.'],
-      weekly: ['Seed of the week 📅', wk ? (wk.score != null ? `Played: legacy ${wk.score}, ${wk.title}. ${left}` : (() => { const sv = (S && S.weekly ? S : store.get(SAVE_KEY)) || {}; return sv.weekly === wk.key && !sv.done ? `Your one go this week is in progress: resume it above. ${left}` : `Used: your one go this week is gone. ${left}`; })()) : `World ${weeklySeed()}. The same world for everyone this week. One attempt only, so make it count.`] };
-    const wbox = $('#q-world'); if (wbox) { wbox.replaceChildren(...Object.entries(WORLDS).map(([k, [name, desc]]) => { const used = k === 'weekly' && !!wk; return h('button', { type: 'button', class: 'mode-card' + (quick.world === k ? ' on' : '') + (used ? ' used' : ''), 'aria-pressed': String(quick.world === k), disabled: used ? '' : null, onclick: () => { if (used) return; quick.world = k; renderQuick(); } }, h('b', {}, name), h('span', {}, desc)); }));
+    const sv = (S && S.weekly ? S : store.get(SAVE_KEY)) || {}; const live = wk && sv.weekly === wk.key && !sv.done;
+    const WORLDS = { default: ['Default', 'Football as it is today.', null], random: ['Random 🎲', 'Fallen giants, takeovers and crises. A new seed every save.', 'Shareable'],
+      weekly: ['Seed of the week', wk ? (wk.score != null ? `You scored ${wk.score}: ${wk.title}. ${left}` : live ? `Your one go is in progress. Resume it above. ${left}` : `Your one go this week is gone. ${left}`) : `World ${weeklySeed()}. Same for everyone, one attempt only.`,
+        wk ? (wk.score != null ? 'Played' : live ? 'Live' : 'Used') : `${dl}d left`] };
+    const wbox = $('#q-world'); if (wbox) { wbox.replaceChildren(...Object.entries(WORLDS).map(([k, [name, desc, tag]]) => { const used = k === 'weekly' && !!wk; return h('button', { type: 'button', class: 'mode-card' + (quick.world === k ? ' on' : '') + (used ? ' used' : '') + (k === 'weekly' ? ' weekly' : ''), 'aria-pressed': String(quick.world === k), disabled: used ? '' : null, onclick: () => { if (used) return; quick.world = k; renderQuick(); } }, h('b', {}, name, tag ? h('em', { class: 'mc-tag' }, tag) : null), h('span', {}, desc)); }));
       $('#q-seed-wrap').hidden = quick.world !== 'random'; $('#q-seed').value = quick.seed || '';
       if (wk && wk.score != null && !wk.posted) weeklySubmit(); // an earlier send failed: try again
-      let lb = $('#q-lb'); if (!lb) { lb = h('button', { type: 'button', class: 'text-button lb-open', id: 'q-lb' }); wbox.after(lb); }
-      lb.textContent = '🌍 This week\'s world leaderboard'; lb.onclick = () => weeklyBoardOverlay(weekKey()); }
+      const lb = $('#q-lb'); if (lb) lb.onclick = () => weeklyBoardOverlay(weekKey()); }
+    const sum = $('#q-sum'); if (sum) sum.textContent = [D.PHILOSOPHIES[quick.phil] ? D.PHILOSOPHIES[quick.phil].name : '', MODES[quick.mode] ? MODES[quick.mode][0] : '', { default: 'Default world', random: 'Random world', weekly: 'Seed of the week' }[quick.world] || ''].filter(Boolean).join(' · ');
     renderLookEditor();
     sel.value = quick.nation; $('#q-name').value = quick.name;
     const box = $('#q-phil'); box.innerHTML = '';
@@ -1945,6 +1954,7 @@
   function renderLookEditor() {
     const box = $('#q-look'); if (!box) return;
     const L = D.LOOK; const lk = quick.look || previewLook;
+    const mini = $('#q-look-mini'); if (mini) mini.innerHTML = portraitSvg(lk, '#1e3a8a');
     const set = (k, v) => { quick.look = { ...lk, [k]: v }; previewLook = quick.look; renderLookEditor(); };
     const sw = (k, colors) => h('div', { class: 'swatches', role: 'group', 'aria-label': k }, colors.map((c, i) => h('button', { type: 'button', class: 'swatch' + (lk[k] === i ? ' on' : ''), style: `--sw:${c}`, 'aria-label': `${k} ${i + 1}`, onclick: () => set(k, i) })));
     const ch = (k, names) => h('div', { class: 'chips small' }, names.map((nm, i) => h('button', { type: 'button', class: 'chip' + (lk[k] === i ? ' on' : ''), onclick: () => set(k, i) }, nm)));
@@ -3106,6 +3116,7 @@
     renderDesk(); renderShapes(); renderCard(); renderRival(); floatDelta(0); hideSkipHint();
     busy = false; hurry = false;
     announce();
+    if (S && !S.done && S.world && (S.world.breaking || []).length) worldIntro(true); // a shock landed this season: breaking news, once the dust settles
   }
   // Still to settle before the summer: the final day, or a club final.
   const clubSeasonOpen = () => !!(S.pending && (S.pending.kind === 'race' || (S.pending.kind === 'final' && S.pending.final.type !== 'world')));

@@ -12,12 +12,12 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">
   <link rel="preload" href="fonts/TwemojiCountryFlags.woff2" as="font" type="font/woff2" crossorigin>
   <!-- Bump ?v= on every Dugout change so phones load the new files. -->
-  <link rel="stylesheet" href="styles.css?v=20261231s">
-  <script src="data.js?v=20261231s" defer></script>
-  <script src="squad.js?v=20261231s" defer></script>
-  <script src="art.js?v=20261231s" defer></script>
-  <script src="online.js?v=20261231s" defer></script>
-  <script src="game.js?v=20261231s" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261231t">
+  <script src="data.js?v=20261231t" defer></script>
+  <script src="squad.js?v=20261231t" defer></script>
+  <script src="art.js?v=20261231t" defer></script>
+  <script src="online.js?v=20261231t" defer></script>
+  <script src="game.js?v=20261231t" defer></script>
 </head>
 <body>
   <div class="wrap">
@@ -37,43 +37,59 @@
       <!-- Start -->
       <section class="screen on" id="s-start">
         <div class="start">
-          <div class="start-copy">
-            <small class="eyebrow">Manager career simulator</small>
-            <h2>From the training pitch<br>to <em>the dugout.</em></h2>
-            <p>Pick a style and a mode, or customise everything. Then take the jobs, handle the dressing room, survive the boardroom and see what legacy you leave behind.</p>
-            <div class="resume" id="resume" hidden><div><b>Career in progress</b><span id="resume-desc"></span></div><div class="actions"><button class="btn sm" id="resume-go">Resume</button><button class="btn ghost sm" id="resume-drop">Abandon</button></div></div>
-            <form class="quick" id="q-form" autocomplete="off">
-              <div class="two">
-                <label class="field"><span>Name</span><input id="q-name" maxlength="28" placeholder="Random if blank"></label>
-                <label class="field"><span>Nationality</span><select id="q-nation"></select></label>
-              </div>
-              <div class="group"><h4>Style</h4><div class="chips" id="q-phil" role="group" aria-label="Style"></div><p class="note" id="q-phil-note"></p></div>
-              <div class="group"><h4>Mode</h4><div class="mode-cards" id="q-mode" role="group" aria-label="Mode"></div></div>
-              <div class="group"><h4>World</h4><div class="mode-cards" id="q-world" role="group" aria-label="World"></div>
-                <label class="field seed-field" id="q-seed-wrap" hidden><span>Seed <span class="muted">· optional</span></span><input id="q-seed" maxlength="20" placeholder="Random if blank, or paste a friend's" autocapitalize="characters" spellcheck="false"></label></div>
-              <details class="look-box"><summary>Customise your look <span class="muted">· optional, random by default</span></summary><div class="look-ed" id="q-look"></div></details>
-              <div class="actions"><button class="btn" id="start" type="button">Start career</button><a class="btn ghost" href="../">Back to ZaidTacticsBoard</a></div>
-              <p class="note">Name, nationality and look are random unless you set them. Two traits are drawn at random. Pick or change your formation any time during the career.</p>
-            </form>
-            <section class="online-box" id="online-box" hidden aria-labelledby="online-h">
-              <div class="ob-head"><span class="ob-badge">NEW</span><h4 id="online-h">Play online · 1v1</h4></div>
-              <p class="note">Same career, but your rival is a friend. You share one football world, and each season kicks off when you are both ready. Meet in a derby or at a World Cup and you both pick a game plan in secret. Uses the name, style and look above.</p>
-              <div class="resume" id="on-resume" hidden><div><b>Online game in progress</b><span id="on-resume-desc"></span></div><div class="actions"><button class="btn sm" id="on-resume-go" type="button">Resume</button><button class="btn ghost sm" id="on-resume-drop" type="button">Leave</button></div></div>
-              <div class="online-row">
-                <button class="btn" id="on-create" type="button">Create game</button>
-                <span class="or">or join</span>
-                <input id="on-code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Game code">
-                <button class="btn ghost" id="on-join" type="button">Join</button>
-              </div>
-            </section>
-          </div>
-          <div class="start-side">
-            <div class="hero-card" aria-hidden="true">
-              <div class="hero-portrait" id="hero-portrait"></div>
-              <div class="hero-lines"><span>Age 40 to 75 · 55 events</span><span>5 styles · 9 formations · 15 traits</span><span>47 leagues · 650+ clubs · real competitions</span><span id="hero-ach">32 achievements to chase</span></div>
+          <header class="start-hero">
+            <div class="sh-copy">
+              <small class="eyebrow">Manager career simulator</small>
+              <h2>From the training pitch to <em>the dugout.</em></h2>
+              <p>Take the jobs, handle the dressing room, survive the boardroom and see what legacy you leave behind.</p>
+              <ul class="sh-facts"><li><b>47</b> leagues</li><li><b>650+</b> clubs</li><li><b>40→75</b> a whole career</li><li id="hero-ach"><b>32</b> achievements</li></ul>
             </div>
-            <div class="hof" id="hof"></div>
-            <div class="ach-box" id="ach"></div>
+            <div class="hero-portrait" id="hero-portrait" aria-hidden="true"></div>
+          </header>
+          <div class="resume" id="resume" hidden><div><b>Career in progress</b><span id="resume-desc"></span></div><div class="actions"><button class="btn sm" id="resume-go">Resume</button><button class="btn ghost sm" id="resume-drop">Abandon</button></div></div>
+          <div class="start-grid">
+            <form class="quick setup" id="q-form" autocomplete="off">
+              <div class="setup-head"><h3>New career</h3><span>Anything you skip is random</span></div>
+              <section class="step">
+                <header class="step-h"><span class="step-n">1</span><h4>You</h4></header>
+                <div class="two">
+                  <label class="field"><span>Name</span><input id="q-name" maxlength="28" placeholder="Random if blank"></label>
+                  <label class="field"><span>Nationality</span><select id="q-nation"></select></label>
+                </div>
+                <details class="look-box"><summary><span class="look-mini" id="q-look-mini"></span><span class="grow">Customise your look</span><span class="muted">random by default</span></summary><div class="look-ed" id="q-look"></div></details>
+              </section>
+              <section class="step">
+                <header class="step-h"><span class="step-n">2</span><h4>Style</h4><p class="step-note" id="q-phil-note"></p></header>
+                <div class="chips seg" id="q-phil" role="group" aria-label="Style"></div>
+              </section>
+              <section class="step">
+                <header class="step-h"><span class="step-n">3</span><h4>Mode</h4></header>
+                <div class="mode-cards" id="q-mode" role="group" aria-label="Mode"></div>
+              </section>
+              <section class="step">
+                <header class="step-h"><span class="step-n">4</span><h4>World</h4><button type="button" class="text-button lb-open" id="q-lb">🌍 Weekly leaderboard</button></header>
+                <div class="mode-cards three" id="q-world" role="group" aria-label="World"></div>
+                <label class="field seed-field" id="q-seed-wrap" hidden><span>Seed <span class="muted">· optional</span></span><input id="q-seed" maxlength="20" placeholder="Random if blank, or paste a friend's" autocapitalize="characters" spellcheck="false"></label>
+              </section>
+              <div class="start-bar">
+                <div class="sb-sum"><small>Your career</small><b id="q-sum"></b></div>
+                <button class="btn" id="start" type="button">Start career <span aria-hidden="true">→</span></button>
+              </div>
+              <p class="note setup-foot">Two traits and your route into management are drawn at random. Change formation any time during the career.</p>
+            </form>
+            <aside class="start-side">
+              <section class="online-box" id="online-box" hidden aria-labelledby="online-h">
+                <div class="ob-head"><span class="ob-pill">1v1</span><h4 id="online-h">Play online</h4></div>
+                <p class="note">Your rival is a friend. One shared world, seasons kick off when you are both ready, and derbies become a secret game-plan duel. Uses your name, style and look.</p>
+                <div class="resume" id="on-resume" hidden><div><b>Online game in progress</b><span id="on-resume-desc"></span></div><div class="actions"><button class="btn sm" id="on-resume-go" type="button">Resume</button><button class="btn ghost sm" id="on-resume-drop" type="button">Leave</button></div></div>
+                <div class="online-row">
+                  <button class="btn" id="on-create" type="button">Create game</button>
+                  <div class="join"><input id="on-code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Game code"><button class="btn ghost" id="on-join" type="button">Join</button></div>
+                </div>
+              </section>
+              <section class="side-card hof" id="hof"></section>
+              <section class="side-card ach-box" id="ach"></section>
+            </aside>
           </div>
         </div>
       </section>
