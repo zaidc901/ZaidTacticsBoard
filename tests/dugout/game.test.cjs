@@ -642,3 +642,22 @@ test('final day: a neck-and-neck title race is played, and a win makes you champ
   }
   assert.ok(races >= 8, 'title races happen: ' + races); assert.ok(wins >= 4);
 });
+
+test('online: meeting the other manager in a tournament decides both sides the same way', () => {
+  const { G, D } = load();
+  const order = ['Group stage', 'Round of 16', 'Quarter-final', 'Semi-final', 'Final', 'Winners'];
+  for (let i = 0; i < 120; i++) {
+    G.newCareer({ pace: 'normal', phil: 'press', nation: 'ENG', traits: ['tactician', 'motivator'], origin: 'standard' });
+    const S = G.state; S.job = { clubId: D.CLUBS[0].id, role: 'head', trust: 60 }; S.nt = { code: 'FRA', seasons: 1, tournaments: 0 };
+    const k = i % 5; const res = k ? (i % 2 ? 'win' : 'loss') : 'draw';
+    S.nt.pre = { t: S.rows.length, name: 'World Cup', rel: 85, score: [0, 76, 83, 88, 92][k] + (i % 3) };
+    G.onl().season = { intl: { name: 'World Cup', code: 'FRA', opp: 'BRA', who: 'Sam', k, round: order[k], myG: res === 'loss' ? 0 : 2, thG: res === 'win' ? 1 : res === 'loss' ? 1 : 2, pens: false, res, host: 'USA', group: 'C' } };
+    const r = G.natSeason();
+    assert.equal(r.path.filter(x => x.opp === 'BRA').length, 1, 'the other manager appears once');
+    assert.equal(r.path.find(x => x.opp === 'BRA').online, 'Sam');
+    if (k && res === 'loss') assert.equal(r.stage, order[k], 'the loser goes out where they met');
+    if (k && res === 'win') assert.ok(order.indexOf(r.stage) > k, 'the winner goes through');
+    if (k === 4) assert.ok(!S.cycleFinal, 'a final between the two managers is not replayed as penalties');
+    G.onl().season = null; S.cycleFinal = null;
+  }
+});
