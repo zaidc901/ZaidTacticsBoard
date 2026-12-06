@@ -43,6 +43,8 @@
     ntChance: 0.08, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
     ownGrowth: 0.3,      // your own club: extra squad growth every season from the owner's investment
+    build: { title: 2, over: 1, under: -0.8, cap: 10 }, // a club you lift raises its own level: titles and overachieving stick, slumps wear it off
+    repCapBig: 28,       // top-flight titles in the big leagues and continental cups: the one route to the very top of REP
     caretakerChance: 0.35, // only after the club has a poor season, so it stays rare
     rivalAsst: 0.3, onlineUnder: 0.35 /* online: after a sacking, a staff job under the other player (if their REP is higher) */, // chance your rival starts as your assistant when you take a head job
     rivalOld: 0.15, rivalOldMax: 2, // chance he takes over the club you just left (once per move), and at most this many times a career
@@ -1199,7 +1201,8 @@
       const growth = worldGrowth(c) + (rank === 1 ? 1 : 0) + (bg.develop ? 0.6 : 0) + (has('youth') ? BAL.trait.youth : 0) + (won.length ? 0.4 : 0) - (rank > exp + 4 ? 0.8 : 0);
       // Squads turn over: quality drifts back toward the club's natural level for its league.
       // Your own club grows with you: the owner keeps investing, so it climbs toward the top of its league instead.
-      const natural = c.own ? (L.top ? L.hi - 15 : L.hi - 6) : clamp(clubBase(c.id).q, L.lo - 2, L.hi);
+      const nb = clamp((c.nb || 0) + (rank === 1 ? BAL.build.title : rank <= exp - 3 ? BAL.build.over : rank > exp + 4 ? BAL.build.under : 0), 0, BAL.build.cap); if (nb !== (c.nb || 0)) patch.nb = nb;
+      const natural = c.own ? (L.top ? L.hi - 15 : L.hi - 6) : clamp(clubBase(c.id).q + nb, L.lo - 2, L.hi);
       patch.q = clamp(c.q + growth + (c.own ? BAL.ownGrowth : 0) + (natural - c.q) * (c.own ? 0.14 : 0.12), 35, 95);
     }
     if (!patch.league && c.st != null) { const q2 = patch.q != null ? patch.q : c.q; const st = c.st + (q2 - c.st) * BAL.statureCatch; patch.st = Math.abs(st - q2) < 0.4 ? undefined : st; } // expectations catch up with the squad
@@ -1227,21 +1230,21 @@
       const P = prestige(L); const prime = clamp((BAL.expEnd - S.mgr.age) / 10, 0, 1);
       const R = BAL.repEvent;
       let up = BAL.expGain * bg.learn * prime + (S.mgr.age < 52 ? BAL.youngGain * bg.learn : 0);
-      let down = 0;
+      let down = 0; let big = 0;
       const swing = perf * BAL.repSwing * P; if (swing > 0) up += swing * bg.learn; else down += swing;
-      won.forEach(t => { up += { league: R.title * lgPrestige(L), cup: R.cup * lgPrestige(TF || L), continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: A.isSouth(L.c) ? R.sudamericana : R.shield, playoff: R.playoff * Math.max(lgPrestige(L), 0.3) }[t.type] || 0; });
+      won.forEach(t => { const v = { league: R.title * lgPrestige(L), cup: R.cup * lgPrestige(TF || L), continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: A.isSouth(L.c) ? R.sudamericana : R.shield, playoff: R.playoff * Math.max(lgPrestige(L), 0.3) }[t.type] || 0; if ((t.type === 'league' && L.top) || t.type === 'continental') big += v; else up += v; });
       // Giant-killing: the further the squad sits below the usual winners, the bigger the name it makes you.
       const ref = t => t.type === 'playoff' ? 0 : t.type === 'league' ? L.hi : t.type === 'cup' ? TF.hi : (A.isSouth(L.c) ? BAL.upsetRef[t.type] - 8 : BAL.upsetRef[t.type]);
       const upset = won.reduce((a, t) => a + (ref(t) ? BAL.upset * clamp((ref(t) - c.q - 4) / 12, 0, 1.5) * (t.type === 'league' && !L.top ? P : 1) : 0), 0);
       if (tags.includes('up')) up += R.promotion * Math.max(P, 0.5);
       if (tags.includes('down')) down -= R.relegation;
       if (c.q >= L.hi - 4 && rank > 3) down -= R.bigClubFlop; // giants expect to be near the top
-      if (S.mgr.rep > L.hi + 6) up *= 0.4;                     // a big name dominating a small league earns little
+      if (S.mgr.rep > L.hi + 6) { up *= 0.4; big *= 0.4; }   // a big name dominating a small league earns little
       up += upset;
       if (tags.includes('up') && has('promoter')) up += R.promotion;
-      if (has('media')) up *= 1 + BAL.trait.media;
+      if (has('media')) { up *= 1 + BAL.trait.media; big *= 1 + BAL.trait.media; }
       if (has('loyalist') && job.seasons >= 2) up += BAL.trait.loyalist;
-      dRep = softGain(up) + down;
+      dRep = softGain(up) + (big > 0 && S.mgr.rep > BAL.repEasy ? big * clamp((99 - S.mgr.rep) / BAL.repCapBig, 0.1, 1) : big) + down;
     }
     const WS = !assistant && S.world ? worldSeason(c, L, rank, tags, job, eff, won) : null; // the world's storylines judge your season too
     if (WS) { dRep += WS.rep; WS.tags.forEach(t => tags.push(t)); }
