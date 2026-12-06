@@ -65,7 +65,7 @@
     // Trait strengths, tuned so every trait is worth about the same over a career (see the balance probe).
     trait: { tactician: 0.95, motivator: 1.5, youth: 0.3, media: 0.11, disciplinarian: 0.8, dealer: 2.1, firefighter: 3.5, biggame: 1.6, loyalist: 0.55, thickskin: 0.85, globetrotter: 1, homehero: 4.5, clutch: 0.16, promoter: 6, networker: 40 },
     styleEvent: 0.14,    // events that offer a new style of play
-    healthAge: 64, healthChance: 0.08, healthStep: 0.025, // late-career health and family events
+    healthAge: 64, healthChance: 0.03, healthStep: 0.005, healthLate: [0.3, 0.45, 0.6], // late-career health and family events: rare, until your last three years
     expEnd: 58, touchAge: 59, touchLoss: 0.35, fadeAge: 59, fade: 0.3, // career arc: growth slows by 60, then the game moves on
     awardChamp: 0.75, awardOver: 0.18, // an assistant gets the call when the boss is sacked
     finalBoost: 2,       // finals reached vs trophies previously won outright; penalties decide the rest
@@ -616,6 +616,12 @@
   }
   // Transfer window: three moves, all with a cost.
   // Late-career health and family moments. Pushing on can end a career on the spot.
+  // Rare until your last three years, then much more likely each year.
+  function healthOdds(age) {
+    const late = age - (MAX_AGE - BAL.healthLate.length);
+    if (late >= 0) return BAL.healthLate[Math.min(late, BAL.healthLate.length - 1)];
+    return BAL.healthChance + (age - BAL.healthAge) * BAL.healthStep;
+  }
   function healthEvent() {
     const age = S.mgr.age; const risk = clamp(0.15 + (age - BAL.healthAge) * 0.035, 0.15, 0.55);
     const pct = Math.round(risk * 100);
@@ -624,7 +630,7 @@
       { id: 'family', img: '🏡', title: 'Your family want you home', text: 'Grandchildren, holidays, a garden. They think you have given football enough.', a: { label: 'Hang up the clipboard', outs: [{ p: 1, e: { retire: 1 }, t: 'You retire to spend time with family' }] }, b: { label: 'One more season', outs: [{ p: 1 - risk / 2, e: { trust: 2 }, t: 'They understand, for now' }, { p: risk / 2, e: { retire: 1, forced: 1 }, t: 'Family crisis ends your career' }] } },
       { id: 'collapse', img: '🚑', title: 'Touchline collapse', text: 'You collapsed during a match. The hospital says rest. The club says take your time.', a: { label: 'Step away for good', outs: [{ p: 1, e: { retire: 1 }, t: 'You retire, grateful to be well' }] }, b: { label: 'Return against advice', outs: [{ p: 1 - risk * 1.4, e: { rep: 1 }, t: 'A heroic comeback, +1 REP' }, { p: risk * 1.4, e: { retire: 1, forced: 1 }, t: 'Your body says no. Forced retirement' }] } },
     ];
-    const pickable = options.filter(x => x.id !== 'collapse' || age >= 68);
+    const pickable = options.filter(x => x.id !== 'collapse' || age >= MAX_AGE - BAL.healthLate.length);
     const ev = pick(pickable);
     ev.b.outs.forEach(x => { x.p = Math.round(x.p * 100) / 100; }); const sum = ev.b.outs.reduce((a, x) => a + x.p, 0); ev.b.outs[0].p = Math.round((ev.b.outs[0].p + 1 - sum) * 100) / 100;
     return { kind: 'event', stamp: 'Medical', event: ev, risk: pct };
@@ -1396,7 +1402,7 @@
     }
     if (S.mgr.age >= MAX_AGE) return { kind: 'end' };
     if (S.job.sacked) return windowOffers('sacked');
-    if (S.mgr.age >= BAL.healthAge && rnd() < BAL.healthChance + (S.mgr.age - BAL.healthAge) * BAL.healthStep) return healthEvent();
+    if (S.mgr.age >= BAL.healthAge && rnd() < healthOdds(S.mgr.age)) return healthEvent();
     if (S.job.caretaker) {
       S.job.caretaker = false;
       const last = S.rows[S.rows.length - 1];
@@ -2964,11 +2970,12 @@
   // Most seasons, one moment from a pool: a quick decision during the season. Never the same one twice in a row.
   // They swing a season a little either way (form lasts until May), so they add variety, not power.
   const MOMENTS = ['tactic', 'youth', 'cool', 'injury', 'bustup'];
+  const MOMENT_W = { bustup: 0.5 }; // bust-ups come round about half as often as the others
   async function seasonMoment() {
     const t = S.rows.length; if (S.mode === 'simple' || !S.job || S.job.role !== 'head') return;
     const M = S.moment = S.moment && S.moment.t === t ? S.moment : { t, kind: null, done: false, last: S.moment ? S.moment.last || [] : [] };
     if (M.done) return;
-    if (!M.kind) { const chance = S.market && S.market.t === t && !S.market.dof ? 0.35 : 0.7; M.kind = rnd() < chance ? pick(MOMENTS.filter(k => !M.last.includes(k))) : 'none'; save(); }
+    if (!M.kind) { const chance = S.market && S.market.t === t && !S.market.dof ? 0.35 : 0.7; M.kind = rnd() < chance ? (() => { const ks = MOMENTS.filter(k => !M.last.includes(k)); const w = k => MOMENT_W[k] || 1; let r = rnd() * ks.reduce((a, k) => a + w(k), 0); return ks.find(k => (r -= w(k)) < 0) || ks[0]; })() : 'none'; save(); }
     if (M.kind === 'none') { M.done = true; save(); return; }
     const c = club(S.job.clubId); const L = league(c);
     const opp = pick(D.CLUBS.map(x => club(x.id)).filter(x => x.league === c.league && x.id !== c.id)) || c;
@@ -3033,11 +3040,19 @@
       else if (o[2] === 'pay') { S.kitty -= base; await finish({ form: rnd() < 0.85 ? 0.5 : -0.5, good: true, msg: 'Back in a week and flying.', extra: `−${money(base)} from your savings` }); }
       else await finish(rnd() < 0.55 ? { form: 1, good: true, msg: 'He plays through it and scores twice. Gamble paid off.' } : { form: -1.5, good: false, msg: 'It goes again after twenty minutes. Out for two months.' });
     } else if (M.kind === 'bustup') {
-      memo.append(...head('Dressing room · Bust-up', 'Your captain and your star are at each other', 'It started over a free kick. Now the whole squad is picking sides.', '🥊'));
-      const o = await choose([['Back the captain', 'The dressing room respects order.', 'cap', '©️', 'safe'], ['Back the star', 'He wins you games. Keep him happy.', 'star', '⭐', 'gamble'], ['Fine them both', 'Nobody is bigger than the club.', 'both', '🧾', 'board']]); memo.append(out);
-      if (o[2] === 'cap') await finish({ form: 0.5, good: true, msg: 'The squad rallies behind the armband. The star sulks, but it passes.' });
-      else if (o[2] === 'star') await finish(rnd() < 0.5 ? { form: 1, good: true, msg: 'He repays you with a hat-trick.' } : { form: -1, good: false, msg: 'The dressing room turns. The captain stops talking to you.' });
-      else await finish({ trust: 4, form: -0.5, msg: 'The board loves it. The players need a week to get over it.' });
+      // Read the room: the right call depends on who started it, and every call can backfire.
+      const CAUSE = [['star', 'Your star was showboating in training and mocked a team-mate. The captain grabbed him by the shirt.'], ['cap', 'The captain tore into a young player in front of everyone. Your star stood up for the kid.'], ['both', 'Nobody saw who started it. Both of them have been needling each other for weeks.']];
+      const [cause, story] = pick(CAUSE);
+      memo.append(...head('Dressing room · Bust-up', 'Your captain and your star are at each other', `${story} The whole squad is picking sides.`, '🥊'));
+      const opts = [['Back the captain', 'Order first. The armband stays strong.', 'star', '©️'], ['Back the star', 'Stand by the player who wins you games.', 'cap', '⭐'], ['Fine them both', 'Nobody is bigger than the club.', 'both', '🧾']].sort(() => rnd() - 0.5);
+      const o = await choose(opts); memo.append(out);
+      const right = o[2] === cause; const r = rnd();
+      const MSG = {
+        star: right ? 'The captain was right and the squad knows it. The star apologises and knuckles down.' : o[2] === 'cap' ? 'You backed the showboat. The captain loses the dressing room for you.' : 'Fining the captain for doing your job? The senior players are fuming.',
+        cap: right ? 'The squad loved that. Standing up for the kid was the right call.' : o[2] === 'star' ? 'You backed a bully. The young players stop trusting you.' : 'Fining the star for protecting a kid? He wants out.',
+        both: right ? 'Both of them get the message. Training is sharp again.' : 'Picking a side only made it worse. The feud drags on for weeks.',
+      }[cause];
+      await finish(right ? { form: r < 0.7 ? 1 : 0.5, trust: o[2] === 'both' ? 3 : 0, good: true, msg: MSG } : r < 0.6 ? { form: -1, good: false, msg: MSG } : { form: 0, msg: 'Wrong call, but it blows over. Just.' });
     }
   }
 

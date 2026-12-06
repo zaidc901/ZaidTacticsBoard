@@ -322,7 +322,7 @@
     { id: 'wonderkid', title: 'The wonderkid gamble', text: 'Your scouts found a 17-year-old in a lower league. Or there is a proven veteran.', img: '🔭',
       a: { label: 'Gamble on the kid', outs: [{ p: 0.3, e: { q: 6, rep: 2 }, t: '+6 squad, +2 REP' }, { p: 0.7, e: { trust: -2 }, t: 'Not ready yet, −2 trust' }] },
       b: { label: 'Sign the veteran', outs: [{ p: 1, e: { q: 2 }, t: '+2 squad' }] } },
-    { id: 'health', title: 'Health warning', text: 'Your doctor says the 18-hour days have to stop.', img: '🩺', minAge: 52,
+    { id: 'health', title: 'Health warning', text: 'Your doctor says the 18-hour days have to stop.', img: '🩺', minAge: 60,
       a: { label: 'Delegate more', outs: [{ p: 1, e: { form: -1 }, t: '−1 form' }] },
       b: { label: 'Push through', outs: [{ p: 0.7, e: { form: 1 }, t: '+1 form' }, { p: 0.3, e: { rep: -4 }, t: 'Burnout −4 REP' }] } },
     { id: 'rival', title: 'Rival job approach', text: 'A bitter rival tapped you up. Word has leaked.', img: '🕵️',
