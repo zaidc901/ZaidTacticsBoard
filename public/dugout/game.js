@@ -4304,7 +4304,8 @@
     const X = a => padL + (a - a0) / (a1 - a0) * (W - padL - padR), Y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
     const path = ps => ps.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
     const tx = (x, y, t, anchor = 'middle', fill = '#5b6b85', w = 700, sz = 10) => `<text x="${x}" y="${y}" text-anchor="${anchor}" fill="${fill}" font-family="Inter, system-ui, sans-serif" font-weight="${w}" font-size="${sz * k}">${t}</text>`;
-    let grid = ''; for (let v = lo; v <= hi; v += 10) grid += `<line x1="${padL}" x2="${W - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ffffff14"/>` + tx(padL - 6 * k, Y(v) + 4 * k, v, 'end');
+    const step = (H - padT - padB) / ((hi - lo) / 10) < 20 * k ? 20 : 10; // short charts: fewer gridlines so labels never touch
+    let grid = ''; for (let v = lo; v <= hi; v += step) grid += `<line x1="${padL}" x2="${W - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ffffff14"/>` + tx(padL - 6 * k, Y(v) + 4 * k, v, 'end');
     for (let a = Math.ceil(a0 / 5) * 5; a <= a1; a += 5) grid += tx(X(a), H - 6 * k, a);
     const peak = pts.reduce((b, p) => (p[1] > b[1] ? p : b), pts[0] || [a0, 0]);
     const cups = S.trophies.map(t => { const r = S.rows.find(x => t.age >= x.age && t.age < x.age + (x.seasons || 1)); return r ? `<circle cx="${X(t.age + 1)}" cy="${Y(r.repEnd ?? r.rep)}" r="${4.5 * k}" fill="#fcd34d" stroke="#0b1220" stroke-width="${2 * k}"/>` : ''; }).join('');
@@ -4423,6 +4424,10 @@
     const serif = 'Georgia, "Times New Roman", serif';
     const rr = (X0, Y, w, h2, r2) => { x.beginPath(); x.moveTo(X0 + r2, Y); x.arcTo(X0 + w, Y, X0 + w, Y + h2, r2); x.arcTo(X0 + w, Y + h2, X0, Y + h2, r2); x.arcTo(X0, Y + h2, X0, Y, r2); x.arcTo(X0, Y, X0 + w, Y, r2); x.closePath(); };
     const fit = (text, maxW) => { let s2 = text; while (x.measureText(s2).width > maxW && s2.length > 3) s2 = s2.slice(0, -2); return s2 === text ? text : s2 + '…'; };
+    // Word-wrap into at most n lines; only the last line is ever shortened.
+    const wrap = (text, maxW, n = 2) => { const words = String(text || '').split(' '); const out = []; let cur = '';
+      words.forEach(w2 => { const t2 = cur ? cur + ' ' + w2 : w2; if (x.measureText(t2).width <= maxW || !cur) cur = t2; else { out.push(cur); cur = w2; } }); if (cur) out.push(cur);
+      if (out.length > n) { const last = out.slice(n - 1).join(' '); out.length = n - 1; out.push(fit(last, maxW)); } return out.map(l => fit(l, maxW)); };
     const label = (txt, X0, Y, color = '#94a3b8', size = 16) => { x.fillStyle = color; x.font = font(800, size); if (x.letterSpacing !== undefined) x.letterSpacing = '3px'; x.fillText(txt.toUpperCase(), X0, Y); if (x.letterSpacing !== undefined) x.letterSpacing = '0px'; };
     const glass = (X0, Y, w, h2, r2 = 22, fill = '#ffffff0d', stroke = '#ffffff17') => { x.fillStyle = fill; rr(X0, Y, w, h2, r2); x.fill(); x.strokeStyle = stroke; x.lineWidth = 2; x.stroke(); };
     // Background: split down the middle, your colour left, theirs right
@@ -4436,54 +4441,59 @@
     x.textAlign = 'right'; label(`Online rivalry · ${S.online.code}`, W - 64, 80, '#cbd5e1', 18); x.textAlign = 'left';
     // Two managers
     const face = async (look, cx, ring) => { const img = await svgImg(portraitSvg(look, ring === ME ? '#134e4a' : '#7f1d1d')); x.save(); x.beginPath(); x.arc(cx, 236, 96, 0, Math.PI * 2); x.clip(); if (img) x.drawImage(img, cx - 96, 140, 192, 192); x.restore(); x.lineWidth = 7; x.strokeStyle = '#fff'; x.beginPath(); x.arc(cx, 236, 99, 0, Math.PI * 2); x.stroke(); x.lineWidth = 5; x.strokeStyle = ring; x.beginPath(); x.arc(cx, 236, 108, 0, Math.PI * 2); x.stroke(); };
-    await face(m.look, 230, ME); await face(R.look, W - 230, TH);
-    { const cx = iWon ? 230 : W - 230; x.font = font(900, 54); x.textAlign = 'center'; x.fillText('👑', cx, 132); x.textAlign = 'left'; }
+    await face(m.look, 250, ME); await face(R.look, W - 250, TH);
+    { const cx = iWon ? 250 : W - 250; x.font = font(900, 54); x.textAlign = 'center'; x.fillText('👑', cx, 132); x.textAlign = 'left'; }
     x.textAlign = 'center';
-    const who = (name, title, cx, col) => { x.fillStyle = '#fff'; let z = 40; x.font = font(900, z); while (z > 26 && x.measureText(name).width > 400) { z -= 2; x.font = font(900, z); } x.fillText(fit(name, 420), cx, 394); x.fillStyle = col; x.font = `italic 800 24px ${serif}`; x.fillText(fit(title || '', 420), cx, 430); };
-    who(fullName(), lg.title, 230, ME); who(R.name, X.title || (R.done ? 'Retired' : 'Still in the dugout'), W - 230, TH);
+    const who = (name, title, cx, col) => { x.fillStyle = '#fff'; let z = 40; x.font = font(900, z); while (z > 24 && x.measureText(name).width > 380) { z -= 2; x.font = font(900, z); } x.fillText(fit(name, 380), cx, 384);
+      x.fillStyle = col; let tz = 23; x.font = `italic 800 ${tz}px ${serif}`; let lines = wrap(title || '', 380, 2);
+      if (lines.length > 1) { tz = 20; x.font = `italic 800 ${tz}px ${serif}`; lines = wrap(title || '', 380, 2); }
+      lines.forEach((l, i) => x.fillText(l, cx, (lines.length > 1 ? 412 : 418) + i * (tz + 4))); };
+    who(fullName(), lg.title, 250, ME); who(R.name, X.title || (R.done ? 'Retired' : 'Still in the dugout'), W - 250, TH);
     x.save(); x.shadowColor = '#f59e0b'; x.shadowBlur = 30; x.fillStyle = '#fff'; x.font = font(900, 96); x.fillText('VS', W / 2, 270); x.restore();
     // Verdict ribbon
     const vt = iWon ? 'YOU WON THE RIVALRY' : `${rnm.toUpperCase()} WON THE RIVALRY`;
     x.font = font(900, 26); const vw = x.measureText(vt).width + 70;
     const vg = x.createLinearGradient(W / 2 - vw / 2, 0, W / 2 + vw / 2, 0); vg.addColorStop(0, '#f59e0b'); vg.addColorStop(0.5, '#fcd34d'); vg.addColorStop(1, '#f59e0b');
-    x.fillStyle = vg; rr(W / 2 - vw / 2, 456, vw, 54, 27); x.fill(); x.fillStyle = '#3b2502'; x.fillText(vt, W / 2, 492);
+    x.fillStyle = vg; rr(W / 2 - vw / 2, 460, vw, 50, 25); x.fill(); x.fillStyle = '#3b2502'; x.fillText(vt, W / 2, 494);
     x.textAlign = 'left';
     // Head-to-head rows
     const h2hW = S.rows.filter(r2 => r2.h2h === 'win').length, h2hL = S.rows.filter(r2 => r2.h2h === 'loss').length; const dh = S.online.h2h || { w: 0, d: 0, l: 0 };
     const rows = [['Trophy points', trophyTotal(S.trophies), trophyTotal(R.trophies)], ['Trophies', S.trophies.length, R.trophies.length], ['Peak REP', Math.round(m.peak), Math.round(R.peak || 0)], ['Legacy', lg.score, X.legacy || 0], ['Wins', t.W, X.W || 0],
       ['Win %', t.P ? Math.round(t.W / t.P * 100) : 0, X.P ? Math.round(X.W / X.P * 100) : 0, '%'], ['Seasons', seasons, X.seasons || 0], ['Clubs', S.stintOrder.length, X.clubs || 0],
-      ...(dh.w + dh.d + dh.l ? [['Derbies won', dh.w, dh.l]] : [['Finished above', h2hW, h2hL]])];
-    glass(64, 540, W - 128, 46 * rows.length + 28, 24);
+      ...(dh.w + dh.d + dh.l ? [['Derbies won', dh.w, dh.l]] : [['Finished above', h2hW, h2hL]])].filter(r2 => r2[1] || r2[2]); // a 0–0 row says nothing
+    const RH = 40, top = 532;
+    glass(64, top, W - 128, RH * rows.length + 22, 24);
     rows.forEach(([k, a, b, unit = ''], i) => {
-      const y = 574 + i * 46; const tot = (a + b) || 1; const bx = 230, bw = W - 460;
-      x.font = font(900, 30); x.fillStyle = a > b ? ME : '#e2e8f0'; x.textAlign = 'right'; x.fillText(a + unit, 200, y + 10);
+      const y = top + 34 + i * RH; const tot = (a + b) || 1; const bx = 230, bw = W - 460;
+      x.font = font(900, 28); x.fillStyle = a > b ? ME : '#e2e8f0'; x.textAlign = 'right'; x.fillText(a + unit, 200, y + 10);
       x.fillStyle = b > a ? TH : '#e2e8f0'; x.textAlign = 'left'; x.fillText(b + unit, W - 200, y + 10);
       x.fillStyle = '#ffffff12'; rr(bx, y - 6, bw, 12, 6); x.fill();
       const aw = bw * a / tot; x.fillStyle = a >= b ? ME : ME + '88'; rr(bx, y - 6, Math.max(aw, 0.01), 12, 6); x.fill();
       x.fillStyle = b >= a ? TH : TH + '88'; rr(bx + aw, y - 6, Math.max(bw - aw, 0.01), 12, 6); x.fill();
-      x.fillStyle = '#cbd5e1'; x.textAlign = 'center'; x.font = font(800, 14); if (x.letterSpacing !== undefined) x.letterSpacing = '2px'; x.fillText(k.toUpperCase(), W / 2, y - 14); if (x.letterSpacing !== undefined) x.letterSpacing = '0px'; x.textAlign = 'left';
+      x.fillStyle = '#cbd5e1'; x.textAlign = 'center'; x.font = font(800, 13); if (x.letterSpacing !== undefined) x.letterSpacing = '2px'; x.fillText(k.toUpperCase(), W / 2, y - 12); if (x.letterSpacing !== undefined) x.letterSpacing = '0px'; x.textAlign = 'left';
     });
     // Two trophy cabinets
-    let y0 = 540 + 46 * rows.length + 28 + 30;
+    let y0 = top + RH * rows.length + 22 + 24; const CH = 122;
     const cab = async (list, X0, col, name) => {
       label(name, X0, y0 + 18, col, 16);
-      glass(X0, y0 + 32, 452, 150, 20, col + '0d', col + '33');
+      glass(X0, y0 + 30, 452, CH, 20, col + '0d', col + '33');
       const groups = {}; list.forEach(tr => { const k = tr.type + '|' + tr.name; (groups[k] = groups[k] || []).push(tr); });
       const order = ['world', 'continental', 'shield', 'league', 'cup', 'playoff']; const hon = Object.values(groups).sort((a, b) => trophyPts(b[0]) - trophyPts(a[0]) || order.indexOf(a[0].type) - order.indexOf(b[0].type) || b.length - a.length).slice(0, 4);
-      if (!hon.length) { x.fillStyle = '#64748b'; x.font = font(700, 20); x.textAlign = 'center'; x.fillText('Empty cabinet', X0 + 226, y0 + 116); x.textAlign = 'left'; return; }
+      if (!hon.length) { x.fillStyle = '#64748b'; x.font = font(700, 20); x.textAlign = 'center'; x.fillText('Empty cabinet', X0 + 226, y0 + 30 + CH / 2 + 7); x.textAlign = 'left'; return; }
       const slot = 452 / hon.length;
-      for (let i = 0; i < hon.length; i++) { const cx = X0 + slot * i + slot / 2; const img = await svgImg(A.trophySvg(hon[i][0], 70)); if (img) x.drawImage(img, cx - 28, y0 + 48, 56, 68);
-        if (hon[i].length > 1) { x.fillStyle = '#fcd34d'; rr(cx + 14, y0 + 44, 42, 26, 13); x.fill(); x.fillStyle = '#3b2502'; x.font = font(900, 16); x.textAlign = 'center'; x.fillText('×' + hon[i].length, cx + 35, y0 + 63); }
-        x.fillStyle = '#e2e8f0'; x.font = font(700, 14); x.textAlign = 'center'; x.fillText(fit(hon[i][0].name || trophyName(hon[i][0].type), slot - 10), cx, y0 + 140); x.textAlign = 'left'; }
+      for (let i = 0; i < hon.length; i++) { const cx = X0 + slot * i + slot / 2; const img = await svgImg(A.trophySvg(hon[i][0], 70)); if (img) x.drawImage(img, cx - 24, y0 + 42, 48, 58);
+        if (hon[i].length > 1) { x.fillStyle = '#fcd34d'; rr(cx + 12, y0 + 40, 40, 24, 12); x.fill(); x.fillStyle = '#3b2502'; x.font = font(900, 15); x.textAlign = 'center'; x.fillText('×' + hon[i].length, cx + 32, y0 + 58); }
+        x.fillStyle = '#e2e8f0'; x.font = font(700, 13); x.textAlign = 'center'; wrap(hon[i][0].name || trophyName(hon[i][0].type), slot - 14, 2).forEach((l, j) => x.fillText(l, cx, y0 + 116 + j * 15)); x.textAlign = 'left'; }
       x.fillStyle = '#cbd5e1'; x.font = font(800, 15); x.textAlign = 'right'; x.fillText(`${list.length} troph${list.length === 1 ? 'y' : 'ies'} · ${trophyTotal(list)} pts`, X0 + 452, y0 + 18); x.textAlign = 'left';
     };
     await cab(S.trophies, 64, ME, 'Your cabinet'); await cab(R.trophies, W - 64 - 452, TH, `${rnm}'s cabinet`);
-    y0 += 200;
+    y0 += 30 + CH + 32;
     // The race: both REP lines
     label('The race · REP by age', 64, y0, '#cbd5e1', 16);
-    x.textAlign = 'right'; x.font = font(700, 17); x.fillStyle = TH; x.fillText(`- - ${rnm}`, W - 64, y0); const rw = x.measureText(`- - ${rnm}`).width; x.fillStyle = ME; x.fillText('— You', W - 64 - rw - 22, y0); x.textAlign = 'left';
-    const ch = H - 60 - (y0 + 14); glass(64, y0 + 14, W - 128, ch, 22);
-    const chart = await svgImg(repSvg(W - 160, ch - 20, 1.5)); if (chart) x.drawImage(chart, 80, y0 + 24, W - 160, ch - 20);
+    x.textAlign = 'right'; x.font = font(700, 17); const hasRv = !!(R.seasons && R.seasons.length); let lx = W - 64;
+    if (hasRv) { x.fillStyle = TH; x.fillText(`- - ${rnm}`, lx, y0); lx -= x.measureText(`- - ${rnm}`).width + 22; } x.fillStyle = ME; x.fillText('— You', lx, y0); x.textAlign = 'left';
+    const ch = H - 52 - (y0 + 14); glass(64, y0 + 14, W - 128, ch, 22);
+    const chart = await svgImg(repSvg(W - 160, ch - 16, 1.4)); if (chart) x.drawImage(chart, 80, y0 + 22, W - 160, ch - 16);
     // Footer
     x.fillStyle = '#ffffff12'; x.fillRect(0, H - 36, W, 36);
     x.fillStyle = '#94a3b8'; x.font = font(700, 17); x.fillText('zaidtacticsboard.com/dugout', 64, H - 12);
