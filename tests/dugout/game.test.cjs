@@ -11,9 +11,9 @@ function load() {
   const window = { matchMedia: () => ({ matches: true }) };
   const ctx = vm.createContext({ window, document: { addEventListener() {} }, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } }, sessionStorage: { getItem: () => null }, Math, Date, JSON, setTimeout });
   for (const f of ['data.js', 'squad.js', 'art.js', 'game.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
-  // A final-day title race is a minigame: settle it like a player would (about 45% wins), unless a test wants to play it.
+  // A final-day title race is a minigame: settle it like a player would (55% from the top, 20% chasing), unless a test wants to play it.
   const G = window.__dugout; const ac = G.applyChoice; const adv = G.advance;
-  const settle = () => { while (!G.noAutoRace && G.state && G.state.pending && G.state.pending.kind === 'race') ac(Math.random() < 0.45 ? 0 : 1); };
+  const settle = () => { while (!G.noAutoRace && G.state && G.state.pending && G.state.pending.kind === 'race') ac(Math.random() < (G.state.pending.race.side === 'ahead' ? 0.55 : 0.2) ? 0 : 1); };
   G.applyChoice = i => { const r = ac(i); settle(); return r; };
   G.advance = () => { const r = adv(); settle(); return r; };
   return { G, D: window.DUGOUT_DATA, store };

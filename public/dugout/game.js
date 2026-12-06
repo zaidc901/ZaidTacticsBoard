@@ -444,6 +444,12 @@
     const pool = D.CLUBS.map(c => club(c.id)).filter(c => MONEY.includes(c.league) && c.q >= r - 20 && c.q <= r + 10 && !taken.includes(c.id) && D.LEAGUES[c.league].c !== S.mgr.nation);
     const c = pick(pool); return c ? { type: 'head', clubId: c.id, tag: '💰 Big money', pay: 3 } : null;
   }
+  // Online: the club the other player manages right now (their newest profile), never offered to you as a head job.
+  function onlineHeadClub() {
+    if (!S.online) return null; const p = otherProfile();
+    const id = p ? (!p.done && (p.role || 'head') === 'head' ? p.clubId : null) : (S.rival && S.rival.online && !S.rival.done && S.rival.role === 'head' ? S.rival.clubId : null);
+    return id && clubBase(id) ? id : null;
+  }
   function windowOffers(kind) {
     const r = S.mgr.rep; const cur = S.job && S.job.clubId; const cards = [];
     const out = ['sacked', 'expired', 'resigned'].includes(kind);
@@ -454,6 +460,7 @@
     if (kind === 'return') S.lastExit = 'rested'; // a second year out and clubs warm to you again
     const lo = cold ? r - 13 : r - 12, hi = cold ? r + 2 : kind === 'return' ? r + BAL.hireAbove + 2 : r + BAL.hireAbove;
     const taken = cur && !out ? [cur] : [];
+    const theirs = onlineHeadClub(); if (theirs && theirs !== cur) taken.push(theirs);
     let reach = !cold && rnd() < (kind === 'return' ? 0.5 : BAL.reachChance) ? pickClubs(1, r + BAL.reach[0], r + BAL.reach[1], cur, taken)[0] : null;
     if (reach && reach.q >= BAL.giantQ && r < reach.q - BAL.giantGap) reach = null; // giants only call managers close to their level
     if (reach) taken.push(reach.id);
@@ -739,7 +746,7 @@
       const rs = leagueRivals(c).map(q => q + gauss() * BAL.rivalNoise);
       rank = 1 + rs.filter(q => q > eff).length;
       // Neck and neck: the title goes to the final day, which you play. Until then, you're second.
-      const gap = eff - Math.max(-Infinity, ...rs); const side = rank === 1 && gap < BAL.raceGap ? 'ahead' : rank === 2 && gap > -BAL.raceGap * 0.6 ? 'behind' : null;
+      const gap = eff - Math.max(-Infinity, ...rs); const side = rank === 1 && gap < BAL.raceGap ? 'ahead' : rank === 2 && gap > -BAL.raceGap * 0.35 ? 'behind' : null;
       if (side && !assistant && S.mode !== 'simple' && !S.cycleRace && !S.raceQ && rnd() < BAL.raceChance) {
         const rid = titleRivalId(c); const mids = leagueRivals(c).sort((a, b) => a - b);
         if (rid) { S.cycleRace = { side, gap, clubId: c.id, rivalId: rid, league: c.league, oppQ: mids[Math.floor(mids.length * 0.35)] || c.q - 10, opp2Q: mids[Math.floor(mids.length * 0.45)] || c.q - 10, exp }; rank = 2; }
@@ -1679,7 +1686,7 @@
       ONL.waiters = ONL.waiters.filter(f => !f());
       if (S && S.online && (!S.rival || !S.rival.online) && otherProfile()) { adoptRival(otherProfile()); renderRival(); }
       // Their job right now and last seasons refresh live (the rest waits for the season's end, so cutscenes still see the change).
-      if (S && S.online && S.rival && S.rival.online && !S.done && otherProfile()) { const p2 = otherProfile(); const sig = JSON.stringify([p2.t, p2.live, p2.done]); if (sig !== ONL.sig) { ONL.sig = sig; S.rival.live = p2.live || null; S.rival.recent = p2.recent || []; renderRival(); } }
+      if (S && S.online && S.rival && S.rival.online && !S.done && otherProfile()) { const p2 = otherProfile(); const sig = JSON.stringify([p2.t, p2.live, p2.done, p2.clubId, p2.role]); if (sig !== ONL.sig) { ONL.sig = sig; if (!onlineJobChange(p2)) { S.rival.live = p2.live || null; S.rival.recent = p2.recent || []; } renderRival(); } }
       // Retired but they play on: the end screen follows their career live.
       if (S && S.online && S.done && otherProfile() && $('#s-summary').classList.contains('on')) { const p2 = otherProfile(); const sig = JSON.stringify([p2.t, p2.live, !!p2.done]); if (sig !== ONL.seenT) { const was = ONL.seenT; ONL.seenT = sig; adoptRival(p2); const old = $('#sx-live'); if (old && S.rival.live) old.replaceChildren(liveEl(S.rival)); if (p2.done && old && was) { old.remove(); showToast('🏁', 'Final whistle', `${p2.name} has retired too.`); } } }
       renderOnlineBar();
@@ -1728,6 +1735,29 @@
       awards: S.awards.map(a => ({ name: a.name, kind: a.kind, age: a.age })),
       journey: myPath().map(st => ({ clubId: st.clubId, role: st.role, from: st.from, to: st.to, P: st.P, W: st.W, cups: st.cups.map(x => ({ type: x.type, name: x.name, league: x.league, country: x.country, nation: x.nation })) })),
     };
+  }
+  // They took a new job between seasons: you hear about it now, not a season later.
+  function onlineJobChange(p2) {
+    const R = S.rival; if (!R || !R.online || p2.done) return false;
+    const nc = p2.clubId && clubBase(p2.clubId) ? p2.clubId : null; const role = p2.role || 'head';
+    if (!nc || (nc === R.clubId && role === R.role)) return false;
+    const prev = { clubId: R.clubId, role: R.role };
+    mergeWorld(p2); adoptRival(p2);
+    const nm = R.name.split(' ')[0]; const rc = club(nc); const you = S.job ? club(S.job.clubId) : null;
+    const base = { p: you ? you.p : '#334155', s: you ? you.s : '#e2e8f0', clubId: you ? you.id : null, other: rc.id };
+    let sc = null;
+    if (you && nc === you.id && role === 'assistant' && S.job.role === 'head') sc = { kind: 'rivaldugout', caption: `${nm} joins your staff at ${you.name}. Try not to smile.`, o: { ...base, lead: true } };
+    else if (you && nc === you.id && role === 'head' && S.job.role === 'assistant') sc = { kind: 'rivaldugout', caption: `${nm} is your new boss at ${you.name}.`, o: { ...base, boss: true } };
+    else if (S.stintOrder.includes(nc) && !(S.job && S.job.clubId === nc)) sc = { kind: 'rivalface', caption: `${nm} takes over your old club, ${rc.name}`, o: base };
+    else if (prev.role === 'assistant' && role === 'head') sc = { kind: 'rivalface', caption: `${nm} leaves the staff to take charge of ${rc.name}`, o: base };
+    else if (role === 'head') sc = { kind: 'rivalface', caption: `${nm} lands the ${rc.name} job`, o: base };
+    showToast('📰', 'Rival news', sc ? sc.caption + '.' : `${nm} joins the staff at ${rc.name}.`);
+    if (sc && (!prev.clubId || !clubBase(prev.clubId) || rc.q >= club(prev.clubId).q - 2 || nc === (you && you.id) || S.stintOrder.includes(nc))) {
+      if (busy) S.rivalIntro = sc;
+      else { busy = true; showScene(sc.kind, sc.caption, sc.o).catch(() => {}).then(() => { busy = false; renderRival(); }); }
+    }
+    save();
+    return true;
   }
   function adoptRival(p) {
     if (!p) return;
@@ -1784,7 +1814,8 @@
     if (!row) { save(); return; }
     row.onl = true;
     const prev = S.rival && S.rival.online ? { clubId: S.rival.clubId, role: S.rival.role, cups: S.rival.trophies.length } : null;
-    if (theirs && theirs.profile) { mergeWorld(theirs.profile); adoptRival(theirs.profile); }
+    // Their newest profile wins: they may already have picked their next job while you were finishing your season.
+    if (theirs && theirs.profile) { const latest = otherProfile(); const prof = latest && (latest.t || 0) >= (theirs.profile.t || 0) ? latest : theirs.profile; mergeWorld(prof); adoptRival(prof); ONL.sig = JSON.stringify([prof.t, prof.live, prof.done, prof.clubId, prof.role]); }
     const R = S.rival; if (!R) { save(); return; }
     row.rival = R.news && !/[.!?]$/.test(R.news) ? R.news + '.' : R.news;
     const mine = (row.table || []).slice(-1)[0]; const ts = theirs && theirs.season;
@@ -2113,6 +2144,14 @@
     const buttons = [...document.querySelectorAll('#desk .option')];
     buttons.forEach((b, j) => { b.disabled = true; b.classList.toggle('chosen', j === i); b.classList.toggle('faded', j !== i); });
     const card = S.pending && S.pending.cards ? S.pending.cards[i] : null;
+    // Online: they took this job while the offer sat on your desk.
+    if (card && card.type === 'head' && card.clubId === onlineHeadClub() && card.clubId !== (S.job && S.job.clubId)) {
+      const nm = otherName(); const c0 = club(card.clubId);
+      const taken = S.pending.cards.filter(c => c.clubId).map(c => c.clubId).concat(S.job ? [S.job.clubId] : []);
+      const alt = pickClubs(1, c0.q - 4, c0.q + 2, card.clubId, taken)[0];
+      if (alt) S.pending.cards[i] = { type: 'head', clubId: alt.id }; else S.pending.cards.splice(i, 1);
+      save(); busy = false; renderDesk(); showToast('📰', 'Too late', `${nm} just took the ${c0.name} job.${alt ? ` ${alt.name} call instead.` : ''}`); return;
+    }
     let interviewed = false;
     if (S.mode !== 'simple' && card && card.type === 'head' && !card.tag && club(card.clubId).q >= BAL.interviewQ && rnd() < BAL.interviewChance) {
       await wait(reduceMotion ? 50 : 250);
