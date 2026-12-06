@@ -28,6 +28,7 @@
     expGain: 2.1,        // steady REP from experience every season in charge, like a player's rating rising with age
     perfGain: 0.55, youngGain: 1.5, // young managers rise fast
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
+    derbySwing: 1.5, // online: beating the other player in your league's derby lifts your season, and dents theirs
     raceGap: 3, raceChance: 0.75, // a title race this close goes to the final day, played by you
     titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
@@ -1743,6 +1744,7 @@
     if (!nc || (nc === R.clubId && role === R.role)) return false;
     const prev = { clubId: R.clubId, role: R.role };
     mergeWorld(p2); adoptRival(p2);
+    if (!prev.clubId) { save(); return true; } // their first job: the kick-off intro covers it
     const nm = R.name.split(' ')[0]; const rc = club(nc); const you = S.job ? club(S.job.clubId) : null;
     const base = { p: you ? you.p : '#334155', s: you ? you.s : '#e2e8f0', clubId: you ? you.id : null, other: rc.id };
     let sc = null;
@@ -1776,7 +1778,7 @@
     onlineConnect();
     const t = S.rows.length;
     const me = S.online.ready && S.online.ready.t === t ? S.online.ready
-      : { t, sab: !S.job, clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, league: S.job ? club(S.job.clubId).league : null, eff: S.job ? seasonStrength(club(S.job.clubId)).eff : null };
+      : { t, sab: !S.job, clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, league: S.job ? club(S.job.clubId).league : null, eff: S.job ? seasonStrength(club(S.job.clubId)).eff : null, dv: 1 };
     S.online.ready = me; S.online.awaiting = t; save();
     await onlinePut('r', me); await onlinePublish();
     setOnlineStatus(otherProfile() ? `You're ready · waiting for ${otherName()} (1/2)` : `Waiting for a player to join with code ${S.online.code}`);
@@ -1786,12 +1788,63 @@
     setOnlineStatus('2/2 ready · kick-off');
     const sameClub = !!(ot && !ot.sab && !me.sab && ot.clubId === me.clubId);
     const lead = sameClub ? (me.role === 'head' ? true : ot.role === 'head' ? false : S.online.role === 'host') : S.online.role === 'host';
+    // Same league, both in charge: the derby is played first, and its result shifts both seasons the same way on both screens.
+    const derbyOn = !!(ot && !ot.sab && !me.sab && !sameClub && me.dv && ot.dv && me.role === 'head' && ot.role === 'head' && ot.league === me.league && me.clubId && ot.clubId);
+    let dv = null;
+    if (derbyOn) { dv = await onlineDerby(me, ot, t); if (dv) ot = { ...ot, eff: (ot.eff || 0) + dv.theirDelta }; }
     let first = null;
     if (ot && !lead) { setOnlineStatus(`2/2 ready · ${otherName()}'s season first…`); first = await onlineWait(() => { const x = roomVal(otherSide(), 's'); if (x && x.t === t) return x; const p2 = otherProfile(); return p2 && p2.done ? { t, season: null } : null; }); }
-    ONL.season = { seed: S.online.seed, t, other: ot, myEff: me.eff, first: first && first.season ? first.season : null, copy: sameClub && first && first.season ? first.season : null,
+    ONL.season = { seed: S.online.seed, t, other: ot, myEff: me.eff + (dv ? dv.myDelta : 0), first: first && first.season ? first.season : null, copy: sameClub && first && first.season ? first.season : null,
       blockPO: !!(first && first.season && first.season.poWon && !sameClub && me.league && first.season.league === me.league) };
     ONL.lastOther = ot;
     if (t === 0 && ot && !S.online.introShown) { S.online.introShown = true; await onlineIntro(me, ot); }
+  }
+  const DERBY = [['press', 'High press', 'Beats a side that keeps the ball'], ['possession', 'Keep the ball', 'Beats a side that sits deep'], ['counter', 'Sit and counter', 'Beats a high press']];
+  const DERBY_BEATS = { press: 'possession', possession: 'counter', counter: 'press' };
+  async function onlineDerby(me, ot, t) {
+    const key = 'derby'; const nm = otherName(); const mc = club(me.clubId); const rc = club(ot.clubId);
+    const saved = S.online.derby && S.online.derby.t === t ? S.online.derby : null;
+    if (saved && saved.done) return { myDelta: saved.myDelta, theirDelta: -saved.myDelta, res: saved.res };
+    let mine = saved ? saved.pick : null; let memo = null; const msg = h('p', { class: 'so-msg' });
+    const teams = h('div', { class: 'so-teams' }, h('div', { class: 'so-team' }, shield(mc, 44), h('small', {}, mc.name)), h('b', { class: 'so-score' }, 'v'), h('div', { class: 'so-team' }, shield(rc, 44), h('small', {}, `${rc.name} (${nm})`)));
+    const show = () => { if (memo) return; memo = h('article', { class: 'memo memo-final derby' }, h('header', {}, h('span', { class: 'stamp' }, 'Derby day'), h('small', {}, D.LEAGUES[me.league].name)), h('h3', {}, `You v ${nm}`), teams, msg); $('#desk').prepend(memo); memo.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); };
+    if (!mine) {
+      if (S.mode === 'simple') mine = pick(Object.keys(DERBY_BEATS));
+      else {
+        show(); msg.textContent = `You and ${nm} meet in the league. Both of you pick a game plan in secret.`;
+        mine = await new Promise(res => memo.append(h('div', { class: 'race-stances derby-picks' }, DERBY.map(([k, label, hint]) => h('button', { type: 'button', class: 'race-st', onclick: e => { [...e.currentTarget.parentNode.children].forEach(b => { b.disabled = true; b.classList.toggle('on', b === e.currentTarget); }); res(k); } }, h('b', {}, label), h('small', {}, hint))))));
+      }
+      S.online.derby = { t, pick: mine }; save();
+    }
+    await onlinePut('f', { t, key, pick: mine });
+    if (memo) msg.textContent = `Game plan locked in. Waiting for ${nm}…`;
+    setOnlineStatus(`Derby day · waiting for ${nm}'s game plan…`);
+    const th = await onlineWait(() => { const x = roomVal(otherSide(), 'f'); if (x && x.t === t && x.key === key) return x; const p2 = otherProfile(); return p2 && p2.done ? { pick: null } : null; });
+    setOnlineStatus('2/2 ready · kick-off');
+    if (!th.pick) { if (memo) memo.remove(); return null; }
+    // Both screens work out the same match: the host's side first, from the shared seed.
+    const host = S.online.role === 'host';
+    const H = host ? { eff: me.eff, pick: mine } : { eff: ot.eff, pick: th.pick }; const G2 = host ? { eff: ot.eff, pick: th.pick } : { eff: me.eff, pick: mine };
+    const r = seeded(`${S.online.seed}|${t}|derby`);
+    const edge = DERBY_BEATS[H.pick] === G2.pick ? 1 : DERBY_BEATS[G2.pick] === H.pick ? -1 : 0;
+    const lam = (a, b, e) => clamp(1.25 + ((a || 60) - (b || 60)) * 0.035 + e * 0.45, 0.3, 2.8);
+    const goals = l => { let k = 0, p = Math.exp(-l), sum = p; const u = r(); while (u > sum && k < 7) { k += 1; p *= l / k; sum += p; } return k; };
+    const hg = goals(lam(H.eff, G2.eff, edge)); const gg = goals(lam(G2.eff, H.eff, -edge));
+    const myG = host ? hg : gg; const thG = host ? gg : hg; const res = myG > thG ? 'win' : myG < thG ? 'loss' : 'draw';
+    const myDelta = res === 'win' ? BAL.derbySwing : res === 'loss' ? -BAL.derbySwing : 0;
+    S.online.derby = { t, pick: mine, their: th.pick, myG, thG, res, myDelta, done: true };
+    const hh = S.online.h2h = S.online.h2h || { w: 0, d: 0, l: 0 }; hh[res[0]] += 1; save();
+    const lbl = k => (DERBY.find(x => x[0] === k) || [k, k])[1];
+    const line = res === 'win' ? `You beat ${nm} ${myG}–${thG}!` : res === 'loss' ? `${nm} beats you ${thG}–${myG}.` : `${myG}–${thG}. Honours even with ${nm}.`;
+    const why = DERBY_BEATS[mine] === th.pick ? 'Your plan beat theirs.' : DERBY_BEATS[th.pick] === mine ? 'Their plan beat yours.' : 'Same plan, so it came down to the squads.';
+    if (memo) {
+      teams.querySelector('.so-score').textContent = `${myG} – ${thG}`;
+      msg.textContent = `You: ${lbl(mine)} · ${nm}: ${lbl(th.pick)}. ${why}`;
+      memo.append(h('div', { class: 'verdict so-result ' + (res === 'win' ? 'good' : 'bad') }, h('small', {}, res === 'win' ? 'Derby won' : res === 'loss' ? 'Derby lost' : 'Derby drawn'), h('b', {}, line)));
+      if (res === 'win') confetti(40);
+      await wait(reduceMotion ? 300 : 2600); memo.remove();
+    } else showToast(res === 'win' ? '⚔️' : res === 'loss' ? '💢' : '🤝', 'Derby day', line);
+    return { myDelta, theirDelta: -myDelta, res };
   }
   async function onlineAfterSeason(row) {
     const t = S.online.awaiting; const out = ONL.out; ONL.out = null; ONL.season = null;
@@ -1818,6 +1871,7 @@
     if (theirs && theirs.profile) { const latest = otherProfile(); const prof = latest && (latest.t || 0) >= (theirs.profile.t || 0) ? latest : theirs.profile; mergeWorld(prof); adoptRival(prof); ONL.sig = JSON.stringify([prof.t, prof.live, prof.done, prof.clubId, prof.role]); }
     const R = S.rival; if (!R) { save(); return; }
     row.rival = R.news && !/[.!?]$/.test(R.news) ? R.news + '.' : R.news;
+    const dby = S.online.derby; if (dby && dby.done && dby.t === S.rows.length - 1) { row.rival += ` Derby: ${dby.res === 'win' ? `you won ${dby.myG}–${dby.thG}` : dby.res === 'loss' ? `you lost ${dby.myG}–${dby.thG}` : `drawn ${dby.myG}–${dby.thG}`}.`; row.derby = { res: dby.res, my: dby.myG, th: dby.thG }; }
     const mine = (row.table || []).slice(-1)[0]; const ts = theirs && theirs.season;
     if (mine && ts && row.role === 'head' && ot && ot.role === 'head' && ts.clubId !== row.clubId && ts.league === mine.key && !row.tags.includes('sacked')) {
       row.rival += mine.pos < ts.rank ? ' You finished above them.' : ' They finished above you.'; row.h2h = mine.pos < ts.rank ? 'win' : 'loss';
@@ -2965,7 +3019,7 @@
       const h2hW = S.rows.filter(r => r.h2h === 'win').length, h2hL = S.rows.filter(r => r.h2h === 'loss').length;
       const rows = [['Seasons', seasons, X.seasons], ['Games', t.P, X.P], ['Wins', t.W, X.W], ['Win %', t.P ? Math.round(t.W / t.P * 100) : 0, X.P ? Math.round(X.W / X.P * 100) : 0, '%'],
         ['Trophies', S.trophies.length, R.trophies.length], ['Awards', S.awards.length, (X.awards || []).length], ['Peak REP', Math.round(m.peak), Math.round(R.peak)], ['Legacy', lg.score, X.legacy],
-        ['Clubs', S.stintOrder.length, X.clubs], ['Countries', S.countries.length, X.countries], ['Finished above them', h2hW, h2hL]];
+        ['Clubs', S.stintOrder.length, X.clubs], ['Countries', S.countries.length, X.countries], ['Finished above them', h2hW, h2hL], ...(S.online && S.online.h2h && (S.online.h2h.w + S.online.h2h.d + S.online.h2h.l) ? [['Derbies won', S.online.h2h.w, S.online.h2h.l]] : [])];
       const lead = rows.slice(0, 8).reduce((a, [, x, y]) => a + (x > y ? 1 : x < y ? -1 : 0), 0);
       return h('section', { class: 'sx-card sx-duel' },
         h('div', { class: 'sx-head' }, h('b', {}, 'Head to head'), h('span', { class: 'vs-mid ' + (meScore >= rvScore ? 'up' : 'down') }, meScore >= rvScore ? 'You won the rivalry' : `${rnm} won the rivalry`)),

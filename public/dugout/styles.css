@@ -557,6 +557,10 @@ nav { display: flex; gap: 4px; }
 .race-go { width: 100%; margin-top: 10px; }
 @media (max-width: 560px) { .race-stances { grid-template-columns: repeat(2, 1fr); } .race-sc { font-size: 22px; min-width: 60px; } .race-side { font-size: 12px; } }
 
+.race-stances.derby-picks { grid-template-columns: repeat(3, 1fr); margin-top: 10px; }
+.derby .so-msg { font-size: 15px; line-height: 1.35; }
+@media (max-width: 560px) { .race-stances.derby-picks { grid-template-columns: 1fr; } }
+
 /* Competition art */
 .cup { display: inline-flex; line-height: 0; }
 .cup svg { display: block; filter: drop-shadow(0 2px 3px #0007); }
