@@ -2982,14 +2982,18 @@
     if (rnd() >= BAL.market.janAsk) { save(); return Promise.resolve(); } // he sorts January himself
     // Prices come from the size of the club, never from what you have saved: saving up is how you afford the big one.
     const base = marketBudget(c, true); const purse = (S.kitty || 0) + base * 0.2; // your kitty, plus emergency money from the board
-    const sign = (kind, dq, feeK, label) => { const pl = marketPlayer(kind, c); pl.rating = Math.round(clamp(Math.min(c.q + dq, BAL.market.cap + 1), 35, 94)); pl.pot = pl.rating; if (label === 'Free agent') pl.age = 32 + Math.floor(rnd() * 3); pl.fee = playerValue(pl.rating, pl.age) * feeK; pl.janLabel = label; return pl; };
-    const opts = fight
-      ? [{ pl: sign('starter', 4, 0.2, 'On loan'), label: 'Loan a proven striker', hint: 'Goals for the run-in, back to his club in May.', outs: [{ p: 0.6, q: 0.7, t: 'Squad +0.7 · 60%', msg: 'He arrives on deadline day and the goals come.' }, { p: 0.4, q: 0.2, t: 'Squad +0.2 · 40%', msg: 'He scores a couple, then pulls a hamstring.' }] },
-         { pl: sign('starter', 1, 0.15, 'Free agent'), label: 'Sign a veteran free agent', hint: 'Cheap, experienced, a bit of a gamble on his legs.', outs: [{ p: 0.55, q: 0.5, t: 'Squad +0.5 · 55%', msg: 'Old head, calm feet. Just what you needed.' }, { p: 0.45, q: 0.1, t: 'Squad +0.1 · 45%', msg: 'He picks up a knock. Helps a little.' }] },
-         { ico: '🤝', label: 'Trust the squad', hint: 'No new faces. Fight it out together.', outs: [{ p: 0.5, q: 0.3, t: 'Squad +0.3 · 50%', msg: 'The dressing room responds.' }, { p: 0.5, q: 0, t: 'No change · 50%', msg: 'Nothing changes. It is going to be tight.' }] }]
-      : [{ pl: sign('star', 5, 0.7, 'Marquee'), label: 'Sign a star for the title run', hint: 'The last piece, if he settles quickly.', outs: [{ p: 0.45, q: 1, t: 'Squad +1 · 45%', msg: 'Instant impact. The title is yours to lose.' }, { p: 0.35, q: 0.3, t: 'Squad +0.3 · 35%', msg: 'He takes time to settle. Not the difference-maker.' }, { p: 0.2, q: 0, trust: -6, t: 'Flop, trust −6 · 20%', msg: 'He never settles. The board asks what the money was for.' }] },
-         { pl: sign('starter', 1, 0.3, 'Squad depth'), label: 'Add depth for the run-in', hint: 'A solid pro to cover injuries and fixtures.', outs: [{ p: 0.7, q: 0.5, t: 'Squad +0.5 · 70%', msg: 'Fresh legs for the run-in.' }, { p: 0.3, q: 0.1, t: 'Squad +0.1 · 30%', msg: 'He barely gets a game.' }] },
-         { ico: '🧱', label: 'Keep the group together', hint: 'No distractions. Stay the course.', outs: [{ p: 1, q: 0.2, t: 'Squad +0.2', msg: 'Steady as she goes.' }] }];
+    // Your director of football recommends three players. You get his scouting notes, not the numbers: any of them could flop.
+    const SCOUT = ['Strong in the air, quiet off the pitch.', 'Pace to burn. Decision-making… a work in progress.', 'Captained his last club. Loud in the dressing room.', 'Back from a long injury. Looked sharp in training.', 'Wants out of his club. Might be the motivation he needs.', 'Two-footed, tidy, never misses a session.', 'Scored a few screamers this season. Also a few misses.', 'Experienced. Knows how to see a game out.', 'Fans there love him. Coaches have mixed opinions.', 'Cheap for a reason, or a bargain. Hard to say.'];
+    const notes = SCOUT.slice().sort(() => rnd() - 0.5);
+    const OUT = { good: { q: 0.6, msg: 'He hits the ground running. Exactly what the run-in needed.' }, none: { q: 0, msg: 'He does fine. Nothing changes much.' }, flop: { q: -0.4, form: -1, msg: 'He never settles and the dressing room notices. Form −1.' } };
+    const roll = () => { const x = rnd(); return x < 0.35 ? 'good' : x < 0.7 ? 'none' : 'flop'; };
+    const opts = [0, 1, 2].map(i => {
+      const kind = i === 0 && race ? 'star' : 'starter'; const pl = marketPlayer(kind, c);
+      const feeK = [0.35, 0.22, 0.12][i]; pl.fee = playerValue(pl.rating, pl.age) * feeK; pl.janLabel = ['Top target', 'Solid option', 'Bargain'][i];
+      return { pl, label: pl.janLabel, note: notes[i], out: roll() };
+    }).concat([{ ico: '🧱', label: 'No signing', note: 'Keep the group together and save the money.', out: 'stay' }]);
+    // League form: the last five results of the sides around you.
+    const formOf = i => { const f = []; const strong = 1 - (i - 1) / Math.max(1, L.size - 1); for (let k = 0; k < 5; k++) { const x = rnd(); f.push(x < 0.2 + strong * 0.4 ? 'W' : x < 0.45 + strong * 0.3 ? 'D' : 'L'); } return f; };
     return new Promise(resolve => {
       const box = $('#desk'); box.classList.remove('dim');
       const others = [...box.children]; others.forEach(x => x.classList.add('tw-hide'));
@@ -3001,32 +3005,33 @@
       const half = Math.round(L.games / 2); let pts = Math.round(half * 2.3); const ptsOf = []; for (let i = 0; i < L.size; i++) { ptsOf.push(pts); pts -= Math.max(0, Math.round(1.6 * half / (L.size - 1) + (rnd() - 0.5) * 2)); }
       const from = fight ? L.size - 6 : 0; const shown = rowsAll.slice(from, from + 7).map((x, j) => ({ x, i: from + j + 1 }));
       const zone = i => (fight ? i > L.size - 3 : i === 1);
-      const tbl = h('div', { class: 'xmas-table' }, h('div', { class: 'xt-row xt-head' }, h('span', {}, '#'), h('span', {}, 'Club'), h('span', {}, 'P'), h('span', {}, 'Pts')),
-        shown.map(({ x, i }) => h('div', { class: 'xt-row' + (x === c ? ' me' : '') + (zone(i) ? (fight ? ' down' : ' top') : '') }, h('b', {}, String(i)), h('span', { class: 'xt-club' }, x ? shield(x, 18) : null, h('span', {}, x ? x.name + (x === c ? ' (you)' : '') : 'Other side')), h('span', {}, String(half)), h('b', {}, String(ptsOf[i - 1])))));
+      const tbl = h('div', { class: 'xmas-table form' }, h('div', { class: 'xt-row xt-head' }, h('span', {}, '#'), h('span', {}, 'Club'), h('span', {}, 'Form'), h('span', {}, 'P'), h('span', {}, 'Pts')),
+        shown.map(({ x, i }) => h('div', { class: 'xt-row' + (x === c ? ' me' : '') + (zone(i) ? (fight ? ' down' : ' top') : '') }, h('b', {}, String(i)), h('span', { class: 'xt-club' }, x ? shield(x, 18) : null, h('span', {}, x ? x.name + (x === c ? ' (you)' : '') : 'Other side')), h('span', { class: 'xt-form' }, formOf(i).map(r => h('i', { class: 'f-' + r }, r))), h('span', {}, String(half)), h('b', {}, String(ptsOf[i - 1])))));
       // 2) The window itself: real players, fixed prices, a squad boost for the rest of this season.
       const window2 = () => {
         const out = h('div', { class: 'jan-out' });
         const pickOpt = async (o, btn) => {
           [...btn.parentNode.children].forEach(b => { b.disabled = true; b.classList.toggle('picked', b === btn); });
           const fee = o.pl ? o.pl.fee : 0; if (fee) { const fromKitty = Math.min(S.kitty || 0, fee); S.kitty = (S.kitty || 0) - fromKitty; }
-          let roll = rnd(), res = o.outs[o.outs.length - 1]; for (const x of o.outs) { if (roll < x.p) { res = x; break; } roll -= x.p; }
-          S.janQ = (S.janQ || 0) + res.q; if (S.mid) S.mid.jan = true; if (res.trust) S.job.trust = clamp(S.job.trust + res.trust, 0, 100);
+          const res = o.out === 'stay' ? { q: 0, msg: 'No new faces. You go with what you have.' } : OUT[o.out];
+          if (o.pl) { out.replaceChildren(h('p', { class: 'tw-status ring' }, `✍ ${o.pl.name} signs. First training session…`)); await wait(reduceMotion ? 200 : 1300); }
+          S.janQ = (S.janQ || 0) + res.q; if (res.form) S.form += res.form; if (S.mid) S.mid.jan = true;
           if (o.pl) (S.signings = S.signings || []).push({ name: o.pl.name, pos: o.pl.pos, rating: o.pl.rating, kind: 'jan', clubId: c.id, from: o.pl.from, fee, age: S.mgr.age });
-          const good = res.q >= 0.5, bad = res.trust < 0 || res.q === 0;
-          out.replaceChildren(h('div', { class: 'verdict jan-verdict ' + (good ? 'mg-good' : bad ? 'mg-bad' : '') }, h('span', { class: 'jan-v-ico' }, good ? '✅' : bad ? '😬' : '➖'), h('div', {}, h('small', {}, o.pl ? `${o.pl.name} · ${o.label}` : o.label), h('b', {}, `${res.msg} Squad +${res.q} for the rest of the season.`))));
+          const good = res.q > 0, bad = res.q < 0;
+          out.replaceChildren(h('div', { class: 'verdict jan-verdict ' + (good ? 'mg-good' : bad ? 'mg-bad' : '') }, h('span', { class: 'jan-v-ico' }, good ? '✅' : bad ? '😬' : '➖'), h('div', {}, h('small', {}, o.pl ? `${o.pl.name} · ${good ? 'Good signing' : bad ? 'Flop' : 'Steady'}` : o.label), h('b', {}, `${res.msg}${res.q ? ` Squad ${res.q > 0 ? '+' : '−'}${Math.abs(res.q)} until May.` : ''}`))));
           if (good) confetti(24);
-          save(); renderCard(); await wait(reduceMotion ? 300 : 2200); memo.remove(); others.forEach(x => { if (x.classList.contains('ticker')) x.classList.remove('tw-hide'); else x.remove(); }); resolve(); // the decision you already made stays answered: it does not come back
+          save(); renderCard(); await wait(reduceMotion ? 300 : 2400); memo.remove(); others.forEach(x => { if (x.classList.contains('ticker')) x.classList.remove('tw-hide'); else x.remove(); }); resolve(); // the decision you already made stays answered: it does not come back
         };
-        const optEls = opts.map((o, i) => { const fee = o.pl ? o.pl.fee : 0; const afford = fee <= purse + 1e-6;
+        const optEls = opts.map((o, i) => { const fee = o.pl ? o.pl.fee : 0; const afford = fee <= purse + 1e-6; const from = o.pl && club(o.pl.from); const nat = o.pl && nationBy(o.pl.nat);
           return h('button', { type: 'button', class: 'option event-opt jan-opt', disabled: !afford, onclick: e => pickOpt(o, e.currentTarget) },
-            h('span', { class: 'opt-key' }, 'ABC'[i]),
-            o.pl ? h('span', { class: 'jan-face', html: portraitSvg(o.pl.look, club(o.pl.from) ? club(o.pl.from).p : '#1e293b', true) }, h('b', { class: 'jan-ovr' }, String(o.pl.rating))) : h('span', { class: 'jan-face ico' }, o.ico),
-            h('div', { class: 'opt-main' }, h('b', {}, o.label), h('small', { class: 'jan-hint' }, o.pl ? `${o.pl.name} · ${POS_NAME[o.pl.pos]}, ${o.pl.age} · ${club(o.pl.from) ? club(o.pl.from).name : ''}` : o.hint),
-              h('div', { class: 'outs' }, o.outs.map(x => h('i', { class: x.q >= 0.5 ? 'good' : x.trust || !x.q ? 'bad' : '' }, x.t)))),
+            h('span', { class: 'opt-key' }, 'ABCD'[i]),
+            o.pl ? h('span', { class: 'jan-face', html: portraitSvg(o.pl.look, from ? from.p : '#1e293b', true) }, h('b', { class: 'jan-ovr' }, '?')) : h('span', { class: 'jan-face ico' }, o.ico),
+            h('div', { class: 'opt-main' }, h('b', {}, o.pl ? o.pl.name : o.label), h('small', { class: 'jan-hint' }, o.pl ? `${nat ? A.flag(nat.code) + ' ' : ''}${POS_NAME[o.pl.pos]}, ${o.pl.age} · ${from ? from.name : ''}` : ''),
+              h('div', { class: 'outs' }, h('i', { class: 'scout' }, o.pl ? `📋 “${o.note}”` : o.note))),
             h('span', { class: 'jan-price' + (afford ? '' : ' no') }, h('small', {}, o.pl ? o.pl.janLabel : 'Free'), h('b', {}, fee ? money(fee) : '—'), afford ? null : h('small', {}, "Can't afford")));
         });
         memo.replaceChildren(h('header', {}, h('span', { class: 'stamp' }, 'January window'), h('small', {}, `Age ${S.mgr.age} · mid-season`)),
-          h('div', { class: 'memo-title' }, shield(c, 44), h('div', {}, h('h3', {}, fight ? `${ordinal(pos)} at Christmas: one move to stay up?` : `${ordinal(pos)} at Christmas: one move to win it?`), h('p', { class: 'dtext' }, 'Any boost lasts until May. Prices are set by the market, not by what you have saved.'))),
+          h('div', { class: 'memo-title' }, shield(c, 44), h('div', {}, h('h3', {}, fight ? `${ordinal(pos)} at Christmas: one move to stay up?` : `${ordinal(pos)} at Christmas: one move to win it?`), h('p', { class: 'dtext' }, 'Your director of football has three names. You get his notes, not the numbers: a signing can make the difference, change nothing, or flop.'))),
           tbl,
           h('div', { class: 'jan-purse' }, h('small', {}, 'You can spend'), h('b', {}, money(purse)), h('small', {}, `${money(S.kitty || 0)} saved + ${money(base * 0.2)} emergency money from the board`)),
           h('div', { class: 'options' }, optEls), out);

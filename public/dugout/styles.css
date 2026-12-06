@@ -1308,3 +1308,8 @@ dialog b { color: var(--ink); }
 .ctable td.stack span.race-open { display: inline-flex; white-space: normal; }
 .ctable td.stack span.race-open small { white-space: normal; text-align: center; max-width: 34px; font-size: 8.5px; line-height: 1; }
 .tw-grow.tw-churn { background: #dc262612; border-color: #dc262633; margin-bottom: 6px; } .tw-churn em { color: #b91c1c; }
+/* January: league form, and the director of football's three names */
+.xmas-table.form .xt-row { grid-template-columns: 26px minmax(0, 1fr) 92px 30px 38px; }
+.xt-form { display: flex; gap: 3px; } .xt-form i { width: 15px; height: 15px; border-radius: 3px; display: grid; place-items: center; font: 900 9px system-ui; font-style: normal; color: #fff; }
+.xt-form .f-W { background: #16a34a; } .xt-form .f-D { background: #64748b; } .xt-form .f-L { background: #dc2626; }
+.jan-opt .outs i.scout { font-style: italic; background: none; padding: 0; color: inherit; opacity: .8; }
