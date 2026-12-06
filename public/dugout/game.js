@@ -709,7 +709,7 @@
 
   // ---------- Simulation ----------
   // A season's playing strength: squad, manager, form and shape, plus this season's luck.
-  function seasonStrength(c) {
+  function seasonStrength(c, z = null) {
     const L = league(c); const bg = D.BACKGROUNDS[S.mgr.bg]; const assistant = S.job.role === 'assistant'; const exp = expectedRank(c);
     let mgrBonus = 0;
     if (!assistant) {
@@ -725,7 +725,7 @@
       mgrBonus *= BAL.mgrScale; // the squad matters most; a great manager tips the balance
     }
     const sd = BAL.noise + (S.mgr.tactics.line - 1) * 0.6;
-    const eff = c.q + mgrBonus + (assistant ? 0 : S.form * BAL.formWeight + shapeBonus(c) + (S.janQ || 0) + (has('disciplinarian') ? BAL.trait.disciplinarian * BAL.formWeight : 0)) + gauss() * sd;
+    const eff = c.q + mgrBonus + (assistant ? 0 : S.form * BAL.formWeight + shapeBonus(c) + (S.janQ || 0) + (has('disciplinarian') ? BAL.trait.disciplinarian * BAL.formWeight : 0)) + (z == null ? gauss() : z) * sd;
     return { mgrBonus, eff };
   }
   // Top of the table on strength: how likely you are to hold on, from your lead over the nearest challenger.
@@ -769,7 +769,8 @@
     const assistant = job.role === 'assistant';
     const exp = expectedRank(c);
     const O = S.online && ONL.season; // online: the other player's season is part of this one
-    let { mgrBonus, eff } = seasonStrength(c);
+    const M0 = !O && S.mid && S.mid.t === S.rows.length && S.mid.me != null ? S.mid : null;
+    let { mgrBonus, eff } = seasonStrength(c, M0 ? 0.94 * M0.me + 0.34 * gauss() : null); // the run-in follows on from your first half
     if (O && O.myEff != null) eff = O.myEff; // the strength you sent before the season
     let rank;
     if (O) {
@@ -1863,7 +1864,7 @@
     onlineConnect();
     const t = S.rows.length;
     const me = S.online.ready && S.online.ready.t === t ? S.online.ready
-      : { t, sab: !S.job, clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, league: S.job ? club(S.job.clubId).league : null, eff: S.job ? seasonStrength(club(S.job.clubId)).eff : null, dv: 1,
+      : { t, sab: !S.job, clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, league: S.job ? club(S.job.clubId).league : null, eff: S.job ? seasonStrength(club(S.job.clubId), S.mid && S.mid.t === t && S.mid.me != null ? 0.94 * S.mid.me + 0.34 * gauss() : null).eff : null, dv: 1,
         bid: S.market && S.market.t === t && S.market.hot ? { mult: S.market.hot.mult, gain: S.market.hot.gain.q, rep: S.mgr.rep, name: S.market.hot.name } : null, intl: intlEntry(t) };
     S.online.ready = me; S.online.awaiting = t; save();
     await onlinePut('r', me); await onlinePublish();
@@ -2644,12 +2645,12 @@
   const midText = (p, size) => (p <= 2 ? 'right in the title race' : p >= size - 3 ? 'in the relegation zone' : p <= 4 ? 'chasing the top four' : 'stuck in the pack');
   // Autumn and Christmas, before the season is played: where you stand decides whether a January window opens.
   async function midSeason() {
-    const c = club(S.job.clubId); const L = league(c); const { eff } = seasonStrength(c); const rivals = leagueRivals(c);
-    // Each rival's first half is drawn here and carried into the full season, so Christmas really tells you where you're heading.
+    const c = club(S.job.clubId); const L = league(c); const me = gauss(); const { eff } = seasonStrength(c, me); const rivals = leagueRivals(c);
+    // Your first half and each rival's first half is drawn here and carried into the full season, so Christmas really tells you where you're heading.
     const z = rivals.map(() => gauss()), az = rivals.map(() => gauss());
     const p2 = clamp(1 + rivals.filter((q, i) => q + BAL.rivalNoise * z[i] > eff).length, 1, L.size);
     const p1 = clamp(1 + rivals.filter((q, i) => q + BAL.rivalNoise * (0.6 * z[i] + 0.8 * az[i]) > eff).length, 1, L.size);
-    S.mid = { t: S.rows.length, p1, p2, z }; save();
+    S.mid = { t: S.rows.length, p1, p2, z, me }; save();
     if (S.mode === 'simple' || reduceMotion) return;
     const list = h('ol', { class: 'tk-lines' }); const desk = $('#desk'); desk.classList.remove('dim');
     const tk = h('article', { class: 'ticker' }, h('header', {}, h('span', { class: 'tk-live' }, 'LIVE'), h('b', {}, `${c.name} · age ${S.mgr.age}`)), list);
@@ -4090,5 +4091,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();
