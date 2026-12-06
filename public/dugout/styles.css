@@ -1313,3 +1313,6 @@ dialog b { color: var(--ink); }
 .xt-form { display: flex; gap: 3px; } .xt-form i { width: 15px; height: 15px; border-radius: 3px; display: grid; place-items: center; font: 900 9px system-ui; font-style: normal; color: #fff; }
 .xt-form .f-W { background: #16a34a; } .xt-form .f-D { background: #64748b; } .xt-form .f-L { background: #dc2626; }
 .jan-opt .outs i.scout { font-style: italic; background: none; padding: 0; color: inherit; opacity: .8; }
+/* Season moments */
+.moment-ico { font-size: 34px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 12px; background: #0f172a10; flex: none; }
+.moment .mg-bar { cursor: pointer; }

@@ -2616,7 +2616,7 @@
       if (dofAsks()) await transferWindow(); else dofWindow();
       // New faces can change which shape suits the squad best: a quick look before the season.
       if (S.mode !== 'simple' && S.market && S.market.signedN && S.job && S.job.role === 'head') { const c = club(S.job.clubId); preseasonLabel = 'After the window · check your shape'; await preseasonStep(c); preseasonLabel = null; }
-      if (transferEligible()) { await midSeason(); await januaryWindow(); }
+      if (transferEligible()) { await seasonMoment(); await midSeason(); await januaryWindow(); }
     }
     const lbl = $('#now-label');
     if (lbl) { lbl.textContent = (S.job ? `Simulating ${S.k > 1 ? S.k + ' seasons' : 'the season'}…` : 'A year away from the game…'); lbl.closest('tr').classList.add('sim'); }
@@ -2958,6 +2958,80 @@
       } else showTargets();
     });
   }
+  // ---------- Season moments ----------
+  // Most seasons, one moment from a pool: a quick decision during the season. Never the same one twice in a row.
+  // They swing a season a little either way (form lasts until May), so they add variety, not power.
+  const MOMENTS = ['tactic', 'youth', 'cool', 'injury', 'bustup'];
+  async function seasonMoment() {
+    const t = S.rows.length; if (S.mode === 'simple' || !S.job || S.job.role !== 'head') return;
+    const M = S.moment = S.moment && S.moment.t === t ? S.moment : { t, kind: null, done: false, last: S.moment ? S.moment.last || [] : [] };
+    if (M.done) return;
+    if (!M.kind) { const chance = S.market && S.market.t === t && !S.market.dof ? 0.35 : 0.7; M.kind = rnd() < chance ? pick(MOMENTS.filter(k => !M.last.includes(k))) : 'none'; save(); }
+    if (M.kind === 'none') { M.done = true; save(); return; }
+    const c = club(S.job.clubId); const L = league(c);
+    const opp = pick(D.CLUBS.map(x => club(x.id)).filter(x => x.league === c.league && x.id !== c.id)) || c;
+    const box = $('#desk'); box.classList.remove('dim'); const others = [...box.children]; others.forEach(x => x.classList.add('tw-hide'));
+    const memo = h('article', { class: 'memo memo-event moment m-' + M.kind }); box.prepend(memo); memo.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+    const out = h('div', { class: 'jan-out' });
+    const head = (stamp, title, text, ico) => [h('header', {}, h('span', { class: 'stamp' }, stamp), h('small', {}, `${c.name} · age ${S.mgr.age}`)), h('div', { class: 'memo-title' }, h('span', { class: 'moment-ico' }, ico), h('div', {}, h('h3', {}, title), h('p', { class: 'dtext' }, text)))];
+    const finish = async r => {
+      if (r.form) S.form += r.form; if (r.trust) S.job.trust = clamp(S.job.trust + r.trust, 0, 100); if (r.rep) addRep(r.rep);
+      const bits = [r.form ? `Form ${r.form > 0 ? '+' : '−'}${Math.abs(r.form)}` : '', r.trust ? `Board trust ${r.trust > 0 ? '+' : '−'}${Math.abs(r.trust)}` : '', r.extra || ''].filter(Boolean).join(' · ') || 'No change';
+      out.replaceChildren(h('div', { class: 'verdict jan-verdict ' + (r.good ? 'mg-good' : r.good === false ? 'mg-bad' : '') }, h('span', { class: 'jan-v-ico' }, r.good ? '✅' : r.good === false ? '😬' : '➖'), h('div', {}, h('small', {}, bits), h('b', {}, r.msg))));
+      if (r.good) confetti(24);
+      M.done = true; M.last = [M.kind, ...(M.last || [])].slice(0, 2); save(); renderCard();
+      await wait(reduceMotion ? 300 : 2400); memo.remove(); others.forEach(x => { if (x.classList.contains('ticker')) x.classList.remove('tw-hide'); else x.remove(); });
+    };
+    const choose = opts => new Promise(res => memo.append(h('div', { class: 'options' }, opts.map((o, i) => h('button', { type: 'button', class: 'option event-opt', onclick: e => { [...e.currentTarget.parentNode.children].forEach(b => { b.disabled = true; b.classList.toggle('picked', b === e.currentTarget); }); res(o); } }, h('span', { class: 'opt-key' }, 'ABCD'[i]), h('div', { class: 'opt-main' }, h('b', {}, o[0]), h('small', { class: 'jan-hint' }, o[1])))))));
+    if (M.kind === 'tactic') {
+      // 60 minutes in, a goal down: read what they are doing and change it.
+      const SIT = [['press', 'They are pressing you high and winning it back in your half.'], ['block', 'They have parked the bus: ten men behind the ball.'], ['wings', 'They are overloading your full-backs, crossing at will.']];
+      const [sit, read] = pick(SIT);
+      const FIX = { press: 'Go long over the press', block: 'Wingers on, stretch them wide', wings: 'Go to a back five' };
+      memo.append(...head("60' · Touchline", `1–0 down at ${opp.name}`, `${read} One change. What is it?`, '📋'));
+      const opts = Object.entries(FIX).sort(() => rnd() - 0.5).map(([k, label]) => [label, { press: 'Skip midfield, play in behind', block: 'Width and crosses', wings: 'An extra centre-back' }[k], k]);
+      const o = await choose(opts); memo.append(out);
+      const right = o[2] === sit; const r = rnd();
+      await finish(right ? (r < 0.75 ? { form: 1, good: true, msg: `Spot on. ${c.name} come back to win 2–1.` } : { form: 0.5, good: true, msg: 'It works. A late equaliser, 1–1.' }) : r < 0.35 ? { form: 0, msg: 'It doesn\'t really change much. 1–1 from a set piece.' } : { form: -1, good: false, msg: `Wrong call. ${opp.name} add a second.` });
+    } else if (M.kind === 'youth') {
+      // A kid from the academy, a tight game, and a choice.
+      const lib = squadLib(); const pl = lib.player(pick(['MF', 'FW']), Math.round(c.q - 10), 17, D.LEAGUES[c.league].c);
+      memo.append(...head("75' · Academy", `${pl.name} wants to come on`, `0–0 at home to ${opp.name}. ${pl.name}, 17, has been flying in training. Throw him on?`, '🌱'));
+      const o = await choose([['Throw him on', 'Could be a star. Could freeze.', 'on'], ['Keep him on the bench', 'Not today, son.', 'off']]); memo.append(out);
+      if (o[2] === 'off') await finish({ msg: 'You see it out. 0–0.' });
+      else if (rnd() < 0.5) { (S.growth = S.growth || []).push({ clubId: c.id, unit: UNIT_OF[pl.pos] || 'mid', name: pl.name, rating: Math.round(c.q - 10), pot: Math.round(clamp(c.q + 2 + rnd() * 6, c.q - 4, 94)), left: 3 }); await finish({ form: 1, good: true, msg: `He scores on his debut! ${pl.name} joins your prospects.`, extra: '🌱 New prospect' }); }
+      else await finish({ form: -0.5, good: false, msg: 'He freezes, loses the ball, and they score from it. 0–1.' });
+    } else if (M.kind === 'cool') {
+      // The referee has a shocker. Keep your cool: stop the needle in the calm zone.
+      memo.append(...head('Touchline · Flashpoint', 'The fourth official is right there', `${opp.name} get a soft penalty. Your blood is boiling. Tap to stop the needle where you keep calm.`, '😤'));
+      const center = 0.25 + rnd() * 0.5, sweet = 0.07, okw = 0.17;
+      const bar = h('div', { class: 'mg-bar', style: `--ok-l:${(center - okw) * 100}%;--ok-w:${okw * 200}%;--sw-l:${(center - sweet) * 100}%;--sw-w:${sweet * 200}%` }, h('span', { class: 'mg-ok' }), h('span', { class: 'mg-sweet' }), h('i', { class: 'mg-needle' }));
+      memo.append(bar, out); const needle = bar.querySelector('.mg-needle');
+      let x = 0, dir = 1, last = performance.now(), stopped = false;
+      const frame = now => { if (stopped) return; const dt = (now - last) / 1000; last = now; x += dir * dt * 1.35; if (x > 1) { x = 1; dir = -1; } if (x < 0) { x = 0; dir = 1; } needle.style.left = x * 100 + '%'; requestAnimationFrame(frame); };
+      requestAnimationFrame(frame);
+      await new Promise(res => { const stop = () => { if (stopped) return; stopped = true; res(); }; bar.addEventListener('click', stop); setTimeout(stop, 6000); });
+      const d = Math.abs(x - center);
+      await finish(d <= sweet ? { trust: 4, form: 0.5, good: true, msg: 'Ice cold. You calm the players down and they win it back.' } : d <= okw ? { msg: 'A few words with the fourth official. Nothing more.' } : { form: -1, good: false, msg: 'You lose it. Sent to the stands, and the players lose their heads too.' });
+    } else if (M.kind === 'injury') {
+      const base = marketBudget(c, true) * 0.08;
+      memo.append(...head('Medical · Injury scare', 'Your top scorer feels his hamstring', `Two weeks out, says the physio. Maybe one, if you push it. ${opp.name} are next.`, '🩼'));
+      const can = (S.kitty || 0) >= base;
+      const opts = [['Rush him back', 'He wants to play. His hamstring might not.', 'rush'], ['Rest him properly', 'Miss a couple of games, keep him for the run-in.', 'rest']];
+      if (can) opts.push([`Fly in a specialist (${money(base)})`, 'Expensive, but the best care money can buy.', 'pay']);
+      const o = await choose(opts); memo.append(out);
+      if (o[2] === 'rest') await finish({ form: -0.5, msg: 'You drop a couple of points without him, then he comes back fresh.' });
+      else if (o[2] === 'pay') { S.kitty -= base; await finish({ form: rnd() < 0.85 ? 0.5 : -0.5, good: true, msg: 'Back in a week and flying.', extra: `−${money(base)} from your savings` }); }
+      else await finish(rnd() < 0.55 ? { form: 1, good: true, msg: 'He plays through it and scores twice. Gamble paid off.' } : { form: -1.5, good: false, msg: 'It goes again after twenty minutes. Out for two months.' });
+    } else if (M.kind === 'bustup') {
+      memo.append(...head('Dressing room · Bust-up', 'Your captain and your star are at each other', 'It started over a free kick. Now the whole squad is picking sides.', '🥊'));
+      const o = await choose([['Back the captain', 'The dressing room respects order.', 'cap'], ['Back the star', 'He wins you games. Keep him happy.', 'star'], ['Fine them both', 'Nobody is bigger than the club.', 'both']]); memo.append(out);
+      if (o[2] === 'cap') await finish({ form: 0.5, good: true, msg: 'The squad rallies behind the armband. The star sulks, but it passes.' });
+      else if (o[2] === 'star') await finish(rnd() < 0.5 ? { form: 1, good: true, msg: 'He repays you with a hat-trick.' } : { form: -1, good: false, msg: 'The dressing room turns. The captain stops talking to you.' });
+      else await finish({ trust: 4, form: -0.5, msg: 'The board loves it. The players need a week to get over it.' });
+    }
+  }
+
   // Your director of football runs most windows. He asks you in for your first summer at a club, and some summers after that.
   function dofAsks() {
     const t = S.rows.length;
@@ -4440,5 +4514,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), seasonMoment: () => seasonMoment(), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();
