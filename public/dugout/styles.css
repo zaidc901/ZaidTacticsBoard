@@ -1212,7 +1212,8 @@ dialog b { color: var(--ink); }
 .jan-price.no b { color: #b91c1c; text-decoration: line-through; } .jan-price.no small:last-child { color: #b91c1c; }
 .jan-opt .opt-main { flex: 1; min-width: 0; }
 @media (max-width: 560px) { .jan-face { width: 40px; height: 40px; } .jan-purse { grid-template-columns: auto 1fr; } .jan-purse small:last-child { grid-column: 1 / -1; text-align: left; } }
-.race-open { color: #fbbf24; font-weight: 900; font-size: 11px; white-space: nowrap; animation: jan-pulse 1.2s ease-in-out infinite; display: inline-block; }
+.race-open { color: #fbbf24; font-weight: 900; animation: jan-pulse 1.2s ease-in-out infinite; display: inline-flex; flex-direction: column; align-items: center; line-height: 1.05; max-width: 100%; }
+.race-open i { font-style: normal; font-size: 12px; } .race-open small { font-size: 8.5px; letter-spacing: .02em; white-space: nowrap; }
 
 /* Prospects growing, one row each; signed targets on the shortlist */
 .tw-grow { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: #05966914; border: 1px solid #05966933; color: var(--paper-ink); }
@@ -1287,3 +1288,22 @@ dialog b { color: var(--ink); }
 .memo.so-intro > :not(.so-scene) { display: none; }
 .so-scene { margin: -4px -4px 0; }
 .so-score.bump { animation: bump .45s ease; }
+/* Retirement: the last press conference, the speech and the tributes */
+.fw-crest { animation: pop .5s cubic-bezier(.2,1.4,.4,1) both; transform-box: fill-box; transform-origin: center; }
+.ecg { stroke-dasharray: 220; animation: ecg 1.6s linear infinite; }
+@keyframes ecg { from { stroke-dashoffset: 220; } to { stroke-dashoffset: 0; } }
+.fw-meter { display: flex; align-items: center; gap: 10px; margin: 8px 0 10px; }
+.fw-bar { flex: 1; height: 8px; border-radius: 99px; background: #94a3b833; overflow: hidden; }
+.fw-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f59e0b, #fcd34d); transition: width .6s ease; }
+.fw-meter b { font-size: 12px; white-space: nowrap; }
+.fw-q { display: block; margin: 10px 0 4px; font-size: 10px; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; color: var(--muted, #94a3b8); }
+.fw-line { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0; padding: 7px 10px; border-radius: 8px; background: #94a3b815; font-size: 13px; animation: rise .35s ease both; }
+.fw-line em { font-style: normal; font-weight: 800; white-space: nowrap; font-size: 12px; }
+.fw-list { display: grid; gap: 7px; margin-top: 8px; }
+.fw-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 10px; background: #94a3b812; box-shadow: inset 4px 0 0 var(--club); animation: rise .4s ease both; }
+.fw-row .grow { flex: 1; min-width: 0; display: grid; } .fw-row small { color: var(--muted, #94a3b8); font-size: 11px; }
+.fw-row em { font-size: 12.5px; max-width: 46%; text-align: right; }
+.fw-row.legend { background: linear-gradient(90deg, #fcd34d22, #94a3b812); } .fw-row.legend em { color: #b45309; font-weight: 800; }
+.fw-row.cold { opacity: .7; } .fw-row.cold em { color: var(--muted, #94a3b8); }
+.ctable td.stack span.race-open { display: inline-flex; white-space: normal; }
+.ctable td.stack span.race-open small { white-space: normal; text-align: center; max-width: 34px; font-size: 8.5px; line-height: 1; }

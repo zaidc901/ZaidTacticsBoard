@@ -675,6 +675,23 @@ test('tournaments follow one calendar: the same summers for everyone, however lo
   assert.equal(seen[1], 'World Cup'); assert.equal(seen[5], 'World Cup'); assert.equal(seen[3], 'European Championship'); assert.equal(seen[2], null);
 });
 
+test('retirement: clubs remember you by what you did there, and the speech counts toward your legacy', () => {
+  const { G } = load();
+  let legends = 0, cold = 0;
+  for (let n = 0; n < 40; n++) {
+    G.newCareer({ pace: 'normal', phil: 'press', nation: 'ENG', traits: ['tactician', 'motivator'], origin: 'standard' });
+    for (let steps = 0; !G.state.done && steps < 90; steps++) {
+      const p = G.state.pending; let i = 0;
+      if (p.cards) { const jobs = p.cards.map((c, j) => (c.clubId && c.type !== 'assistant' ? j : -1)).filter(j => j >= 0); i = jobs.length ? jobs[n % jobs.length] : 0; }
+      const r = G.applyChoice(i); if (r.retired) break; if (!r.skip) G.advance();
+    }
+    const V = G.ui.clubVerdicts();
+    V.forEach(v => { assert.ok(['legend', 'loved', 'quiet', 'cold'].includes(v.tier)); if (v.cups.length) assert.ok(v.tier === 'legend' || v.tier === 'loved', 'a club you won something with remembers you'); if (v.tier === 'legend') legends += 1; if (v.tier === 'cold') cold += 1; });
+    const before = G.legacy().score; G.state.speech = { bonus: 5 }; assert.equal(G.legacy().score, before + 5); G.state.speech = null;
+  }
+  assert.ok(legends >= 1, 'some careers make a legend: ' + legends);
+});
+
 test('online founders: one shared 1% roll, the same three countries, and a club each', () => {
   const { G } = load();
   let seed = null, founders = 0, solo = 0;

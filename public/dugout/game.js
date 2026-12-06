@@ -1327,7 +1327,7 @@
   function legacy() {
     const trophyScore = trophyTotal(S.trophies);
     const goalScore = (S.goals || []).filter(g => g.done).reduce((a, g) => a + GOAL_REWARD[g.tier], 0);
-    const score = Math.round(trophyScore + S.mgr.peak * 2 + S.totals.W / 10 + S.promotions * 4 + goalScore);
+    const score = Math.round(trophyScore + S.mgr.peak * 2 + S.totals.W / 10 + S.promotions * 4 + goalScore + (S.speech ? S.speech.bonus : 0));
     const titles = careerTitles();
     return { score, title: titles[0].title, blurb: titles[0].blurb, also: titles.slice(1, 3).map(t => t.title) };
   }
@@ -1760,7 +1760,7 @@
     const ri = S.rows.indexOf(r); const rq = (S.pending && S.pending.kind === 'race' && S.pending.race) || S.raceQ;
     const open = k => !!(rq && rq.rowIndex === ri && rq.ti === k && !(seasons[k] && seasons[k].finalDay));
     if (seasons.some((x, k) => open(k))) {
-      const pc = h('td', { class: 'stack pos' }, seasons.map((x, k) => open(k) ? h('span', { class: 'race-open', title: 'Decided on the final day' }, '⏱️ Final day') : h('span', { class: 'roll', 'data-pos': x.pos, 'data-size': x.size }, ordinal(x.pos))));
+      const pc = h('td', { class: 'stack pos' }, seasons.map((x, k) => open(k) ? h('span', { class: 'race-open', title: 'Decided on the final day' }, h('i', {}, '⏱️'), h('small', {}, 'Final day')) : h('span', { class: 'roll', 'data-pos': x.pos, 'data-size': x.size }, ordinal(x.pos))));
       const gc = h('td', { class: 'stack grades' }, seasons.map((x, k) => open(k) ? h('span', {}, '?') : x.grade ? h('span', { class: 'grade ' + gradeTone(x.grade) }, x.grade) : h('span', {}, '–')));
       const ptc = h('td', { class: 'stack' }, seasons.map((x, k) => h('span', {}, open(k) ? '?' : String(x.pts))));
       const cc = club(r.clubId);
@@ -2591,7 +2591,7 @@
     const { flash, retired, skip } = applyChoice(i);
     if (S.online && card && card.clubId) { save(); onlinePublish(); } // your new job reaches the other player straight away
     if (flash) $('#desk .memo').append(h('div', { class: 'verdict' }, h('small', {}, 'Outcome'), h('b', {}, flash)));
-    if (retired) { save(); if (S.online) onlinePublish(); await wait(flash ? 1300 : 400); slam(S.endReason === 'forced' ? 'Forced out' : 'Retired', S.endReason === 'forced' ? 'bad' : 'gold'); busy = false; renderAll(); return; }
+    if (retired) { save(); if (S.online) onlinePublish(); await wait(flash ? 1300 : 400); slam(S.endReason === 'forced' ? 'Forced out' : 'Retired', S.endReason === 'forced' ? 'bad' : 'gold'); await wait(reduceMotion ? 0 : 1200); await retirementShow().catch(() => {}); busy = false; renderAll(); return; }
     renderCard();
     if (card && (card.type === 'head' || card.type === 'assistant') && !skip) {
       const c = club(card.clubId);
@@ -2656,6 +2656,7 @@
     else if (row.tags.includes('ultfail')) await phoneCall('sack');
     else if (row.tags.includes('sacked') && rc) await showScene('sacked', `Clearing your desk at ${rc.name}`, {});
     if (row.rivalScene) { await wait(250); await showScene(row.rivalScene.kind, row.rivalScene.caption, row.rivalScene.o); }
+    if (S.done && !S.retireShown) await retirementShow().catch(() => {});
     $('#desk').classList.remove('dim'); $('#shapes').classList.remove('dim');
     renderDesk(); renderShapes(); renderCard(); renderRival(); floatDelta(0); hideSkipHint();
     busy = false; hurry = false;
@@ -2721,9 +2722,14 @@
     const shown = mid ? [`Autumn: ${ordinal(mid.p1)} after 10 games`, `Christmas: ${ordinal(mid.p2)}, ${midText(mid.p2, size)}`] : [];
     if (mid) lines.push(mid.jan ? 'January done. The run-in…' : 'The run-in…', 'Final day. Everything still to play for…');
     else { const p1 = near(8), p2 = near(4); lines.push(`Autumn: ${ordinal(p1)} after 10 games`, `Christmas: ${ordinal(p2)}, ${midText(p2, size)}`, 'Final day. Everything still to play for…'); }
-    const list = h('ol', { class: 'tk-lines' }, shown.map(t => h('li', { class: 'tk-old' }, t)));
     const desk = $('#desk'); desk.classList.remove('dim');
-    desk.replaceChildren(h('article', { class: 'ticker' }, h('header', {}, h('span', { class: 'tk-live' }, 'LIVE'), h('b', {}, `${c.name} · age ${x.age}`)), list));
+    // The Christmas ticker is still on the desk: carry on writing on it, so nothing blinks out and back in.
+    const old = mid ? desk.querySelector(':scope > .ticker') : null; let list;
+    if (old) { [...desk.children].forEach(el => { if (el !== old) el.remove(); }); old.classList.remove('tw-hide'); list = old.querySelector('.tk-lines'); old.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' }); }
+    else {
+      list = h('ol', { class: 'tk-lines' }, shown.map(t => h('li', { class: 'tk-old' }, t)));
+      desk.replaceChildren(h('article', { class: 'ticker' }, h('header', {}, h('span', { class: 'tk-live' }, 'LIVE'), h('b', {}, `${c.name} · age ${x.age}`)), list));
+    }
     for (const t of lines) { list.append(h('li', {}, t)); await wait(650); }
     await wait(500);
     desk.classList.add('dim');
@@ -2893,9 +2899,9 @@
       const targets = [marketPlayer('prospect', c), marketPlayer('starter', c), sharedHot ? { ...marketPlayer('star', hotClub, hotSeed), hot: true } : marketPlayer('star', c)];
       const showTargets = () => {
         const grid = h('div', { class: 'tw-grid' }, targets.map(pl => {
-          const gone = pl.gone; const over = pl.fee > left();
-          const card = playerCard(pl, { cls: pl.signed ? 'signed' : gone ? 'gone' : '', note: pl.signed ? '✍ Signed' : gone ? 'Talks collapsed' : pl.hot && nm ? `🔥 ${nm} is tracking him too` : pl.kind === 'star' && over ? 'Board: too expensive' : over ? 'Over your budget' : null, noteCls: pl.signed ? 'good' : gone || over ? 'bad' : 'hot' });
-          return h('button', { type: 'button', class: 'tw-pick', disabled: gone, onclick: () => haggle(pl) }, card);
+          const gone = pl.gone; const over = pl.fee > left() + 1e-6; const reach = pl.fee * 0.75 <= left() + 1e-6; // a lowball is the cheapest way in
+          const card = playerCard(pl, { cls: pl.signed ? 'signed' : gone ? 'gone' : !reach ? 'gone' : '', note: pl.signed ? '✍ Signed' : gone ? 'Talks collapsed' : !reach ? `Out of reach · ${money(left())} left` : over ? 'Only a lowball fits your budget' : pl.hot && nm ? `🔥 ${nm} is tracking him too` : null, noteCls: pl.signed ? 'good' : gone || !reach ? 'bad' : over ? '' : 'hot' });
+          return h('button', { type: 'button', class: 'tw-pick', disabled: gone || !reach, onclick: () => haggle(pl) }, card);
         }));
         const got = targets.filter(x => x.signed);
         stage.replaceChildren(h('p', { class: 'tw-hint' }, got.length ? 'Money left. Sign another, or close the window.' : M.tries < 2 ? 'One more go. Pick another target, or save the money.' : 'Who do you want?'), grid,
@@ -2906,7 +2912,8 @@
         const word = p => (p >= 0.8 ? 'Very likely' : p >= 0.6 ? 'Good chance' : p >= 0.4 ? 'Coin flip' : 'Long shot');
         const status = h('p', { class: 'tw-status' }, `${club(pl.from).name} want ${money(pl.fee)}. What do you offer?`);
         const btns = h('div', { class: 'tw-offers' }, offers.map(([m, label, hint]) => { const odds = dealOdds(pl, m); const cost = pl.fee * m;
-          return h('button', { type: 'button', class: 'tw-offer' + (cost > left() ? ' over' : ''), onclick: () => bid(pl, m, cost, odds) }, h('b', {}, label), h('span', { class: 'tw-amt' }, money(cost)), h('small', {}, `${hint} · ${word(odds)}`)); }));
+          const over = cost > left() + 1e-6;
+          return h('button', { type: 'button', class: 'tw-offer' + (over ? ' over' : ''), disabled: over, onclick: () => bid(pl, m, cost, odds) }, h('b', {}, label), h('span', { class: 'tw-amt' }, money(cost)), h('small', {}, over ? "Can't afford" : `${hint} · ${word(odds)}`)); }));
         stage.replaceChildren(h('div', { class: 'tw-deal' }, playerCard(pl, { cls: 'big' }), h('div', { class: 'tw-talks' }, status, btns, h('button', { type: 'button', class: 'btn ghost sm', onclick: showTargets }, '← Back to the shortlist'))));
         const bid = async (pl2, m, cost, odds) => {
           [...btns.children].forEach(b => { b.disabled = true; }); stage.querySelector('.tw-talks .btn').disabled = true;
@@ -2990,7 +2997,7 @@
           const good = res.q >= 0.8, bad = res.trust < 0 || res.q === 0;
           out.replaceChildren(h('div', { class: 'verdict jan-verdict ' + (good ? 'mg-good' : bad ? 'mg-bad' : '') }, h('span', { class: 'jan-v-ico' }, good ? '✅' : bad ? '😬' : '➖'), h('div', {}, h('small', {}, o.pl ? `${o.pl.name} · ${o.label}` : o.label), h('b', {}, `${res.msg} Squad +${res.q} for the rest of the season.`))));
           if (good) confetti(24);
-          save(); renderCard(); await wait(reduceMotion ? 300 : 2200); memo.remove(); others.forEach(x => x.remove()); resolve(); // the decision you already made stays answered: it does not come back
+          save(); renderCard(); await wait(reduceMotion ? 300 : 2200); memo.remove(); others.forEach(x => { if (x.classList.contains('ticker')) x.classList.remove('tw-hide'); else x.remove(); }); resolve(); // the decision you already made stays answered: it does not come back
         };
         const optEls = opts.map((o, i) => { const fee = o.pl ? o.pl.fee : 0; const afford = fee <= purse + 1e-6;
           return h('button', { type: 'button', class: 'option event-opt jan-opt', disabled: !afford, onclick: e => pickOpt(o, e.currentTarget) },
@@ -3571,6 +3578,43 @@
           ${tag(190, 228, 'You')}${tag(450, 228, nm, true)}<circle cx="320" cy="120" r="74" fill="url(#vs${n})"/>${txt(320, 140, 'VS', 58, '#fff', 'text-anchor="middle" font-style="italic" stroke="#7c2d12" stroke-width="2.5"')}
           ${flashAt(70, 170, 0)}${flashAt(572, 176, 2)}${vigRect}`;
       }
+    } else if (kind === 'farewell') {
+      // The last press conference: the badges of every club that remembers you fondly on the wall behind you.
+      const tx = (x, y, t, size, fill, extra = '') => `<text x="${x}" y="${y}" font-size="${size}" font-weight="900" fill="${fill}" font-family="system-ui" ${extra}>${t}</text>`;
+      const crests = (o.clubs || []).map(id => club(id)).filter(Boolean); const tiles = crests.length ? crests : [];
+      let wall = ''; for (let r = 0; r < 4; r++) for (let k = 0; k < 11; k++) { const c = tiles.length ? tiles[(k + r * 3) % tiles.length] : null; const cx = 36 + k * 54 + (r % 2) * 27, cy = 14 + r * 36; wall += c ? place(shieldSvg(c), cx, cy, 22, 26) : `<circle cx="${cx + 11}" cy="${cy + 13}" r="4" fill="#fff" opacity=".08"/>`; }
+      // The biggest badges flank the podium: best first, alternating left and right.
+      const big = crests.slice(0, 6); const bw = 46;
+      const row = big.map((c, i) => { const side = i % 2 ? 1 : -1; const k = Math.floor(i / 2); const x = 320 + side * (118 + k * 62) - bw / 2; const y = 118 + k * 6;
+        return `<g class="fw-crest" style="animation-delay:${0.5 + i * 0.3}s">${place(shieldSvg(c), x, y, bw, bw * 1.15)}</g>`; }).join('');
+      let crowd = ''; for (let k = 0; k < 14; k++) { const cx = 14 + k * 48 + (k % 2) * 8; crowd += `<circle cx="${cx}" cy="${236 + (k % 3) * 4}" r="13" fill="#020617"/><path d="M${cx - 22} 270 C${cx - 22} ${246 + (k % 3) * 4} ${cx + 22} ${246 + (k % 3) * 4} ${cx + 22} 270z" fill="#020617"/>`; }
+      const flash = (x, y, f) => `<g class="flash f${f}"><circle cx="${x}" cy="${y}" r="22" fill="#fff" fill-opacity=".2"/><circle cx="${x}" cy="${y}" r="5" fill="#fff"/></g>`;
+      const name = (S.mgr.last || 'boss').toUpperCase().slice(0, 14);
+      body = `<defs>${grad('fwr', '#1e293b', '#0b1120')}<radialGradient id="fws${n}"><stop offset="0" stop-color="#fef3c7" stop-opacity=".55"/><stop offset="1" stop-color="#fef3c7" stop-opacity="0"/></radialGradient></defs>
+        <rect width="640" height="260" fill="url(#fwr${n})"/><g opacity=".55">${wall}</g>
+        <ellipse cx="320" cy="140" rx="230" ry="150" fill="url(#fws${n})"/>${row}
+        <rect x="${320 - name.length * 6 - 70}" y="80" width="${name.length * 12 + 140}" height="24" rx="5" fill="#0f172a" opacity=".9" stroke="#fcd34d" stroke-opacity=".6"/>${tx(320, 97, 'THANK YOU, ' + name, 13, '#fcd34d', 'text-anchor="middle" letter-spacing="2.5"')}
+        ${figureSvg(320, 250, 0.95, { pose: o.pose || 'one', tie: o.tie || '#7c3aed', mood: 'happy' })}
+        <path d="M190 204 H450 L460 262 H180z" fill="#111827"/><rect x="186" y="200" width="268" height="7" rx="2" fill="#475569"/>
+        ${[250, 290, 350, 390].map((x2, i) => `<g transform="translate(${x2} 204) rotate(${(i - 1.5) * 8})"><path d="M0 0 V-22" stroke="#111827" stroke-width="3"/><rect x="-5" y="-34" width="10" height="13" rx="5" fill="#1f2937"/><rect x="-6" y="-24" width="12" height="7" rx="1.5" fill="${['#dc2626', '#2563eb', '#f59e0b', '#16a34a'][i]}"/></g>`).join('')}
+        ${crowd}${flash(90, 150, 0)}${flash(560, 120, 1)}${flash(170, 70, 2)}${flash(480, 190, 0)}${flash(40, 60, 1)}${flash(610, 220, 2)}`;
+    } else if (kind === 'hospital') {
+      // A health scare: a hospital bed, a heart monitor, and flowers in the colours of the club you loved most.
+      const L = D.LOOK; const lk = S.mgr.look; const fc = o.p || '#2563eb', fs = o.s || '#fff';
+      const face = place(portraitSvg(lk, '#00000000', true), -40, -40, 80, 80);
+      const tx = (x, y, t, size, fill, extra = '') => `<text x="${x}" y="${y}" font-size="${size}" font-weight="800" fill="${fill}" font-family="system-ui" ${extra}>${t}</text>`;
+      body = `<defs>${grad('hw', '#cbd5e1', '#94a3b8')}${grad('hfl', '#64748b', '#475569')}<radialGradient id="hwin${n}"><stop offset="0" stop-color="#e0f2fe" stop-opacity=".9"/><stop offset="1" stop-color="#e0f2fe" stop-opacity="0"/></radialGradient></defs>
+        <rect width="640" height="260" fill="url(#hw${n})"/><rect y="200" width="640" height="60" fill="url(#hfl${n})"/>
+        <rect x="430" y="26" width="150" height="110" rx="4" fill="#bae6fd" stroke="#e2e8f0" stroke-width="6"/><path d="M505 26 V136 M430 81 H580" stroke="#e2e8f0" stroke-width="4"/><circle cx="505" cy="80" r="110" fill="url(#hwin${n})"/>
+        <g transform="translate(64 40)"><rect width="120" height="84" rx="8" fill="#0f172a" stroke="#334155" stroke-width="4"/><path class="ecg" d="M6 50 H34 L40 40 L46 62 L54 18 L62 70 L68 50 H114" stroke="#22c55e" stroke-width="2.6" fill="none" stroke-linejoin="round"/>${tx(100, 20, '72', 14, '#22c55e', 'text-anchor="end"')}${tx(12, 20, 'HR', 9, '#4ade80')}</g>
+        <path d="M124 124 V200" stroke="#64748b" stroke-width="4"/><path d="M190 30 V200" stroke="#94a3b8" stroke-width="3"/><rect x="180" y="38" width="20" height="30" rx="5" fill="#e0f2fe" stroke="#94a3b8"/><path d="M190 68 C200 120 230 150 260 158" stroke="#cbd5e1" stroke-width="2" fill="none"/>
+        <rect x="200" y="140" width="300" height="20" rx="6" fill="#e2e8f0"/><rect x="196" y="100" width="12" height="100" rx="4" fill="#94a3b8"/><rect x="492" y="120" width="12" height="80" rx="4" fill="#94a3b8"/>
+        <rect x="200" y="158" width="300" height="12" fill="#64748b"/><path d="M210 170 v30 M490 170 v30" stroke="#475569" stroke-width="6"/>
+        <ellipse cx="250" cy="130" rx="46" ry="16" fill="#f8fafc" stroke="#cbd5e1"/>
+        <g transform="translate(252 112) rotate(-12)">${face}</g>
+        <path d="M282 122 Q380 100 492 124 L492 146 H282z" fill="${fc}" opacity=".9"/><path d="M282 122 Q380 100 492 124" stroke="${fs}" stroke-width="3" fill="none" opacity=".8"/>
+        <path d="M300 128 Q330 118 360 126" stroke="${fs}" stroke-width="10" stroke-linecap="round" opacity=".55"/>
+        <g transform="translate(556 200)"><rect x="-26" y="-20" width="52" height="40" rx="4" fill="#78350f"/><path d="M-10 -20 v-40 M0 -20 v-52 M10 -20 v-38" stroke="#15803d" stroke-width="3"/>${[[-12, -62, fc], [0, -76, fs], [12, -60, fc], [-4, -52, '#f472b6'], [8, -44, fs]].map(([x2, y2, c2]) => `<circle cx="${x2}" cy="${y2}" r="9" fill="${c2}" stroke="#0002"/>`).join('')}<rect x="8" y="-90" width="50" height="26" rx="3" fill="#fff" stroke="#cbd5e1" transform="rotate(10)"/>${tx(33, -73, 'Get well', 8, '#0f172a', 'text-anchor="middle" transform="rotate(10)"')}</g>`;
     } else if (kind === 'sacked') {
       let rain = ''; for (let k = 0; k < 60; k++) rain += `<path class="rain r${k % 3}" d="M${(k * 37) % 660} ${(k * 53) % 260}l-8 18" stroke="#93c5fd" stroke-width="1.6" opacity=".6"/>`;
       const box = `<g transform="translate(0 -70)"><path d="M-26 0h52l-5 34h-42z" fill="#b45309"/><path d="M-26 0l8 -8h36l8 8z" fill="#d97706"/><circle cx="-8" cy="-6" r="7" fill="#16a34a"/><rect x="4" y="-12" width="10" height="12" rx="2" fill="#f8fafc"/></g>`;
@@ -3588,6 +3632,91 @@
     const desk = $('#desk'); desk.classList.remove('dim');
     desk.replaceChildren(h('figure', { class: 'scene scene-' + kind }, h('div', { class: 'scene-art', html: sceneSvg(kind, { ...o, n: ++sceneN }) }), h('figcaption', {}, caption)));
     await wait(2800);
+  }
+
+  // ---------- Retirement ----------
+  // How each club remembers you: trophies, years in charge, wins, and how it ended.
+  function clubVerdicts() {
+    const by = {};
+    S.rows.forEach(r => { if (r.sabbatical || !r.clubId || r.role !== 'head') return; const b = by[r.clubId] = by[r.clubId] || { id: r.clubId, seasons: 0, P: 0, W: 0, up: 0, sacked: false, first: r.age };
+      b.seasons += r.seasons || 1; b.P += r.P || 0; b.W += r.W || 0; if ((r.tags || []).includes('up')) b.up += 1; b.sacked = (r.tags || []).includes('sacked'); });
+    return Object.values(by).map(b => {
+      const cups = S.trophies.filter(t => t.clubId === b.id); const pts = trophyTotal(cups); const wr = b.P ? b.W / b.P : 0;
+      const score = pts + b.seasons * 1.5 + b.up * 4 + (wr - 0.4) * 20 - (b.sacked && !cups.length ? 6 : 0);
+      const tier = score >= 40 || (cups.length >= 4) ? 'legend' : score >= 9 || cups.length ? 'loved' : b.sacked ? 'cold' : 'quiet';
+      return { ...b, cups, pts, wr, score, tier };
+    }).sort((a, b) => b.score - a.score);
+  }
+  const isHealthExit = () => S.endReason === 'forced' ? /health|body says no/i.test(S.endText || '') : /grateful to be well/i.test(S.endText || '');
+  const TRIBUTE = {
+    legend: ['A statue outside the ground? The fans have started a petition.', 'Forever one of us.', 'There will only ever be one.'],
+    loved: ['Thank you, boss. Enjoy it.', 'You gave us nights we will never forget.', 'Always welcome back here.'],
+    cold: ['No comment from the club.', 'A short statement. Very short.'],
+  };
+  async function retirementShow() {
+    if (S.retireShown) return; S.retireShown = true; save();
+    if (reduceMotion || S.mode === 'simple') return;
+    const desk = $('#desk'); desk.classList.remove('dim');
+    const V = clubVerdicts(); const fond = V.filter(v => v.tier === 'legend' || v.tier === 'loved'); const best = V[0] ? club(V[0].id) : null;
+    // A health scare: no press conference, just the hospital.
+    if (isHealthExit()) {
+      await showScene('hospital', `A health scare. The doctors are clear: it's time to stop.${best ? ` The flowers are from ${best.name}.` : ''}`, { p: best ? best.p : '#2563eb', s: best ? best.s : '#fff' });
+      if (fond.length) { const box = h('article', { class: 'memo memo-tour farewell' }, h('header', {}, h('span', { class: 'stamp' }, 'Get well soon'), h('small', {}, 'Messages')), h('div', { class: 'fw-list' }, fond.slice(0, 5).map(v => tributeRow(v, true)))); desk.replaceChildren(box); await wait(1200 + fond.length * 500); }
+      return;
+    }
+    // The press conference: badges of the clubs that remember you fondly.
+    await showScene('farewell', fond.length ? `One last press conference. ${fond.length === 1 ? club(fond[0].id).name + ' sent' : fond.length + ' of your old clubs sent'} their badges.` : 'One last press conference.', { clubs: fond.map(v => v.id), tie: best ? best.p : '#7c3aed' });
+    // The speech: three lines, and the room reacts to each.
+    const R = S.rival; const rv = R && R.name ? R.name.split(' ')[0] : null; const beat = R ? rivalryScore(S.mgr.peak, S.trophies) > rivalryScore(R.peak, R.trophies) : false;
+    const firstHead = V.slice().sort((a, b) => a.first - b.first)[0];
+    const lines = [
+      ['Open with…', [
+        ['Thank the fans', 'The fans made it all worth it.', fond.length ? 2 : 1],
+        ['Thank your family', 'My family carried me through every bad Saturday.', 1.5],
+        ['Keep it short', 'I am not one for speeches.', 0.5]]],
+      ['Then…', [
+        best ? [`Thank ${best.name}`, `${best.name} is where it all came good.`, V[0].tier === 'legend' ? 3 : V[0].tier === 'loved' ? 2 : 0] : null,
+        firstHead && firstHead.id !== (best && best.id) ? [`Thank ${club(firstHead.id).name}`, `${club(firstHead.id).name} gave me my first chance.`, firstHead.tier === 'cold' ? -1 : firstHead.tier === 'quiet' ? 0.5 : 2] : null,
+        ['Thank the players', 'The players did the hard part. I just pointed.', 1.5]].filter(Boolean)],
+      ['And finish with…', [
+        rv ? [`A dig at ${rv}`, beat ? `${rv}? Count the medals.` : `Say hi to ${rv} for me.`, beat ? 2.5 : -1.5] : null,
+        ['Promise to come back', 'Never say never.', 1],
+        ['Drop the mic', 'That is all. Thank you.', S.trophies.length >= 5 ? 2.5 : -0.5]].filter(Boolean)],
+    ];
+    const memo = h('article', { class: 'memo memo-event farewell' });
+    const said = h('div', { class: 'fw-said' }); const meter = h('i'); const mood = h('b', {}, 'The room is quiet');
+    memo.append(h('header', {}, h('span', { class: 'stamp' }, 'Farewell'), h('small', {}, `Age ${S.mgr.age} · ${S.trophies.length} troph${S.trophies.length === 1 ? 'y' : 'ies'}`)),
+      h('h3', {}, 'Your last words as a manager'), h('div', { class: 'fw-meter' }, h('div', { class: 'fw-bar' }, meter), mood), said);
+    desk.replaceChildren(memo);
+    let total = 0;
+    for (const [q, opts] of lines) {
+      const pickEl = h('div', { class: 'options' }); memo.append(h('small', { class: 'fw-q' }, q), pickEl);
+      const o = await new Promise(res => opts.forEach(x => pickEl.append(h('button', { type: 'button', class: 'option event-opt', onclick: () => res(x) }, h('div', { class: 'opt-main' }, h('b', {}, x[0]), h('small', { class: 'jan-hint' }, `“${x[1]}”`))))));
+      pickEl.previousSibling.remove(); pickEl.remove();
+      total += o[2]; const react = o[2] >= 2.5 ? ['👏👏👏', 'The room erupts'] : o[2] >= 1.5 ? ['👏', 'Warm applause'] : o[2] >= 0.5 ? ['🙂', 'Nods around the room'] : o[2] >= 0 ? ['😐', 'Polite silence'] : ['😬', 'Awkward laughter'];
+      said.append(h('p', { class: 'fw-line' }, h('span', {}, `“${o[1]}”`), h('em', {}, `${react[0]} ${react[1]}`)));
+      const pct = clamp((total + 1.5) / 9, 0, 1); meter.style.width = Math.round(pct * 100) + '%';
+      mood.textContent = pct >= 0.8 ? 'Standing ovation' : pct >= 0.55 ? 'The room is with you' : pct >= 0.3 ? 'Polite applause' : 'Shuffling in seats';
+      await wait(700);
+    }
+    const bonus = Math.round(clamp(total, -2, 8)); S.speech = { total, bonus }; const lg = legacy(); S.legacy = lg;
+    const hof = store.get(HOF_KEY) || []; const me = hof.find(x => x.name === fullName() && x.trophies === S.trophies.length && x.P === S.totals.P); if (me) { me.score = lg.score; store.set(HOF_KEY, hof.sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 10)); }
+    save();
+    memo.append(h('div', { class: 'verdict ' + (bonus >= 4 ? 'mg-good' : bonus < 0 ? 'mg-bad' : '') }, h('small', {}, mood.textContent), h('b', {}, `Legacy ${bonus >= 0 ? '+' : ''}${bonus}`)));
+    if (bonus >= 5) confetti(80);
+    await wait(1600);
+    // The tributes: the clubs that loved you say so, and the ones that didn't, don't.
+    if (V.length) {
+      const list = h('div', { class: 'fw-list' }); memo.replaceChildren(h('header', {}, h('span', { class: 'stamp' }, 'Tributes'), h('small', {}, 'From your old clubs')), list);
+      for (const v of V.filter(x => x.tier !== 'quiet').slice(0, 6)) { list.append(tributeRow(v)); await wait(650); }
+      if (!list.children.length) list.append(h('p', { class: 'dtext' }, 'A quiet send-off. Football moves on fast.'));
+      await wait(2200);
+    }
+  }
+  function tributeRow(v, getWell) {
+    const c = club(v.id); const used = tributeRow.used = tributeRow.used || new Set(); const pool = TRIBUTE[v.tier].filter(x => !used.has(x)); const say = (pool.length ? pool : TRIBUTE[v.tier])[Math.floor(rnd() * (pool.length || TRIBUTE[v.tier].length))]; used.add(say);
+    const msg = getWell ? (v.tier === 'legend' ? 'Get well soon, legend.' : 'Thinking of you. Get well soon.') : say;
+    return h('div', { class: 'fw-row ' + v.tier, style: `--club:${c.p}` }, shield(c, 30), h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, `${v.seasons} season${v.seasons === 1 ? '' : 's'} · ${v.cups.length} troph${v.cups.length === 1 ? 'y' : 'ies'} · ${Math.round(v.wr * 100)}% wins`)), h('em', {}, `“${msg}”`));
   }
 
   // ---------- Phone call ----------
@@ -4288,5 +4417,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();
