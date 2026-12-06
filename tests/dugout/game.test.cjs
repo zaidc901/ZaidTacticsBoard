@@ -661,3 +661,23 @@ test('online: meeting the other manager in a tournament decides both sides the s
     G.onl().season = null; S.cycleFinal = null;
   }
 });
+
+test('online founders: one shared 1% roll, the same three countries, and a club each', () => {
+  const { G } = load();
+  let seed = null, founders = 0, solo = 0;
+  for (let i = 0; i < 1500; i++) {
+    G.newCareer({ pace: 'normal', phil: 'press', nation: 'ENG', first: 'Sam', last: 'Host' });
+    G.onlineSetup('ABCD', 'host', 's' + i);
+    if (G.state.origin === 'founder') { founders++; seed = seed || 's' + i; }
+    if (G.state.origin !== 'founder' && G.state.pending.cards.some(c => c.owner)) solo++;
+  }
+  assert.ok(founders > 2 && founders < 45, 'about 1% of games: ' + founders);
+  assert.equal(solo, 0, 'no lone founder in a non-founder game');
+  G.newCareer({ pace: 'normal', phil: 'press', nation: 'ENG', first: 'Sam', last: 'Host' }); G.onlineSetup('ABCD', 'host', seed);
+  const a = G.state.pending.cards.map(c => G.club(c.clubId));
+  G.newCareer({ pace: 'normal', phil: 'press', nation: 'BRA', first: 'Kai', last: 'Guest' }); G.onlineSetup('ABCD', 'guest', seed);
+  const b = G.state.pending.cards.map(c => G.club(c.clubId));
+  assert.deepEqual(a.map(c => c.league), b.map(c => c.league), 'the same three leagues');
+  assert.ok(a.every(c => c.name === 'Host FC') && b.every(c => c.name === 'Guest FC'), 'each named after its founder');
+  assert.ok(a.every(c => !b.some(d => d.id === c.id)), 'never the same club id');
+});

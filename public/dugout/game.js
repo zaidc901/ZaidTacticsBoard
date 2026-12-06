@@ -411,6 +411,24 @@
   const remember = p => {
     if (p.kind === 'first' && p.cards.length !== 3) p.cards = three(p.cards, S.mgr.rep - 6, S.mgr.rep + 8, null); S.seen = [...(S.seen || []), ...p.cards.filter(c => c.clubId).map(c => c.clubId)].slice(-14); return p; };
   const ASST = [66, 78];
+  // Easter egg: you start your own club in the lowest league of one of three countries.
+  function founderOffer() {
+    const bottom = k => { let key = Object.keys(D.LEAGUES).find(x => D.LEAGUES[x].c === k && !D.LEAGUES[x].up) || Object.keys(D.LEAGUES).find(x => D.LEAGUES[x].c === k); while (key && D.LEAGUES[key].down) key = D.LEAGUES[key].down; return key; };
+    const all = [...new Set(Object.values(D.LEAGUES).filter(L => L.up).map(L => L.c))];
+    // Online, both players found clubs from the same three countries (drawn from the game's seed).
+    const r2 = S.online ? seeded(`${S.online.seed}|founder-k`) : null;
+    const homeK = all.includes(homeCountries()[0]) ? homeCountries()[0] : pick(all);
+    const ks = r2 ? all.slice().sort().map(k => [r2(), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 3) : [homeK, ...all.filter(k => k !== homeK).sort(() => rnd() - 0.5)].slice(0, 3);
+    const last = S.mgr.last || 'Manager'; const short = last.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'OWN';
+    const cols = pick([['#7c3aed', '#fbbf24'], ['#0f766e', '#f8fafc'], ['#be123c', '#fde68a'], ['#1d4ed8', '#f97316'], ['#111827', '#22d3ee']]);
+    S.custom = {}; // the other founder's club arrives with their profile
+    const cards = ks.map(k => {
+      const key = bottom(k); const L = D.LEAGUES[key]; const id = 'own-' + k + (S.online ? '-' + S.online.role : ''); // two founders online never share an id
+      S.custom[id] = { id, name: last + ' FC', short, league: key, q: Math.round(L.lo + (L.hi - L.lo) * 0.25), p: cols[0], s: cols[1], profile: S.mgr.phil, own: true };
+      return { type: 'head', clubId: id, tag: '🏗️ Your own club', trust: 95, owner: true };
+    });
+    return remember({ kind: 'first', stamp: 'Founder', title: `${last} FC is born`, text: 'You put your life savings into a brand new club. Nobody can sack you, but you start at the very bottom. Pick a country.', cards });
+  }
   function firstOffers() {
     const r = S.mgr.rep; const o = S.origin || 'standard';
     // Staff jobs come from mid-sized clubs: a giant's bench is no shortcut to the top.
@@ -425,7 +443,7 @@
     if (o === 'abroad') {
       const countries = [...new Set(D.CLUBS.filter(c => c.q >= r - 8 && c.q <= r + 12).map(c => D.LEAGUES[c.league].c))].filter(k => k !== S.mgr.nation);
       const k = pick(countries); const local = D.CLUBS.filter(c => D.LEAGUES[c.league].c === k).sort(() => rnd() - 0.5);
-      const heads = local.filter(c => c.q >= r - 8 && c.q <= r + 12).slice(0, 2); const top = local.filter(c => c.q <= ASST[1]).sort((a, b) => b.q - a.q)[0];
+      const heads = local.filter(c => c.q >= r - 8 && c.q <= r + 12).slice(0, 2); const top = local.filter(c => club(c.id).q <= ASST[1]).sort((a, b) => club(b.id).q - club(a.id).q)[0];
       const cards = heads.map(c => ({ type: 'head', clubId: c.id })); if (top && !heads.includes(top)) cards.push({ type: 'assistant', clubId: top.id });
       if (cards.length >= 2) return remember({ kind: 'first', stamp: 'Abroad', title: `Calls from ${nationBy(k) ? nationBy(k).name : k}`, text: 'Your agent only has offers from one country. Time to pack a suitcase.', cards });
     }
@@ -439,21 +457,7 @@
       const heads = homeClubs(2, r - 4, r + 6, [crisis.id, big.id]);
       return remember({ kind: 'first', stamp: 'Crisis call', title: 'Thrown in at the deep end', text: 'A big club in a crisis needs someone, anyone, right now. The board will not be patient.', cards: [{ type: 'head', clubId: crisis.id, tag: '🚨 Caretaker', trust: 40 }, ...heads.map(c => ({ type: 'head', clubId: c.id }))] });
     }
-    if (o === 'founder') {
-      // Easter egg: you start your own club in the lowest league of one of three countries.
-      const bottom = k => { let key = Object.keys(D.LEAGUES).find(x => D.LEAGUES[x].c === k && !D.LEAGUES[x].up) || Object.keys(D.LEAGUES).find(x => D.LEAGUES[x].c === k); while (key && D.LEAGUES[key].down) key = D.LEAGUES[key].down; return key; };
-      const all = [...new Set(Object.values(D.LEAGUES).filter(L => L.up).map(L => L.c))];
-      const homeK = all.includes(homeCountries()[0]) ? homeCountries()[0] : pick(all); const ks = [homeK, ...all.filter(k => k !== homeK).sort(() => rnd() - 0.5)].slice(0, 3);
-      const last = S.mgr.last || 'Manager'; const short = last.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'OWN';
-      const cols = pick([['#7c3aed', '#fbbf24'], ['#0f766e', '#f8fafc'], ['#be123c', '#fde68a'], ['#1d4ed8', '#f97316'], ['#111827', '#22d3ee']]);
-      S.custom = {};
-      const cards = ks.map(k => {
-        const key = bottom(k); const L = D.LEAGUES[key]; const id = 'own-' + k;
-        S.custom[id] = { id, name: last + ' FC', short, league: key, q: Math.round(L.lo + (L.hi - L.lo) * 0.25), p: cols[0], s: cols[1], profile: S.mgr.phil, own: true };
-        return { type: 'head', clubId: id, tag: '🏗️ Your own club', trust: 95, owner: true };
-      });
-      return remember({ kind: 'first', stamp: 'Founder', title: `${last} FC is born`, text: 'You put your life savings into a brand new club. Nobody can sack you, but you start at the very bottom. Pick a country.', cards });
-    }
+    if (o === 'founder') return founderOffer();
     if (o === 'translator') {
       const boss = pick(D.CLUBS.filter(c => c.q >= ASST[0] && c.q <= ASST[1] && D.LEAGUES[c.league].c !== S.mgr.nation)) || big;
       const k = D.LEAGUES[boss.league].c; const local = pick(D.CLUBS.filter(c => D.LEAGUES[c.league].c === k && c.q <= r + 10 && c.id !== boss.id));
@@ -461,7 +465,7 @@
       return remember({ kind: 'first', stamp: 'Unusual route', title: 'From the interpreter’s booth', text: `For years you translated for the ${boss.name} manager. Now he wants you on his staff, and others have noticed.`, cards: [{ type: 'assistant', clubId: boss.id, tag: '🗣️ Translator to the boss' }, ...(local ? [{ type: 'head', clubId: local.id }] : []), { type: 'head', clubId: home1.id }] });
     }
     if (o === 'analyst') {
-      const lab = pick(D.CLUBS.filter(c => c.q >= ASST[0] && c.q <= ASST[1] && ['possession', 'press'].includes(c.profile))) || big;
+      const lab = pick(D.CLUBS.filter(c => c.q >= ASST[0] && c.q <= ASST[1] && ['possession', 'press'].includes(club(c.id).profile))) || big;
       const heads = homeClubs(2, r - 4, r + 6, [lab.id]);
       return remember({ kind: 'first', stamp: 'Unusual route', title: 'From spreadsheets to the dugout', text: 'You never played professionally. Your models did the talking. Now clubs want the person behind them.', cards: [{ type: 'assistant', clubId: lab.id, tag: '📊 Head of analysis' }, ...heads.map(c => ({ type: 'head', clubId: c.id }))] });
     }
@@ -512,7 +516,7 @@
     // Later in a career, a struggling or older manager can take a staff job at a big club, like at the start.
     // Only when out of work: nobody offers a staff job to a manager who has one.
     if ((out || kind === 'return') && S.mgr.age >= 48 && S.mgr.age < MAX_AGE - 3 && (S.mgr.age >= 58 || S.mgr.rep < S.mgr.peak - 8 || kind === 'sacked') && rnd() < BAL.asstReturn) {
-      const big = pick(D.CLUBS.filter(x => x.q >= Math.max(ASST[0], r - 4) && x.q <= ASST[1] + 2 && !taken.includes(x.id)));
+      const big = pick(D.CLUBS.filter(x => club(x.id).q >= Math.max(ASST[0], r - 4) && club(x.id).q <= ASST[1] + 2 && !taken.includes(x.id))); // today's squad, not the club's usual level
       if (big) { cards.push({ type: 'assistant', clubId: big.id, tag: '🎓 Back on the staff' }); taken.push(big.id); }
     }
     // Online: sacked, and the other player is a bigger name with a club of their own? They might take you on their staff.
@@ -2267,6 +2271,10 @@
   function onlineSetup(code, role, seed) {
     S.k = 1; S.pace = 'intense'; S.rival = null;
     S.online = { code, role, seed };
+    // The founder start is one roll for the whole game (1%): both of you found a club, or neither does.
+    const founders = seeded(`${seed}|founder`)() < 0.01;
+    if (founders) { S.origin = 'founder'; S.pending = founderOffer(); }
+    else if (S.origin === 'founder') { S.origin = 'standard'; S.custom = {}; S.pending = firstOffers(); }
   }
   async function onlineCreate() {
     if (!NET()) return;
@@ -4134,5 +4142,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c) }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();
