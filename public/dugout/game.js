@@ -40,6 +40,7 @@
     raceGap: 3, raceChance: 0.75, // a title race this close goes to the final day, played by you
     titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
+    offerAim: [2, 6], offerSpread: 5, // offers centre this far below your REP (normally, and fresh from a sacking), give or take this much
     ntChance: 0.08, ntSwitch: 0.15, ntRep: 50,
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
     ownGrowth: 0.3,      // your own club: extra squad growth every season from the owner's investment
@@ -198,7 +199,10 @@
   const save = () => S && store.set(S.online ? onlineKey() : SAVE_KEY, S);
   // Each save deals the five styles out to the clubs afresh, so no style is stuck with a luckier set of clubs.
   const club = id => { const b = clubBase(id); const o = { ...b, ...(S.clubs[id] || {}) }; if (S.styleMap && !S.online && b && !b.own && !(S.clubs[id] && S.clubs[id].profile)) o.profile = S.styleMap[b.profile] || o.profile; return o; };
-  const setClub = (id, patch) => { S.clubs[id] = { ...(S.clubs[id] || {}), ...patch, ...(S.online ? { _t: S.rows.length + 1 } : {}) }; };
+  // Online, every field carries its own turn stamp, so two players changing different things about one club (a promotion here, a sale there) both stick.
+  const setClub = (id, patch) => { const o = S.clubs[id] || {}; const n = { ...o, ...patch };
+    if (S.online) { const st = S.rows.length + 1; n._t = st; n._f = { ...(o._f || {}) }; Object.keys(patch).forEach(k => { n._f[k] = st; }); }
+    S.clubs[id] = n; };
   const league = c => D.LEAGUES[c.league];
   const has = t => S.mgr.traits.includes(t);
   const lastName = () => S.mgr.last;
@@ -694,17 +698,18 @@
     return out.length >= n ? out : [...out, ...pickClubs(n - out.length, lo, hi, null, [...taken, ...out.map(c => c.id)])];
   }
   // maxBase: skip clubs whose usual level is above this, even in a slump (a giant having a bad year still does not hire a manager it would never normally look at).
-  function candidateClubs(lo, hi, exclude, maxBase = Infinity) {
+  // Offers aim near your REP: there are far more mid-table clubs than big ones, so without this a REP-75 manager mostly hears from 65s.
+  function candidateClubs(lo, hi, exclude, maxBase = Infinity, aim = null) {
     const homeK = homeCountries(); const early = S.mgr.age < 48;
     const nationLeagues = Object.entries(D.LEAGUES).filter(([, L]) => homeK.includes(L.c)).map(([k]) => k);
     return D.CLUBS.filter(b => b.q <= maxBase).map(c => club(c.id)).filter(c => c.id !== exclude && c.q >= lo && c.q <= hi)
-      .map(c => ({ c, w: (nationLeagues.includes(c.league) ? (early ? 1.8 : 1.15) : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * ((S.seen || []).includes(c.id) ? 0.3 : 1) * (c.q >= BAL.giantQ ? BAL.giantWeight : 1) * (storyOf(c.id) ? 1.8 : 1) * (legacyOf(c.id) && legacyOf(c.id).k !== 'hated' ? 1.5 : 1) * (0.4 + rnd()) })) // storyline clubs call more often
+      .map(c => ({ c, w: (nationLeagues.includes(c.league) ? (early ? 1.8 : 1.15) : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * ((S.seen || []).includes(c.id) ? 0.3 : 1) * (c.q >= BAL.giantQ ? BAL.giantWeight : 1) * (storyOf(c.id) ? 1.8 : 1) * (legacyOf(c.id) && legacyOf(c.id).k !== 'hated' ? 1.5 : 1) * (aim != null ? Math.exp(-Math.pow((c.q - aim) / BAL.offerSpread, 2) / 2) : 1) * (0.4 + rnd()) })) // storyline clubs call more often
       .sort((a, b) => b.w - a.w).map(x => x.c);
   }
-  function pickClubs(n, lo, hi, exclude, taken = [], maxBase = Infinity) {
-    let pool = candidateClubs(lo, hi, exclude, maxBase).filter(c => !taken.includes(c.id)); let widen = 0;
+  function pickClubs(n, lo, hi, exclude, taken = [], maxBase = Infinity, aim = null) {
+    let pool = candidateClubs(lo, hi, exclude, maxBase, aim).filter(c => !taken.includes(c.id)); let widen = 0;
     // Short of clubs: look further down, and further up too unless offers are capped (straight after a sacking).
-    while (pool.length < n && widen < 30) { widen += 4; pool = candidateClubs(lo - widen, maxBase < Infinity ? hi : hi + widen / 2, exclude, maxBase).filter(c => !taken.includes(c.id)); }
+    while (pool.length < n && widen < 30) { widen += 4; pool = candidateClubs(lo - widen, maxBase < Infinity ? hi : hi + widen / 2, exclude, maxBase, aim).filter(c => !taken.includes(c.id)); }
     // One club per country where possible, so careers travel like real ones do.
     const out = []; const countries = new Set(taken.map(id => D.LEAGUES[club(id).league].c));
     for (const c of pool) { if (out.length >= n) break; const k = D.LEAGUES[c.league].c; if (countries.has(k)) continue; out.push(c); countries.add(k); }
@@ -716,14 +721,14 @@
     return out;
   }
   // Always exactly three options. Staying, retiring and a sabbatical keep their slot; clubs fill the rest.
-  function three(cards, lo, hi, exclude, maxBase = Infinity) {
+  function three(cards, lo, hi, exclude, maxBase = Infinity, aim = null) {
     const keep = cards.filter(c => ['stay', 'retire'].includes(c.type));
     const rest = cards.filter(c => !['stay', 'retire'].includes(c.type));
     const sab = rest.filter(c => c.type === 'sabbatical'); const clubsOnly = rest.filter(c => c.type !== 'sabbatical').sort((x, y) => (y.tag ? 1 : 0) - (x.tag ? 1 : 0));
     let out = [...clubsOnly.slice(0, Math.max(1, 3 - keep.length - sab.length)), ...sab, ...keep].slice(0, 3);
     if (!out.some(c => c.clubId && c.type !== 'stay') && clubsOnly.length) out = [clubsOnly[0], ...out].slice(0, 3);
     const taken = out.filter(c => c.clubId).map(c => c.clubId);
-    while (out.length < 3) { const c = pickClubs(1, lo, hi, exclude, taken, maxBase)[0]; if (!c) break; out.unshift({ type: 'head', clubId: c.id }); taken.push(c.id); }
+    while (out.length < 3) { const c = pickClubs(1, lo, hi, exclude, taken, maxBase, aim)[0]; if (!c) break; out.unshift({ type: 'head', clubId: c.id }); taken.push(c.id); }
     return out;
   }
   // Every career starts differently.
@@ -834,9 +839,10 @@
     let reach = !cold && rnd() < (kind === 'return' ? 0.5 : BAL.reachChance) ? pickClubs(1, r + BAL.reach[0], r + BAL.reach[1], cur, taken)[0] : null;
     if (reach && reach.q >= BAL.giantQ && r < reach.q - BAL.giantGap) reach = null; // giants only call managers close to their level
     if (reach) taken.push(reach.id);
-    const clubs = [...pickClubs(reach ? 1 : 2, lo, hi, cur, taken, cap), ...(reach ? [reach] : [])];
+    const aim = r - (cold ? BAL.offerAim[1] : BAL.offerAim[0]); // just below your name; straight after a sacking, a step further down
+    const clubs = [...pickClubs(reach ? 1 : 2, lo, hi, cur, taken, cap, aim), ...(reach ? [reach] : [])];
     clubs.filter(Boolean).forEach(c => { cards.push({ type: 'head', clubId: c.id }); if (!taken.includes(c.id)) taken.push(c.id); });
-    const extra = () => pickClubs(1, lo - 8, hi, cur, taken, cap)[0];
+    const extra = () => pickClubs(1, lo - 8, hi, cur, taken, cap, aim - 3)[0];
     if (!cold && S.mgr.age < 64 && rnd() < BAL.moneyChance) { const m = moneyOffer(r, taken); if (m) { cards.unshift(m); taken.push(m.clubId); } }
     // Later in a career, a struggling or older manager can take a staff job at a big club, like at the start.
     // Only when out of work: nobody offers a staff job to a manager who has one.
@@ -865,7 +871,7 @@
       return: ['Back on the market', 'A year studying the game has refreshed your reputation.', 'Offers'],
       window: ['Interest from elsewhere', 'Your work got noticed. Take a new challenge or stay put.', 'Offers'],
     };
-    return remember({ kind, title: titles[kind][0], text: titles[kind][1], stamp: titles[kind][2], cards: three(cards, lo, hi, cur, cap) });
+    return remember({ kind, title: titles[kind][0], text: titles[kind][1], stamp: titles[kind][2], cards: three(cards, lo, hi, cur, cap, aim) });
   }
   function eventDecision() {
     if (S.job && S.job.role === 'head' && S.job.trust < 28 && !S.job.ultimatum && rnd() < 0.8) return { kind: 'event', stamp: 'Board memo', event: D.ULTIMATUM };
@@ -2251,7 +2257,14 @@
   function mergeWorld(p) {
     if (!p) return;
     S.custom = { ...(p.custom || {}), ...(S.custom || {}) };
-    Object.entries(p.clubs || {}).forEach(([id, v]) => { const m = S.clubs[id]; if (!m || (v._t || 0) > (m._t || 0) || ((v._t || 0) === (m._t || 0) && S.online.role === 'guest')) S.clubs[id] = v; });
+    // Field by field, the newest change wins; on a tie the host's does, on both screens, so the two worlds stay identical.
+    const guest = S.online.role === 'guest'; const stamp = (o, k) => (o._f && o._f[k] != null ? o._f[k] : o._t || 0);
+    Object.entries(p.clubs || {}).forEach(([id, v]) => {
+      const m = S.clubs[id]; if (!m) { S.clubs[id] = v; return; }
+      const out = { ...m, _f: { ...(m._f || {}) }, _t: Math.max(m._t || 0, v._t || 0) };
+      Object.keys(v).forEach(k => { if (k === '_t' || k === '_f') return; const tv = stamp(v, k), tm = stamp(m, k); if (!(k in m) || tv > tm || (tv === tm && guest)) { out[k] = v[k]; out._f[k] = tv; } });
+      S.clubs[id] = out;
+    });
   }
   async function onlineBeforeSeason() {
     onlineConnect();
