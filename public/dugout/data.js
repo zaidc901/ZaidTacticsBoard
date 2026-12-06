@@ -257,6 +257,24 @@
   const MOVED = {}; // name -> [old league, old quality], so careers started before the move keep their world
   C.forEach(row => { if (MOVES[row[0]]) { MOVED[row[0]] = [row[2], row[3]]; const L = LEAGUES[(row[2] = MOVES[row[0]])]; row[3] = Math.min(Math.max(row[3], L.lo + 2), L.hi - 2); } });
   const CLUBS = C.map(([name, short, league, q, p, s, profile], i) => ({ id: 'c' + i, name, short, league, q, p, s, profile }));
+  // Every style of play gets the same chances: in each league, clubs are taken five at a time by squad
+  // quality and each five holds one squad built for each style (a club keeps its own style where it can).
+  (() => {
+    const styles = Object.keys(PHILOSOPHIES); let turn = 0;
+    // Leagues from the strongest down, so the biggest leagues' biggest clubs each get a different style.
+    Object.keys(LEAGUES).sort((a, b) => LEAGUES[b].hi - LEAGUES[a].hi).forEach((key, li) => {
+      const list = CLUBS.filter(c => c.league === key).sort((a, b) => b.q - a.q);
+      for (let g = 0; g < list.length; g += styles.length) {
+        const group = list.slice(g, g + styles.length);
+        group[0].profile = styles[(li + g / styles.length) % styles.length]; // the group's strongest club rotates through the styles
+        const free = new Set(styles); free.delete(group[0].profile); const left = [];
+        group.slice(1).forEach(c => { if (free.has(c.profile)) free.delete(c.profile); else left.push(c); });
+        const pool = [...free].sort((a, b) => ((styles.indexOf(a) - turn + 50) % styles.length) - ((styles.indexOf(b) - turn + 50) % styles.length));
+        left.forEach(c => { c.profile = pool.shift(); });
+        turn += 1;
+      }
+    });
+  })();
 
   // [code, name, strength, confederation]
   const NATIONS = [
@@ -394,16 +412,23 @@
   );
 
   // Traits: two picked at setup. Effects are read by the engine.
+  // Traits: two are dealt on a wheel at the start of every career. Each is worth about the same over a career.
   const TRAITS = {
-    tactician: { name: 'Tactician', icon: '🧠', desc: 'A small match-strength edge every season.' },
-    motivator: { name: 'Motivator', icon: '🔥', desc: 'Fast starts at every new club, and boards like you.' },
-    youth: { name: 'Youth developer', icon: '🌱', desc: 'Squads improve faster under you.' },
-    media: { name: 'Media darling', icon: '🎙️', desc: '+15% REP from success. Better odds with the press.' },
-    disciplinarian: { name: 'Disciplinarian', icon: '📏', desc: 'Better odds in dressing-room rows. Boards start warier.' },
-    dealer: { name: 'Wheeler-dealer', icon: '🤝', desc: 'Transfer gambles pay off more often and bigger.' },
-    firefighter: { name: 'Firefighter', icon: '🧯', desc: '+2 strength at clubs expected to struggle.' },
-    biggame: { name: 'Big-game coach', icon: '🎯', desc: '+35% chance in cups and continental runs.' },
-    loyalist: { name: 'Loyalist', icon: '🏠', desc: 'Board trust and REP grow the longer you stay.' },
+    tactician: { name: 'Tactician', icon: '🧠', desc: 'A match-strength edge every season, wherever you are.' },
+    motivator: { name: 'Motivator', icon: '🔥', desc: 'Flying starts: big form boost and extra board trust in your first season at every club.' },
+    youth: { name: 'Youth developer', icon: '🌱', desc: 'Your squads get better every season you stay.' },
+    media: { name: 'Media darling', icon: '🎙️', desc: 'More REP from every success, and better odds with the press.' },
+    disciplinarian: { name: 'Disciplinarian', icon: '📏', desc: 'A drilled squad: a little stronger every season. Rows go your way, and setbacks never cost form.' },
+    dealer: { name: 'Wheeler-dealer', icon: '🤝', desc: 'Every new club gets an instant squad upgrade. Better transfer deals and a bigger budget.' },
+    firefighter: { name: 'Firefighter', icon: '🧯', desc: 'A big strength boost at clubs expected to struggle.' },
+    biggame: { name: 'Big-game coach', icon: '🎯', desc: 'Far more cup and continental runs, and an edge in finals.' },
+    loyalist: { name: 'Loyalist', icon: '🏠', desc: 'From your third season at a club, board trust and REP grow every year.' },
+    thickskin: { name: 'Thick skin', icon: '🛡️', desc: 'Bad results cost much less board trust. Hard to sack.' },
+    globetrotter: { name: 'Globetrotter', icon: '🌍', desc: 'Extra strength managing outside your own country.' },
+    homehero: { name: 'Home hero', icon: '🏟️', desc: 'Extra strength managing in your own country, and your nation calls sooner.' },
+    clutch: { name: 'Clutch', icon: '⏱️', desc: 'Title races go your way: you rarely get pipped, and the final day is easier.' },
+    promoter: { name: 'Promotion specialist', icon: '🚀', desc: 'A huge strength boost in leagues with promotion, and double REP for going up.' },
+    networker: { name: 'Networker', icon: '📇', desc: 'Boards trust you from day one, and a sacking never leaves you out in the cold.' },
   };
   // Which events each trait tilts in your favour.
   const TRAIT_EVENTS = { media: ['press', 'doc', 'tv', 'derby', 'leak', 'viral', 'referee', 'pundit', 'audio'], disciplinarian: ['captain', 'star', 'leak', 'contract', 'betting', 'socials', 'brawl', 'bonus'], dealer: ['budget', 'wonderkid', 'star', 'marquee', 'loanarmy', 'takeover', 'agent', 'deadline', 'poach', 'investor'], youth: ['youth', 'injuries', 'wonderkid', 'loanarmy', 'youthcup'], motivator: ['protest', 'derby', 'captain', 'bus', 'drought', 'psych', 'cuprun'] };

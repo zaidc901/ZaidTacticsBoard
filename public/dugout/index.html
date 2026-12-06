@@ -12,12 +12,12 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">
   <link rel="preload" href="fonts/TwemojiCountryFlags.woff2" as="font" type="font/woff2" crossorigin>
   <!-- Bump ?v= on every Dugout change so phones load the new files. -->
-  <link rel="stylesheet" href="styles.css?v=20261229a">
-  <script src="data.js?v=20261229a" defer></script>
-  <script src="squad.js?v=20261229a" defer></script>
-  <script src="art.js?v=20261229a" defer></script>
-  <script src="online.js?v=20261229a" defer></script>
-  <script src="game.js?v=20261229a" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261230a">
+  <script src="data.js?v=20261230a" defer></script>
+  <script src="squad.js?v=20261230a" defer></script>
+  <script src="art.js?v=20261230a" defer></script>
+  <script src="online.js?v=20261230a" defer></script>
+  <script src="game.js?v=20261230a" defer></script>
 </head>
 <body>
   <div class="wrap">
@@ -51,7 +51,7 @@
               <div class="group"><h4>Mode</h4><div class="mode-cards" id="q-mode" role="group" aria-label="Mode"></div></div>
               <details class="look-box"><summary>Customise your look <span class="muted">· optional, random by default</span></summary><div class="look-ed" id="q-look"></div></details>
               <div class="actions"><button class="btn" id="start" type="button">Start career</button><a class="btn ghost" href="../">Back to ZaidTacticsBoard</a></div>
-              <p class="note">Name, nationality and look are random unless you set them. Two traits are dealt at random. Pick or change your formation any time during the career.</p>
+              <p class="note">Name, nationality and look are random unless you set them. Two traits are dealt on a spin of the wheel. Pick or change your formation any time during the career.</p>
             </form>
             <section class="online-box" id="online-box" hidden aria-labelledby="online-h">
               <div class="ob-head"><span class="ob-badge">NEW</span><h4 id="online-h">Play online · 1v1</h4></div>
@@ -68,7 +68,7 @@
           <div class="start-side">
             <div class="hero-card" aria-hidden="true">
               <div class="hero-portrait" id="hero-portrait"></div>
-              <div class="hero-lines"><span>Age 40 to 75 · 55 events</span><span>5 styles · 9 formations · 9 traits</span><span>47 leagues · 650+ clubs · real competitions</span><span id="hero-ach">32 achievements to chase</span></div>
+              <div class="hero-lines"><span>Age 40 to 75 · 55 events</span><span>5 styles · 9 formations · 15 traits</span><span>47 leagues · 650+ clubs · real competitions</span><span id="hero-ach">32 achievements to chase</span></div>
             </div>
             <div class="hof" id="hof"></div>
             <div class="ach-box" id="ach"></div>
@@ -109,7 +109,7 @@
     <h3>How to play</h3>
     <ol>
       <li><b>Pick a mode.</b> Intense plays out every big moment (interviews, team talks, shootouts, tournaments, phone calls and scenes). Simple is a quick sim of decisions and results.</li>
-      <li><b>Set up in seconds.</b> Pick a name, nationality and style. Your nationality decides where your career starts. Your look, two traits and your route into management are dealt at random, and some routes are rare: former translator, data analyst, PE teacher, scout or video-game prodigy.</li>
+      <li><b>Set up in seconds.</b> Pick a name, nationality and style. Your nationality decides where your career starts. Your look and your route into management are dealt at random, and two traits come from a spin of the wheel. Every style and every trait is equally strong. Some routes are rare: former translator, data analyst, PE teacher, scout or video-game prodigy.</li>
       <li><b>Take a job.</b> Offers come from around the world. Each shows squad quality, how well it fits your style and the board's target. Or learn fast as an assistant at a giant.</li>
       <li><b>Make the call.</b> A career runs from 40 to 75. Retire any time from 60, but late health scares can force you out. Events print their odds, and your traits can tilt them.</li>
       <li><b>Watch it play out.</b> After each decision the seasons are simulated: REP, games, wins and trophies count up, and your career table fills in.</li>
@@ -118,7 +118,8 @@
       <li><b>Win the unveiling.</b> Every new head coach job starts with a quick mini-game: contract talks, a press conference or a marquee signing.</li>
       <li><b>Take the penalties.</b> Reach a big final and it goes to a shootout: pick a corner for each kick.</li>
       <li><b>Chase your goals.</b> Every career deals three goals, easy to hard. Completing them boosts your legacy score.</li>
-      <li><b>Change your style.</b> Some events offer a new style of play, such as adapting to the squad you inherited.</li>
+      <li><b>Change your style.</b> Every so often you get the chance to reinvent yourself: stay as you are or become any of the five styles. All five are equally strong, and each new save deals the clubs’ styles out afresh; what matters is how well yours fits the squad.</li>
+      <li><b>Transfer windows.</b> Each summer you get a budget and three targets. Prices follow the size of your club, so saving up is how you afford the marquee signing. If you're in a title race or a relegation fight at Christmas, a January window opens too.</li>
       <li><b>Pick your formation</b> any time. Shapes that suit your style help results.</li>
       <li><b>REP is your reputation right now.</b> Titles, continental nights and promotions send it soaring; relegations, sackings and flops send it falling, and it counts for more in bigger leagues. Your peak REP is kept on your card.</li>
       <li><b>Keep the board happy.</b> Big clubs expect results and sack quickly when you fall short. Miss targets and you may face an ultimatum, or the sack.</li>
