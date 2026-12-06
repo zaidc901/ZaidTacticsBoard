@@ -747,3 +747,16 @@ test('random-world careers finish cleanly and stay about as hard as the default 
   const a = run(false), b = run(true);
   assert.ok(Math.abs(b - a) / a < 0.12, `legacy ${a.toFixed(0)} vs ${b.toFixed(0)}`);
 });
+
+test('the world remembers you: legacies earn statues, and the seed of the week is the same for everyone', () => {
+  const { G } = load();
+  assert.equal(G.weekKey(new Date(2026, 11, 6)), '2026-W49'); assert.equal(G.weekKey(new Date(2026, 11, 7)), '2026-W50');
+  assert.equal(G.weeklySeed('2026-W49'), G.weeklySeed('2026-W49'), 'same week, same seed');
+  assert.notEqual(G.weeklySeed('2026-W49'), G.weeklySeed('2026-W50'), 'a new week, a new world');
+  G.newCareer({ k: 1, phil: 'press', nation: 'ENG', world: 'ALBA-0001' }); const w = G.state.world;
+  const id = Object.keys(G.state.clubs).find(x => G.state.job == null || x !== G.state.job.clubId) || 'mci';
+  w.legacy = { [id]: { k: 'saviour', y: 0, age: 44 } }; w.breaking = [];
+  for (let i = 0; i < 12; i++) G.worldTick();
+  assert.ok(w.legacy[id].statue, 'ten years on, a statue'); assert.ok(w.breaking.some(b => b.shock === 'statue' && b.clubId === id), 'and it makes the news');
+  assert.match(G.storyText({ k: 'legacy', clubId: id })[0], /statue/);
+});

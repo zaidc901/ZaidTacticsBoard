@@ -271,7 +271,16 @@
     ultras:   { icon: '🔥', name: 'Ultras', tone: '#fb923c', fx: 'flare', pat: 1.3 },
     project:  { icon: '🧱', name: 'Rising project', tone: '#10b981', fx: 'ladder', bud: 1.35 },
     faded:    { icon: '🕰️', name: 'Faded giant', tone: '#c084fc', fx: 'ruin', bud: 1.2 },
+    legacy:   { icon: '🗿', name: 'Your legacy', tone: '#d97706', fx: 'statue' },
   };
+  // Your mark on the world: what you did at a club, remembered for the rest of the career. Higher in the list wins.
+  const LEGACY = {
+    cursebreak: ['🐈‍⬛', 'Curse-breaker', 'broke the curse'], saviour: ['🏚️', 'Saviour', 'brought them back from the dead'], architect: ['🧱', 'Architect', 'took them to the top flight'],
+    restored: ['🕰️', 'Restorer', 'made them a giant again'], dynastybreak: ['👑', 'Dynasty-breaker', 'ended the dynasty'], delivered: ['💰', 'Delivered the dream', 'delivered everything the new owners asked for'],
+    escape: ['⛔', 'Great escape', 'kept them up against all odds'], ultrashero: ['🔥', "The ultras' hero", 'won the ultras a trophy'], derbyking: ['⚔️', 'Derby king', 'owned the derby'], champion: ['🏆', 'Champion', 'won them the league'],
+  };
+  const LEG_ORDER = Object.keys(LEGACY);
+  const legacyOf = id => (S && S.world && S.world.legacy ? S.world.legacy[id] || null : null);
   const storyOf = id => (S && S.world && id ? S.world.tags[id] || null : null);
   const worldY = () => (S && S.world ? S.world.y : 0);
   // How the world bends a club's budget this season.
@@ -362,6 +371,7 @@
   function storyText(it) {
     const c = it.clubId ? club(it.clubId) : null; const m = it.mate ? club(it.mate) : null; const Ln = c ? league(c).name : lgName(it.league);
     const nat = it.nat ? nationBy(it.nat) : null;
+    if (it.k === 'legacy') { const l = legacyOf(it.clubId) || {}; const yrs = Math.max(1, worldY() - (l.y || 0)); return [`${c && c.name} unveil a statue of you`, `${yrs} years after you ${(LEGACY[l.k] || LEGACY.champion)[2]}, they have never forgotten. ${fullName()}, in bronze, outside the ground.`, 'Go back there one day and the board starts with +15 trust.']; }
     if (it.shock === 'scandal') return [`${c && c.name} thrown out`, `Relegated by the league after a match-fixing scandal. They start again in the ${Ln}.`, 'Win promotion within two seasons: +5 REP. Miss it and the board turns on you.'];
     if (it.shock === 'sold') return [`${c && c.name} sell their wonderkid`, 'A world-record fee. The boy is gone.', 'The squad drops now, but the budget there is ×1.4 from here on.'];
     if (it.shock === 'yours') return [`${c && c.name} have been bought`, 'Your club has new owners. They want the top four within three years, and they will not wait.', 'Budget ×1.6 from now on, but the board loses patience fast. Deliver, or you are out.'];
@@ -408,6 +418,10 @@
       if (t.k === 'wonderkid' && !t.sold && y >= t.from + t.sellAt) { t.sold = true; addBase(id, -3.5); w.breaking.push({ k: 'wonderkid', clubId: id, shock: 'sold' }); } // the big sale
     });
     w.shocks.filter(s => s.at === y && !s.done).forEach(s => { s.done = true; const it = fireShock(s.kind, r); if (it) { w.items.push(it); w.breaking.push(it); } });
+    // Ten years on, a club you made history at puts up a statue (two at most in a career).
+    const legs = Object.entries(w.legacy || {}).filter(([id, l]) => l.k !== 'hated' && clubBase(id) && !(S.job && S.job.clubId === id));
+    const due = legs.filter(([, l]) => l.statue).length < 2 && legs.find(([id, l]) => !l.statue && y - l.y >= 10 && (l.k !== 'champion' || S.trophies.filter(t => t.clubId === id).length >= 3)); if (due) { due[1].statue = true; w.breaking.push({ k: 'legacy', clubId: due[0], shock: 'statue' }); }
+    if (legs.length && r() < 0.3) { const [id, l] = legs[Math.floor(r() * legs.length)]; return l.statue ? `Fans still leave scarves at your statue outside ${club(id).name}.` : `At ${club(id).name} they still sing your name.`; }
     // One line of news from around the world.
     const others = Object.entries(w.tags).filter(([id, t]) => !(S.job && S.job.clubId === id) && t.k !== 'derby' && clubBase(id));
     if (!others.length) return null;
@@ -443,7 +457,7 @@
     return null;
   }
   // What a storyline does to your season: REP and board trust, on top of the normal verdict.
-  function worldSeason(c, L, rank, tags, job, eff) {
+  function worldSeason(c, L, rank, tags, job, eff, won = []) {
     const out = { rep: 0, trust: 0, tags: [] }; const w = S.world; if (!w) return out;
     const t = storyOf(c.id); const sn = job.seasons || 0;
     if (t) {
@@ -451,17 +465,31 @@
       else if (t.k === 'fallen' && sn === 1 && !tags.includes('up')) out.trust -= 15;
       if (t.k === 'sleeping' && tags.includes('up')) out.rep += 3;
       if (t.k === 'cursed' && rank === 1 && L.top && !t.broken) { t.broken = true; out.rep += 6; out.trust += 15; out.tags.push('cursebreak'); }
-      if (t.k === 'ultras') { if (rank <= 4) out.trust += 8; else if (rank > L.size / 2) { out.trust -= 10; out.tags.push('ultrasangry'); } }
-      if (t.k === 'project' && tags.includes('up')) { out.rep += 3; out.tags.push('projectup'); }
+      if (t.k === 'ultras') {
+        // The ultras remember: every trophy buys you one bad season (two at most), and they never forget a manager they turned on twice.
+        if (won.length) { t.credit = Math.min(2, (t.credit || 0) + 1); out.trust += 6; out.tags.push('ultrashero'); }
+        if (rank <= 4) out.trust += 8;
+        else if (rank > L.size / 2) {
+          if (t.credit > 0) { t.credit -= 1; out.trust += 4; out.nopat = true; out.tags.push('ultrasback'); }
+          else { out.trust -= 10; out.tags.push('ultrasangry'); t.angry = (t.angry || 0) + 1; }
+        }
+      }
+      if (t.k === 'project' && tags.includes('up')) { out.rep += 3; out.tags.push('projectup'); if (L.up && D.LEAGUES[L.up] && D.LEAGUES[L.up].top) out.tags.push('architect'); }
       if (t.k === 'faded' && L.top && rank <= 4 && sn <= 2 && !t.done) { t.done = true; out.rep += 4; out.trust += 10; out.tags.push('restored'); }
-      if (t.k === 'takeover' && sn >= 2 && worldY() - t.from >= 2) { if (L.top ? rank > 4 : !tags.includes('up')) out.trust -= 20; else out.rep += 2; }
+      if (t.k === 'takeover' && sn >= 2 && worldY() - t.from >= 2) { if (L.top ? rank > 4 : !tags.includes('up')) out.trust -= 20; else { out.rep += 2; if (!t.delivered) { t.delivered = true; out.tags.push('delivered'); } } }
       if (t.k === 'deduction' && worldY() === t.from && L.down && !tags.includes('down')) { out.rep += 3; out.trust += 10; out.tags.push('escape'); }
       if (t.k === 'derby' && t.mate && club(t.mate).league === c.league) {
         const theirs = club(t.mate).q + gauss() * BAL.rivalNoise;
-        if (eff > theirs) { out.rep += 1.5; out.trust += 6; out.tags.push('derbywin'); } else { out.trust -= 6; out.tags.push('derbyloss'); }
+        if (eff > theirs) { out.rep += 1.5; out.trust += 6; out.tags.push('derbywin'); t.wins = (t.wins || 0) + 1; if (t.wins === 3) out.tags.push('derbyking'); } else { out.trust -= 6; out.tags.push('derbyloss'); }
       }
     }
     if (rank === 1) { const dyn = Object.entries(w.tags).find(([id, x]) => x.k === 'dynasty' && id !== c.id && club(id).league === c.league); if (dyn) { out.rep += 3; out.tags.push('dynastybreak'); } }
+    // Write it into the world's memory: the best thing you did at each club.
+    w.legacy = w.legacy || {};
+    const got = [...out.tags, ...(won.some(x => x.type === 'league') ? ['champion'] : [])].filter(k => LEGACY[k]).sort((a, b) => LEG_ORDER.indexOf(a) - LEG_ORDER.indexOf(b))[0];
+    const had = w.legacy[c.id];
+    if (got && (!had || had.k === 'hated' || LEG_ORDER.indexOf(got) < LEG_ORDER.indexOf(had.k))) w.legacy[c.id] = { k: got, y: w.y, age: S.mgr.age, ...(had && had.statue ? { statue: true } : {}) };
+    else if (!had && t && t.k === 'ultras' && t.angry >= 2) w.legacy[c.id] = { k: 'hated', y: w.y };
     return out;
   }
   // Leagues are played against the real clubs in them. Where fewer clubs are listed than the league
@@ -565,6 +593,12 @@
     st.d25 = true; return st;
   }
   let evenStart = false; // set while building an online career
+  // Seed of the week: the same world for everyone, Monday to Sunday, one attempt each.
+  const WEEKLY_KEY = 'dugout:weekly-v1';
+  function weekKey(d = new Date()) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return `${t.getUTCFullYear()}-W${String(Math.ceil(((t - y0) / 864e5 + 1) / 7)).padStart(2, '0')}`; }
+  const weeklySeed = (k = weekKey()) => worldCode(seeded('weekly|' + k));
+  const weeklyRec = () => { const r = store.get(WEEKLY_KEY); return r && r.key === weekKey() ? r : null; };
+  const weeklyDaysLeft = () => 8 - (new Date().getDay() || 7);
   let worldNext; // online: the shared world (a seed both players build from), or null for the default world
   function newCareer(spec) {
     const bg = D.BACKGROUNDS[spec.bg] || D.BACKGROUNDS.journeyman;
@@ -622,7 +656,7 @@
     const homeK = homeCountries(); const early = S.mgr.age < 48;
     const nationLeagues = Object.entries(D.LEAGUES).filter(([, L]) => homeK.includes(L.c)).map(([k]) => k);
     return D.CLUBS.filter(b => b.q <= maxBase).map(c => club(c.id)).filter(c => c.id !== exclude && c.q >= lo && c.q <= hi)
-      .map(c => ({ c, w: (nationLeagues.includes(c.league) ? (early ? 1.8 : 1.15) : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * ((S.seen || []).includes(c.id) ? 0.3 : 1) * (c.q >= BAL.giantQ ? BAL.giantWeight : 1) * (storyOf(c.id) ? 1.8 : 1) * (0.4 + rnd()) })) // storyline clubs call more often
+      .map(c => ({ c, w: (nationLeagues.includes(c.league) ? (early ? 1.8 : 1.15) : 1) * (c.profile === S.mgr.phil ? 1.2 : 1) * ((S.seen || []).includes(c.id) ? 0.3 : 1) * (c.q >= BAL.giantQ ? BAL.giantWeight : 1) * (storyOf(c.id) ? 1.8 : 1) * (legacyOf(c.id) && legacyOf(c.id).k !== 'hated' ? 1.5 : 1) * (0.4 + rnd()) })) // storyline clubs call more often
       .sort((a, b) => b.w - a.w).map(x => x.c);
   }
   function pickClubs(n, lo, hi, exclude, taken = [], maxBase = Infinity) {
@@ -1173,7 +1207,7 @@
       if (has('loyalist') && job.seasons >= 2) up += BAL.trait.loyalist;
       dRep = softGain(up) + down;
     }
-    const WS = !assistant && S.world ? worldSeason(c, L, rank, tags, job, eff) : null; // the world's storylines judge your season too
+    const WS = !assistant && S.world ? worldSeason(c, L, rank, tags, job, eff, won) : null; // the world's storylines judge your season too
     if (WS) { dRep += WS.rep; WS.tags.forEach(t => tags.push(t)); }
     if (S.mgr.age >= BAL.fadeAge) dRep -= BAL.fade * (1 + (S.mgr.age - BAL.fadeAge) / 5); // the game moves on
     S.mgr.rep = clamp(Math.round((S.mgr.rep + dRep) * 10) / 10, Math.max(20, S.mgr.peak - BAL.repFloor), 99); // a big name never falls all the way
@@ -1191,7 +1225,7 @@
       job.trust += (gradeTrust < 0 ? gradeTrust * (1 + pressure) : gradeTrust) - (job.badRun >= 2 ? BAL.badRunCost * job.badRun : 0);
       job.trust += won.reduce((a, t) => a + ({ league: 28, cup: 10, continental: 32, shield: 14, playoff: 6 }[t.type] || 0), 0) + (tags.includes('up') ? 25 : 0) - (tags.includes('down') ? 45 : 0) - (miss > 1 ? miss * BAL.missCost * pressure : 0) + (has('loyalist') && job.seasons >= 2 ? 4 : 0);
       if (has('thickskin') && job.trust < before) job.trust = before - (before - job.trust) * (1 - BAL.trait.thickskin);
-      if (WS) { const st = storyOf(c.id); const pat = st && STORY[st.k].pat || 1; if (job.trust < before) job.trust = before - (before - job.trust) * pat; job.trust += WS.trust; }
+      if (WS) { const st = storyOf(c.id); const pat = WS.nopat ? 1 : st && STORY[st.k].pat || 1; if (job.trust < before) job.trust = before - (before - job.trust) * pat; job.trust += WS.trust; }
       if (job.ultimatum) {
         job.ultimatum = false;
         if (rank <= exp + 0.5 || won.length) { job.trust = Math.max(job.trust, 38); tags.push('saved'); } else { sacked = true; tags.push('ultfail'); }
@@ -1633,6 +1667,7 @@
   function finishCareer() {
     checkAchievements();
     const lg = legacy(); S.legacy = lg;
+    if (S.weekly) { const rec = store.get(WEEKLY_KEY); if (rec && rec.key === S.weekly && rec.score == null) store.set(WEEKLY_KEY, { ...rec, score: lg.score, title: lg.title, peak: Math.round(S.mgr.peak), trophies: S.trophies.length }); }
     const hof = store.get(HOF_KEY) || [];
     hof.unshift({ name: fullName(), nation: S.mgr.nation, peak: Math.round(S.mgr.peak), trophies: S.trophies.length, P: S.totals.P, W: S.totals.W, at: Date.now(), score: lg.score, title: lg.title, look: S.mgr.look });
     store.set(HOF_KEY, hof.sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 10));
@@ -1685,6 +1720,7 @@
     if (S.rival && S.rival.clubId === clubId && role === 'head' && !S.rival.brother) { S.rival.role = 'head'; S.rival.clubId = rivalClub(S.rival, S.rival.rep - 3); rivalJoin(S.rival, S.rival.clubId, S.mgr.age); S.rival.news = `You replaced ${S.rival.name} at ${club(clubId).name}.`; }
     const c = club(clubId); const bg = D.BACKGROUNDS[S.mgr.bg];
     S.job = { clubId, role, owner: !!card.owner, trust: card.trust || (62 + bg.trust - (c.q > S.mgr.rep + 4 ? 8 : 0) + (has('motivator') ? 6 : 0) + (has('networker') ? BAL.trait.networker : 0)), sacked: false, seasons: 0, pay: card.pay || 1, since: Date.now() };
+    { const lg0 = legacyOf(clubId); if (lg0 && role === 'head') S.job.trust = lg0.k === 'hated' ? S.job.trust - 10 : Math.min(95, S.job.trust + 15); } // they remember you
     if (role === 'head' && has('dealer')) setClub(clubId, { q: clamp(c.q + BAL.trait.dealer, 35, 95) }); // a wheeler-dealer's first window
     if (card.pay > 1) S.flags.bigmoney = true;
     if (card.owner && S.origin === 'founder' && !S.online && !(S.rival && S.rival.brother)) makeBrother(c);
@@ -1859,8 +1895,11 @@
     const sel = $('#q-nation');
     if (!sel.options.length) { sel.append(h('option', { value: 'random' }, '🎲 Random')); [...D.NATIONS].sort((a, b) => a.name.localeCompare(b.name)).forEach(n => sel.append(h('option', { value: n.code }, n.name))); }
     const modes = $('#q-mode'); modes.replaceChildren(...Object.entries(MODES).map(([k, [name, desc]]) => h('button', { type: 'button', class: 'mode-card' + (quick.mode === k ? ' on' : ''), 'aria-pressed': String(quick.mode === k), onclick: () => { quick.mode = k; renderQuick(); } }, h('b', {}, name), h('span', {}, desc))));
-    const WORLDS = { default: ['Default world', 'The football world as it is: the same clubs at the top every time.'], random: ['Random world 🎲', 'A fresh world every save: fallen giants, takeovers, crises, booming leagues. Revealed in a briefing before your first job.'] };
-    const wbox = $('#q-world'); if (wbox) { wbox.replaceChildren(...Object.entries(WORLDS).map(([k, [name, desc]]) => h('button', { type: 'button', class: 'mode-card' + (quick.world === k ? ' on' : ''), 'aria-pressed': String(quick.world === k), onclick: () => { quick.world = k; renderQuick(); } }, h('b', {}, name), h('span', {}, desc))));
+    const wk = weeklyRec(); const dl = weeklyDaysLeft(); const left = `A new world in ${dl} day${dl === 1 ? '' : 's'}.`;
+    if (wk && quick.world === 'weekly') quick.world = 'default';
+    const WORLDS = { default: ['Default world', 'The football world as it is: the same clubs at the top every time.'], random: ['Random world 🎲', 'A fresh world every save: fallen giants, takeovers, crises, booming leagues. Revealed in a briefing before your first job.'],
+      weekly: ['Seed of the week 📅', wk ? (wk.score != null ? `Played: legacy ${wk.score}, ${wk.title}. ${left}` : (() => { const sv = (S && S.weekly ? S : store.get(SAVE_KEY)) || {}; return sv.weekly === wk.key && !sv.done ? `Your one go this week is in progress: resume it above. ${left}` : `Used: your one go this week is gone. ${left}`; })()) : `World ${weeklySeed()}. The same world for everyone this week. One attempt only, so make it count.`] };
+    const wbox = $('#q-world'); if (wbox) { wbox.replaceChildren(...Object.entries(WORLDS).map(([k, [name, desc]]) => { const used = k === 'weekly' && !!wk; return h('button', { type: 'button', class: 'mode-card' + (quick.world === k ? ' on' : '') + (used ? ' used' : ''), 'aria-pressed': String(quick.world === k), disabled: used ? '' : null, onclick: () => { if (used) return; quick.world = k; renderQuick(); } }, h('b', {}, name), h('span', {}, desc)); }));
       $('#q-seed-wrap').hidden = quick.world !== 'random'; $('#q-seed').value = quick.seed || ''; }
     renderLookEditor();
     sel.value = quick.nation; $('#q-name').value = quick.name;
@@ -1889,8 +1928,11 @@
     const formation = boardFormation() || pick(D.PHILOSOPHIES[phil].likes);
     store.set(QUICK_KEY, { name: quick.name, nation: quick.nation, phil, mode: quick.mode, k: quick.k, look: quick.look, world: quick.world });
     const nation = quick.nation === 'random' ? pick(D.NATIONS).code : quick.nation;
+    const weekly = worldNext === undefined && quick.world === 'weekly' && !weeklyRec() ? weekKey() : null;
+    if (weekly) store.set(WEEKLY_KEY, { key: weekly, seed: weeklySeed(weekly) }); // the one go is spent the moment it starts
     newCareer({ first, last, nation, phil, formation, tactics: { ...D.IDEAL[phil] }, traits, look: quick.look ? { ...quick.look } : randomLook(), bg: 'journeyman', age: START_AGE, k: quick.k, mode: quick.mode, pace: quick.k === 1 ? 'intense' : 'normal',
-      world: worldNext !== undefined ? worldNext : quick.world === 'random' ? normSeed(quick.seed) || worldCode() : null });
+      world: worldNext !== undefined ? worldNext : weekly ? weeklySeed(weekly) : quick.world === 'random' ? normSeed(quick.seed) || worldCode() : null });
+    if (weekly) S.weekly = weekly;
     S.wheelDue = true; save();
     if (noShow === true) return;
     show('s-career'); renderAll();
@@ -1967,7 +2009,7 @@
         h('div', { class: 'mc-id' },
           h('div', { class: 'pills' }, natPill(nat), h('span', { class: 'pill phil' }, D.PHILOSOPHIES[m.phil].name), h('span', { class: 'pill' }, m.formation), m.traits.map(tr => h('span', { class: 'pill pill-trait', tabindex: '0', 'data-tip': D.TRAITS[tr].name + ': ' + D.TRAITS[tr].desc, 'aria-label': D.TRAITS[tr].name + ': ' + D.TRAITS[tr].desc }, D.TRAITS[tr].icon))),
           h('b', { class: 'mc-name' }, fullName()),
-          h('div', { class: 'mc-club' }, c ? shield(c, 22) : null, h('span', {}, c ? c.name : roleName()), c ? storyChip(c.id, true) : null, c ? leagueEl(c.league, 16) : null, c ? h('small', {}, roleName()) : null),
+          h('div', { class: 'mc-club' }, c ? shield(c, 22) : null, h('span', {}, c ? c.name : roleName()), c ? storyChip(c.id, true) : null, c ? legacyChip(c.id, true) : null, c ? leagueEl(c.league, 16) : null, c ? h('small', {}, roleName()) : null),
           S.nt ? h('div', { class: 'mc-club mc-nt' }, h('span', { class: 'flag' }, A.flag(S.nt.code)), h('span', {}, nationBy(S.nt.code).name), h('small', {}, (() => { const nx = nextTourney(S.nt.code); return `${nx.in ? 'Next' : 'This summer'}: ${nx.name}${nx.in ? ' · next season' : ''}`; })())) : null),
         h('div', { class: 'mc-side' }, h('small', {}, 'Age'), h('b', { 'data-k': 'age' }, FMT.age(v.age)), h('small', {}, 'Peak'), h('b', { class: 'peak', title: 'Highest REP of your career' }, String(Math.round(m.peak))), h('small', {}, 'Wage'), h('b', { 'data-k': 'wage', class: 'wage' }, FMT.wage(v.wage)))),
       h('div', { class: 'mc-stats strip' }, statEl('games', 'Games', FMT.games(v.games)), statEl('wins', 'Wins', FMT.wins(v.wins)), statEl('winp', 'Win %', winPct(v)),
@@ -2567,7 +2609,7 @@
   async function onlineCreate() {
     if (!NET()) return;
     try {
-      const seed = Math.random().toString(36).slice(2, 10); const world = quick.world === 'random' ? normSeed(quick.seed) || worldCode(seeded('wc|' + seed)) : '';
+      const seed = Math.random().toString(36).slice(2, 10); const world = quick.world === 'random' ? normSeed(quick.seed) || worldCode(seeded('wc|' + seed)) : quick.world === 'weekly' ? worldCode(seeded('wc|' + seed)) : '';
       onlineNewCareer(world);
       const asst = ((S.pending && S.pending.cards) || []).find(c => c.type === 'assistant');
       const code = await NET().create({ seed, asst: asst ? asst.clubId : '', world });
@@ -2687,7 +2729,7 @@
     const lastG = (r.table || []).slice(-1)[0];
     const notes = [];
     if (r.rival) notes.push(h('div', { class: 'rnote rival' + (r.h2h ? ' ' + r.h2h : '') }, h('span', { class: 'note-ico' }, '⚔️'), h('div', {}, h('small', {}, 'Your rival'), h('span', {}, r.rival))));
-    const wt = (r.tags || []).map(t => ({ saviour: '🏚️ Promoted within two seasons: the fallen giant is back. +5 REP.', escape: '⛔ Survived the points deduction. +3 REP.', derbywin: '⚔️ Finished above your derby rivals.', derbyloss: '⚔️ Your derby rivals finished above you. The board is not happy.', dynastybreak: '👑 You broke the dynasty. +3 REP.', cursebreak: '🐈‍⬛ You broke the curse: the title at last. +6 REP.', ultrasangry: '🔥 The ultras turned on you. The board noticed.', projectup: '🧱 Promoted: the project is on schedule. +3 REP.', restored: '🕰️ Top four: the faded giant is back. +4 REP.' })[t]).filter(Boolean);
+    const wt = (r.tags || []).map(t => ({ saviour: '🏚️ Promoted within two seasons: the fallen giant is back. +5 REP.', escape: '⛔ Survived the points deduction. +3 REP.', derbywin: '⚔️ Finished above your derby rivals.', derbyloss: '⚔️ Your derby rivals finished above you. The board is not happy.', dynastybreak: '👑 You broke the dynasty. +3 REP.', cursebreak: '🐈‍⬛ You broke the curse: the title at last. +6 REP.', ultrasangry: '🔥 The ultras turned on you. The board noticed.', projectup: '🧱 Promoted: the project is on schedule. +3 REP.', restored: '🕰️ Top four: the faded giant is back. +4 REP.', ultrashero: '🔥 A trophy for the ultras. They will remember this.', ultrasback: '🔥 Bottom half, but the ultras remember the trophy. They back you, and the board holds fire.', derbyking: '⚔️ Three derby wins: you own this city now.', architect: '🧱 The project reaches the top flight. Your name is on it.', delivered: '💰 The owners got what they paid for.' })[t]).filter(Boolean);
     if (r.world || wt.length) notes.push(h('div', { class: 'rnote world' }, h('span', { class: 'note-ico' }, '🌍'), h('div', {}, h('small', {}, 'Around the world'), ...wt.map(x => h('span', { style: 'display:block' }, x)), r.world ? h('span', { class: 'muted', style: 'display:block' }, r.world) : null)));
     box.append(...[h('small', {}, `Season report · age ${r.age}${r.seasons > 1 ? '–' + (r.age + r.seasons - 1) : ''}`), h('p', { class: 'headline' }, r.headline), ...lines, lastG && lastG.grade && !r.sabbatical ? h('p', { class: 'mood ' + gradeTone(lastG.grade) }, boardMood(lastG.grade)) : null, notes.length ? h('div', { class: 'rnotes' }, notes) : null].filter(Boolean));
   }
@@ -2765,6 +2807,12 @@
     const [, , you] = storyText({ k: t.k, clubId: id, mate: t.mate });
     return h('span', { class: 'story-chip' + (small ? ' sm' : ''), style: `--tone:${st.tone}`, tabindex: '0', 'data-tip': `${st.name}: ${you}` }, h('i', {}, st.icon), small ? null : h('b', {}, st.name));
   }
+  function legacyChip(id, small) {
+    const l = legacyOf(id); if (!l) return null;
+    const hated = l.k === 'hated'; const [ico, nm] = hated ? ['😡', 'The ultras hate you'] : LEGACY[l.k];
+    const tip = hated ? 'They have not forgiven you. The board starts with −10 trust if you go back.' : `Your legacy: ${nm}${l.statue ? ', with a statue outside the ground' : ''}. They still sing your name: the board starts with +15 trust if you go back.`;
+    return h('span', { class: 'story-chip legacy-chip' + (hated ? ' hated' : '') + (small ? ' sm' : ''), style: `--tone:${hated ? '#ef4444' : '#d97706'}`, tabindex: '0', 'data-tip': tip }, h('i', {}, l.statue ? '🗿' : ico), small ? null : h('b', {}, nm));
+  }
   function offerTile(card, i) {
     if (card.type === 'retire') return h('button', { class: 'option tile-opt special', onclick: () => choose(i) }, h('span', { class: 'big-ico' }, '🪑'), h('small', {}, 'Walk away'), h('b', {}, 'Retire'), h('span', { class: 'muted' }, 'End your career'));
     if (card.type === 'sabbatical') return h('button', { class: 'option tile-opt special', onclick: () => choose(i) }, h('span', { class: 'big-ico' }, '🌴'), h('small', {}, 'One year out'), h('b', {}, 'Sabbatical'), h('span', { class: 'muted' }, 'Rebuild your REP'));
@@ -2775,7 +2823,7 @@
     const dream = card.type === 'head' && c.q >= 85 && !card.tag;
     return h('button', { class: 'option tile-opt' + (card.type === 'stay' ? ' stay' : '') + (dream ? ' dream' : '') + (card.tag ? ' tagged' : ''), style: `--club:${c.p};--club2:${c.s}`, onclick: () => choose(i) },
       dream ? h('span', { class: 'dream-tag' }, '★ Dream job') : card.tag ? h('span', { class: 'dream-tag special-tag' }, card.tag) : null,
-      storyOf(c.id) ? storyChip(c.id) : null,
+      storyOf(c.id) || legacyOf(c.id) ? h('span', { class: 'chip-stack' }, storyChip(c.id), legacyChip(c.id)) : null,
       shield(c, 50), h('small', {}, verb), h('b', {}, c.name), h('span', { class: 'lg-line' }, leagueEl(c.league, 18), h('span', {}, L.name), h('span', { class: 'flag' }, A.flag(L.c))),
       offerChips(card, c, asst), asst ? null : pcList(prosCons(card, c)));
   }
@@ -2819,6 +2867,7 @@
       case 'ladder': fxHtml = `<div class="wx-steps">${'<i></i>'.repeat(5)}</div>${parts(8, '⬆', 'wx-rise')}`; break;
       case 'ruin': fxHtml = `<div class="wx-web l">🕸️</div><div class="wx-web r">🕸️</div><div class="wx-clock">🕰️</div>`; break;
       case 'gavel': fxHtml = `<div class="wx-gavel">🔨</div><div class="wx-stamp">RELEGATED</div>`; break;
+      case 'statue': core = `${crest(it.clubId, 'side')}<div class="wx-bronze"><div class="wx-bust">${portraitSvg(S.mgr.look, '#78350f')}</div><i class="wx-plinth">${fullName()}</i><div class="wx-cloth"></div></div>`; fxHtml = `<div class="wx-spot"></div>${parts(16, ['🎉', '✨', '🎊'], 'wx-pop')}`; break;
       case 'sold': fxHtml = `<div class="wx-stamp green">SOLD</div>${parts(14, ['💰', '🪙', '💶'])}`; break;
     }
     return `<div class="wx-scene fx-${fx}" style="--tone:${st.tone || '#14b8a6'}"><div class="wx-rays"></div>${core}${fxHtml}</div>`;
@@ -2826,7 +2875,7 @@
   function worldIntro(breaking) {
     const w = S && S.world; if (!w || document.querySelector('.wx-ov')) return;
     const items = breaking ? (w.breaking || []).slice() : w.items.slice(); if (!items.length) { S.worldDue = false; save(); return; }
-    const SHOCK = { homecoming: '📞 Your old club', takeover: 'Takeover', collapse: 'Collapse', hype: 'Boom', scandal: 'Scandal', wonder: 'New star', deduction: 'Punished', yours: 'Your club', exodus: 'Exodus', sold: 'Sold' };
+    const SHOCK = { homecoming: '📞 Your old club', takeover: 'Takeover', collapse: 'Collapse', hype: 'Boom', scandal: 'Scandal', wonder: 'New star', deduction: 'Punished', yours: 'Your club', exodus: 'Exodus', sold: 'Sold', statue: 'Tribute' };
     const slides = breaking ? items : ['intro', ...items, 'outro'];
     const tickerTxt = items.map(it => storyText(it)[0]).join('   •   ');
     const bars = h('div', { class: 'wx-bars' }, slides.map(() => h('i', {}, h('b'))));
@@ -2851,7 +2900,7 @@
       [...bars.children].forEach((b, j) => { b.className = j < i ? 'done' : j === i ? 'on' : ''; });
       let card;
       if (sl === 'intro') {
-        card = h('div', { class: 'wx-card wx-intro' }, h('div', { class: 'wx-globe-big' }, '🌍'), h('small', {}, 'Season 2026/27 · special report'), h('h1', {}, ...'THE STATE OF FOOTBALL'.split(' ').map((wd, j) => h('span', { style: `--d:${0.15 + j * 0.18}s` }, wd + ' '))),
+        card = h('div', { class: 'wx-card wx-intro' }, h('div', { class: 'wx-globe-big' }, '🌍'), h('small', {}, S.weekly ? `Seed of the week · ${S.weekly}` : 'Season 2026/27 · special report'), h('h1', {}, ...'THE STATE OF FOOTBALL'.split(' ').map((wd, j) => h('span', { style: `--d:${0.15 + j * 0.18}s` }, wd + ' '))),
           h('p', { class: 'wx-name' }, w.name), h('p', { class: 'wx-sub' }, `${items.length} stories that change everything in this world. Watch closely: they decide which jobs are worth taking.`));
         bars.children[i].style.setProperty('--dur', DUR.intro + 'ms');
       } else if (sl === 'outro') {
@@ -4551,6 +4600,15 @@
   function toast(id) { const a = D.ACHIEVEMENTS.find(x => x.id === id); const at = S && S.achAt && S.achAt[id]; if (a) showToast('★', 'Achievement unlocked' + (at ? ` · season ${Math.max(1, at.season)}` : ''), a.name); }
 
   // ---------- Summary ----------
+  // Your mark on the world: every club that remembers you, and why.
+  function worldMarkEl() {
+    const L = S.world && S.world.legacy; const list = L ? Object.entries(L).filter(([id]) => clubBase(id)) : [];
+    if (!list.length) return null;
+    list.sort(([, a], [, b]) => (a.k === 'hated') - (b.k === 'hated') || LEG_ORDER.indexOf(a.k) - LEG_ORDER.indexOf(b.k));
+    return h('section', { class: 'sx-card sx-mark' }, h('div', { class: 'sx-head' }, h('b', {}, 'Your mark on the world'), h('small', {}, `${list.filter(([, l]) => l.k !== 'hated').length} club${list.length === 1 ? '' : 's'} remember you`)),
+      h('div', { class: 'mark-list' }, list.map(([id, l]) => { const c = club(id); const hated = l.k === 'hated'; const [ico, nm, what] = hated ? ['😡', 'The ultras hate you', 'turned the ultras against you'] : LEGACY[l.k];
+        return h('div', { class: 'mark-row' + (hated ? ' hated' : '') }, shield(c, 34), h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, `You ${what}${l.age ? `, age ${l.age}` : ''}.`)), h('span', { class: 'mark-tag' }, (l.statue ? '🗿 ' : ico + ' ') + nm + (l.statue ? ' · statue' : ''))); })));
+  }
   function showSummary() {
     show('s-summary');
     if (S.online && ONL.room && otherProfile()) adoptRival(otherProfile()); // the other player's latest career
@@ -4606,7 +4664,7 @@
       h('section', { class: 'sx-hero', style: `--club:${heroColor(best)}` },
         h('div', { class: 'sx-hero-main' },
           portrait(m.look, best ? best.p : '#1e3a8a', 'lg'),
-          h('div', { class: 'sx-id' }, h('small', { class: 'eyebrow' }, `Career complete · age ${m.startAge || 40}–${m.age}${S.world ? ` · World ${S.world.seed}` : ''}`), h('h2', {}, fullName()),
+          h('div', { class: 'sx-id' }, h('small', { class: 'eyebrow' }, `Career complete · age ${m.startAge || 40}–${m.age}${S.weekly ? ` · Seed of the week ${S.weekly}` : S.world ? ` · World ${S.world.seed}` : ''}`), h('h2', {}, fullName()),
             h('div', { class: 'sx-title' }, lg.title), h('p', { class: 'sx-blurb' }, lg.blurb),
             h('div', { class: 'pills' }, natPill(nat), h('span', { class: 'pill phil' }, D.PHILOSOPHIES[m.phil].name), h('span', { class: 'pill' }, m.formation), ORIGIN_INFO[S.origin] ? h('span', { class: 'pill' }, ORIGIN_INFO[S.origin][0] + ' ' + ORIGIN_INFO[S.origin][1]) : null,
               ...(lg.also || []).map(x => h('span', { class: 'pill also-pill' }, x)))),
@@ -4621,6 +4679,7 @@
         h('section', { class: 'sx-card sx-cabinet them' }, h('div', { class: 'sx-head' }, h('b', {}, `${rnm}'s trophy cabinet`), h('small', {}, `${R.trophies.length} troph${R.trophies.length === 1 ? 'y' : 'ies'} · ${(X.awards || []).length} award${(X.awards || []).length === 1 ? '' : 's'}`)), shelf(R.trophies, X.awards || [], `${rnm}'s cabinet stayed empty.`)))
       : h('section', { class: 'sx-card sx-cabinet' }, h('div', { class: 'sx-head' }, h('b', {}, 'Trophy cabinet'), h('small', {}, `${S.trophies.length} troph${S.trophies.length === 1 ? "y" : "ies"} · ${S.awards.length} award${S.awards.length === 1 ? "" : "s"}`)),
         shelf(S.trophies, S.awards, 'The cabinet stayed empty. There is always next career.')),
+      worldMarkEl(),
       h('div', { class: 'sx-grid' + (R && !duel ? '' : ' solo') }, h('div', { class: 'sx-col' },
         h('section', { class: 'sx-card' }, h('div', { class: 'sx-head' }, h('b', {}, 'REP through the years'), R ? h('small', { class: 'sx-legend' }, h('i', { class: 'me' }), 'You', h('i', { class: 'rv' }), R.name) : null), repChart()),
         h('section', { class: 'sx-card' }, h('div', { class: 'sx-head' }, h('b', {}, 'International career')),
@@ -4759,9 +4818,9 @@
       x.fillStyle = '#94a3b8'; x.font = font(700, 15); x.textAlign = 'center'; x.fillText(String(path[i].from), cx, 1298); x.textAlign = 'left'; }
     // Footer
     x.fillStyle = '#ffffff12'; x.fillRect(0, H - 36, W, 36);
-    x.fillStyle = '#94a3b8'; x.font = font(700, 17); x.fillText('zaidtacticsboard.com/dugout' + (S.world ? ` · World ${S.world.seed}` : ''), 64, H - 12);
+    x.fillStyle = '#94a3b8'; x.font = font(700, 17); x.fillText('zaidtacticsboard.com/dugout' + (S.weekly ? ` · Seed of the week ${S.weekly}` : S.world ? ` · World ${S.world.seed}` : ''), 64, H - 12);
     x.textAlign = 'right';
-    const rivalLine = R ? (rivalryScore(m.peak, S.trophies) >= rivalryScore(R.peak, R.trophies) ? `Beat rival ${R.name}` : `Lost the rivalry to ${R.name}`) : `${(S.careerAch || []).length} achievements`;
+    const rivalLine = R ? (rivalryScore(m.peak, S.trophies) >= rivalryScore(R.peak, R.trophies) ? `Beat rival ${R.name}` : `Lost the rivalry to ${R.name}`) : (() => { const n = S.world && S.world.legacy ? Object.values(S.world.legacy).filter(l => l.k !== 'hated').length : 0; return n ? `🗿 Remembered at ${n} club${n === 1 ? '' : 's'}` : `${(S.careerAch || []).length} achievements`; })();
     x.fillText(fit(rivalLine, S.world ? 430 : 560), W - 64, H - 12); x.textAlign = 'left';
     return new Promise(res => cv.toBlob(res, 'image/png'));
   }
@@ -4903,5 +4962,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { makeWorld: code => makeWorld(code), worldTick: () => worldTick(), worldIntro: b => worldIntro(b), storyText: it => storyText(it), onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), seasonMoment: () => seasonMoment(), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { weekKey: d => weekKey(d), weeklySeed: k => weeklySeed(k), makeWorld: code => makeWorld(code), worldTick: () => worldTick(), worldIntro: b => worldIntro(b), storyText: it => storyText(it), onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), seasonMoment: () => seasonMoment(), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();
