@@ -33,11 +33,12 @@
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
     // Transfer windows: budget from club size and board trust; what each kind of signing does to the squad.
     // A player's price comes from his rating and age alone (the same curve as club budgets), so a 90 costs the same wherever he is.
+    kid: { per: 0.1, cap: 1.5, left: 4 }, // a wonderkid lifts the squad 0.1 for every point he is better than it, up to 1.5, while he grows for four summers
     market: { budget: [1.6, 45, 10.5], carry: 0.5, sell: 0.28, value: 0.75 /* a player's price, as a share of the budget of a club at his level */,
       lvl: { prospect: [-9, -6], starter: [-1, 3], star: [3, 6] }, cap: 92 /* almost nobody is better than this */,
-      gain: [0.5, 0.14, 0.15, 1.3] /* squad gain: base + per rating point above your level, clamped */, grow: 0.75, stack: 0.55 /* each extra signing in one window adds this much less */, churn: 0.85 /* squad lost each summer to departures and age: a good window only replaces it */, dofAsk: 0.35 /* most summers your director of football runs the window; this often he asks you in */, janAsk: 0.4 /* and this often in January, when the season is on the line */, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 1.6 /* transfer budget at a big-money club */, starTrust: 8 },
+      gain: [0.5, 0.14, 0.15, 1.3] /* squad gain: base + per rating point above your level, clamped */, grow: 0.75, stack: 0.55 /* each extra signing in one window adds this much less */, churn: 0.85 /* squad lost each summer to departures and age: a good window only replaces it */, dofChurn: 0.35 /* a window your director runs: like-for-like, but a little weaker */, dofAsk: 0.35 /* most summers your director of football runs the window; this often he asks you in */, janAsk: 0.4 /* and this often in January, when the season is on the line */, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, fair: 0.15, generous: 0.3, oddsMax: 0.88 /* paying over the odds helps, but nothing is certain */, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 1.6 /* transfer budget at a big-money club */, starTrust: 8 },
     derbySwing: 1.5, // online: beating the other player in your league's derby lifts your season, and dents theirs
-    raceGap: 3, raceChance: 0.75, // a title race this close goes to the final day, played by you
+    raceGap: 1.4, raceChance: 0.45, // only a title race this close (squad, form, REP and luck all counted) goes to the final day, and not always
     titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     offerAim: [2, 6], offerSpread: 5, // offers centre this far below your REP (normally, and fresh from a sacking), give or take this much
@@ -58,7 +59,7 @@
     repSwing: 0.75, repCap: 60, repEasy: 68, repFloor: 15,
     pressureFrom: 72, missCost: 5, sackBar: 20, // big-club patience: trust cost per place below target, and a higher sacking bar
     rivalNoise: 4.2, rivalEdge: 1, mgrScale: 0.4,
-    rivalGrow: 3.5, rivalCont: 0.08, rivalCup: [0.1, 0.03], // the rival's REP climb before his peak, and his continental odds at a giant     // how much each rival's season swings around its squad quality
+    rivalGrow: 3.3, rivalCap: 34, rivalCont: 0.08, rivalCup: [0.1, 0.03], // the rival's REP climb before his peak, and his continental odds at a giant     // how much each rival's season swings around its squad quality
     shapeWeight: 0.2, formWeight: 0.5, // formation fit with the squad's strongest unit, and form from events
     asstReturn: 0.4,     // chance a big club offers a staff job to an older or struggling manager
     talkFinal: 0.5,      // share of finals decided by a team talk instead of a shootout
@@ -1097,8 +1098,10 @@
     const base = 1.35 / 90; const edge = (a, b) => (a - b) / 45;
     return { side: r.side, d, gd, m: [0, 0], t: [0, 0], min: 0, feed: [],
       my: [base * clamp(1 + edge(my.q, r.oppQ), 0.6, 1.6), base * clamp(1 - edge(my.q, r.oppQ), 0.45, 1.4)],
-      rv: [base * clamp(1 + edge(rv.q, r.opp2Q), 0.6, 1.6) * 1.2, base * clamp(1 - edge(rv.q, r.opp2Q), 0.45, 1.4) * 0.85] };
+      rv: [base * clamp(1 + edge(rv.q + clamp(r.rivalEff || 0, -3, 4) * 0.5, r.opp2Q), 0.6, 1.6) * 1.2, base * clamp(1 - edge(rv.q, r.opp2Q), 0.45, 1.4) * 0.85] };
   }
+  // Your set-up for the day: how well the formation suits this squad and your style, and the pull of your name in the dressing room.
+  const raceTac = r => { const c = club(r.clubId); return clamp(shapeEdge(c, S.mgr.formation) + clamp(S.mgr.rep - c.q, -6, 8) * 0.25, -4, 5); };
   const racePts = (a, b) => (a > b ? 3 : a === b ? 1 : 0);
   function raceTop(st) {
     const dp = st.d + racePts(st.m[0], st.m[1]) - racePts(st.t[0], st.t[1]); if (dp) return dp > 0;
@@ -1107,14 +1110,21 @@
     return st.side === 'ahead';
   }
   // One minute of both matches. Returns the goals that went in: 'm0' you, 'm1' against you, 't0' them, 't1' against them.
-  function raceStep(st, stance) {
-    st.min += 1; const [f, a] = RACE_STANCE[stance] || RACE_STANCE.bal; const meTop = raceTop(st);
+  function raceStep(st, stance, R = rnd) {
+    st.min += 1; const [f0, a0] = RACE_STANCE[stance] || RACE_STANCE.bal; const meTop = raceTop(st);
+    const tac = st.tac || 0; const f = f0 * (1 + tac * 0.045); const a = a0 * (1 - tac * 0.035); // a shape that suits the squad scores more and leaks less
     const rs = !meTop ? [0.9, 0.9] : st.min >= 65 ? [1.5, 1.5] : [1.15, 1.1]; // they chase when they're second
     const g = [];
     const cl = has('clutch') ? [1.2, 0.85] : [1, 1]; // clutch: your side finds the extra gear on the final day
-    if (rnd() < st.my[0] * f * cl[0]) { st.m[0] += 1; g.push('m0'); } if (rnd() < st.my[1] * a * cl[1]) { st.m[1] += 1; g.push('m1'); }
-    if (rnd() < st.rv[0] * rs[0]) { st.t[0] += 1; g.push('t0'); } if (rnd() < st.rv[1] * rs[1]) { st.t[1] += 1; g.push('t1'); }
+    if (R() < st.my[0] * f * cl[0]) { st.m[0] += 1; g.push('m0'); } if (R() < st.my[1] * a * cl[1]) { st.m[1] += 1; g.push('m1'); }
+    if (R() < st.rv[0] * rs[0]) { st.t[0] += 1; g.push('t0'); } if (R() < st.rv[1] * rs[1]) { st.t[1] += 1; g.push('t1'); }
     return g;
+  }
+  // The title odds from here, if you keep this approach to the end: played out many times off the books (the real game's dice are untouched).
+  function raceOdds(st, stance, n = 400) {
+    let w = 0;
+    for (let k = 0; k < n; k++) { const x = { ...st, m: [...st.m], t: [...st.t] }; while (x.min < 90) raceStep(x, stance, Math.random); if (raceTop(x)) w += 1; }
+    return w / n;
   }
   function simulateSeason() {
     const job = S.job; const c = club(job.clubId); const L = league(c); const bg = D.BACKGROUNDS[S.mgr.bg];
@@ -1139,10 +1149,10 @@
       const rs = rq.map((q, i) => q + BAL.rivalNoise * (mz ? 0.94 * mz[i] + 0.34 * gauss() : gauss())); // the run-in follows on from Christmas
       rank = 1 + rs.filter(q => q > eff).length;
       // Neck and neck: the title goes to the final day, which you play. Until then, you're second.
-      const gap = eff - Math.max(-Infinity, ...rs); const side = rank === 1 && gap < BAL.raceGap ? 'ahead' : rank === 2 && gap > -BAL.raceGap * 0.35 ? 'behind' : null;
-      if (side && !assistant && S.mode !== 'simple' && !S.cycleRace && !S.raceQ && rnd() < BAL.raceChance) {
+      const gap = eff - Math.max(-Infinity, ...rs); const close = Math.abs(gap) < BAL.raceGap; const side = close && rank === 1 ? 'ahead' : close && rank === 2 ? 'behind' : null;
+      if (side && S.lastOfCycle !== false && !assistant && S.mode !== 'simple' && !S.cycleRace && !S.raceQ && rnd() < BAL.raceChance) {
         const rid = titleRivalId(c); const mids = leagueRivals(c).sort((a, b) => a - b);
-        if (rid) { S.cycleRace = { side, gap, clubId: c.id, rivalId: rid, league: c.league, oppQ: mids[Math.floor(mids.length * 0.35)] || c.q - 10, opp2Q: mids[Math.floor(mids.length * 0.45)] || c.q - 10, exp }; rank = 2; }
+        if (rid) { S.cycleRace = { side, gap, clubId: c.id, rivalId: rid, league: c.league, oppQ: mids[Math.floor(mids.length * 0.35)] || c.q - 10, opp2Q: mids[Math.floor(mids.length * 0.45)] || c.q - 10, exp, rivalEff: Math.max(-Infinity, ...rs) - club(rid).q }; rank = 2; }
         else if (rank === 1 && rnd() > titleHold(eff, rs)) rank = 2;
       } else if (rank === 1 && rnd() > titleHold(eff, rs)) rank = 2; // pipped on the final day
     }
@@ -1461,6 +1471,9 @@
     const shared = S.job && S.job.clubId === rc.id && myT && myT.key === rc.league; // the same club as you: the same season
     if (shared) rank = myT.pos;
     else if (myT && myT.key === rc.league && myT.pos === rank) rank += rank < RL.size ? 1 : -1; // two clubs cannot share a place
+    // Your title race is still to be decided on the final day: he is either the side you're racing, or behind you both.
+    const RQ = !shared && S.raceQ && S.raceQ.league === rc.league ? S.raceQ : null;
+    if (RQ) { if (R.role !== 'assistant' && (rank <= 2 || rc.id === RQ.rivalId)) { RQ.rivalId = rc.id; RQ.vsRival = true; rank = 2; } else rank = Math.max(rank, rc.id === RQ.rivalId ? 2 : 3); }
     if (R.role === 'assistant') { // on a staff, like you were: learning, until a head job comes
       R.rep = clamp(R.rep + 1.7 * clamp((62 - R.rep) / 14, 0.1, 1) + gauss() * 0.4, 25, 94); R.peak = Math.max(R.peak, R.rep);
       R.last = { club: rc.id, pos: rank, size: RL.size, league: RL.name, won: [], age: S.mgr.age - 1 };
@@ -1474,6 +1487,7 @@
       R.news = line; return;
     }
     const won = []; R.over = Math.round(((R.over || 0) + overPts(RL, ex, rank)) * 10) / 10;
+    R.racePend = RQ && RQ.vsRival ? { age: S.mgr.age - 1, league: rc.league, clubId: rc.id, ex } : null;
     if (rank === 1) won.push({ type: 'league', name: RL.name, league: rc.league });
     if (rnd() < (rank <= 3 ? BAL.rivalCup[0] : BAL.rivalCup[1])) won.push({ type: 'cup', name: A.CUPS[RL.c] || 'Cup', league: rc.league, country: RL.c });
     if ((RL.top || RL.cont) && rank <= 3 && rc.q >= 84 && rnd() < BAL.rivalCont + (rc.q - 84) * 0.01) won.push({ type: 'continental', name: A.isSouth(RL.c) ? 'Copa Libertadores' : 'Champions League' });
@@ -1481,10 +1495,10 @@
     const pk = R.peakAge || 56; const drift = S.mgr.age < pk ? BAL.rivalGrow + (R.talent || 0) : S.mgr.age > pk + 6 ? -0.9 : 0.1;
     const gain = drift + clamp((ex - rank) * 0.45, -2.5, 2.5) + won.reduce((a, t) => a + ({ league: 3, cup: 1, continental: 4 }[t.type] || 0), 0) + gauss() * 0.8;
     // Like yours, the rival's REP climbs slowly near the top.
-    R.rep = clamp(R.rep + (gain > 0 ? gain * clamp((94 - R.rep) / 22, 0.08, 1) : gain), 30, 94);
+    R.rep = clamp(R.rep + (gain > 0 && R.rep > 72 ? gain * clamp((96 - R.rep) / BAL.rivalCap, 0.06, 1) : gain), 30, 94);
     R.peak = Math.max(R.peak, R.rep);
     R.last = { club: rc.id, pos: rank, size: RL.size, league: RL.name, won: won.map(t => t.name), age: S.mgr.age - 1 };
-    let line = `${R.name}'s ${rc.name} finished ${ordinal(rank)} (${RL.name})` + (won.length ? ` and won the ${won.map(t => t.type === 'league' ? t.name + ' title' : t.name).join(' and the ')}` : '') + '.';
+    let line = R.racePend ? `${R.name}'s ${rc.name} go into the final day neck and neck with you for the ${RL.name} title.` : `${R.name}'s ${rc.name} finished ${ordinal(rank)} (${RL.name})` + (won.length ? ` and won the ${won.map(t => t.type === 'league' ? t.name + ' title' : t.name).join(' and the ')}` : '') + '.';
     // Moves: sacked after a flop, poached after a great season, or your old club comes calling.
     let to = null, why = '';
     if (R.brother) { // the twin owns his club: it climbs and falls with him, and he never leaves
@@ -1497,10 +1511,11 @@
       R.news = line.replace(R.name + "'s ", 'Your evil twin ' + R.name.split(' ')[0] + "'s "); return;
     }
     const leftNow = S.lastLeft; S.lastLeft = null; // your old club only looks at him in the season after you leave
-    if (rank > ex + 4 && rnd() < 0.6) { to = rivalClub(R, R.rep - 6); why = 'Sacked, then hired by'; R.rep = clamp(R.rep - 1.5, 30, 96); }
+    if (R.racePend) { /* nobody moves before the final day */ }
+    else if (rank > ex + 4 && rnd() < 0.6) { to = rivalClub(R, R.rep - 6); why = 'Sacked, then hired by'; R.rep = clamp(R.rep - 1.5, 30, 94); }
     else if (leftNow && leftNow !== R.clubId && (R.oldClubs || 0) < BAL.rivalOldMax && Math.abs(club(leftNow).q - R.rep) < 10 && rnd() < BAL.rivalOld) { to = leftNow; why = 'Now in charge of your old club,'; R.oldClubs = (R.oldClubs || 0) + 1; }
     else if (R.rep > rc.q + 2 && rnd() < (won.length ? 0.45 : 0.18)) { to = rivalClub(R, R.rep + 1); why = 'Poached by'; }
-    (R.seasons = R.seasons || []).push({ age: S.mgr.age - 1, clubId: rc.id, pos: rank, won: won.map(t => t.type), rep: Math.round(R.rep) });
+    (R.seasons = R.seasons || []).push({ age: S.mgr.age - 1, clubId: rc.id, league: rc.league, pos: rank, won: won.map(t => t.type), rep: Math.round(R.rep) });
     if (R.path && R.path.length) R.path[R.path.length - 1].to = S.mgr.age - 1;
     if (to) { R.clubId = to; rivalJoin(R, to, S.mgr.age); line += ` ${why} ${club(to).name}.`; R.moves = (R.moves || 0) + 1; }
     R.news = line;
@@ -1530,6 +1545,7 @@
     if (has('motivator') && !job.seasons) S.form += BAL.trait.motivator;
     const row = { age: startAge, clubId: job.clubId, role: job.role, rep: Math.round(startRep), P: 0, W: 0, D: 0, L: 0, best: 99, exp: 99, won: [], cups: [], tags: [], nt: false, seasons: 0, table: [], awards: [] };
     for (let i = 0; i < S.k; i++) {
+      S.lastOfCycle = i === S.k - 1; // a final day only ends a cycle, so nothing after it is played before it
       const r = simulateSeason();
       row.seasons += 1; row.P += r.games; row.W += r.W; row.D += r.D; row.L += r.L; row.best = Math.min(row.best, r.rank); row.exp = Math.min(row.exp, Math.round(r.exp));
       r.won.forEach(t => { row.won.push(t.type); row.cups.push(t); if (job.role === 'head') S.trophies.push({ ...t, clubId: job.clubId, age: S.mgr.age }); });
@@ -1559,7 +1575,7 @@
       const before = { clubId: S.rival.clubId, role: S.rival.role, cups: S.rival.trophies.length };
       rivalTick((row.table || []).slice(-1)[0]); row.rival = S.rival.news;
       const mine = (row.table || []).slice(-1)[0]; const L2 = S.rival.last;
-      if (mine && L2 && job.role === 'head' && before.role === 'head' && before.clubId !== job.clubId && L2.league === mine.league && !row.tags.includes('sacked')) { row.rival += mine.pos < L2.pos ? ' You finished above them.' : ' They finished above you.'; row.h2h = mine.pos < L2.pos ? 'win' : 'loss'; }
+      if (mine && L2 && !S.raceQ && job.role === 'head' && before.role === 'head' && before.clubId !== job.clubId && L2.league === mine.league && !row.tags.includes('sacked')) { row.rival += mine.pos < L2.pos ? ' You finished above them.' : ' They finished above you.'; row.h2h = mine.pos < L2.pos ? 'win' : 'loss'; }
       row.rivalScene = rivalMoment(row, before, mine);
     }
     S.rows.push(row);
@@ -1829,11 +1845,25 @@
     S.flags.finalday = true;
     if (row) { row.repEnd = Math.round(S.mgr.rep); row.headline = headline(row); }
   }
+  // Your rival was the side you raced: his season is settled by the same final day.
+  function settleRivalRace(r, youWon) {
+    const R = S.rival; const P = R && R.racePend; if (!P || P.league !== r.league) return; R.racePend = null;
+    const L = D.LEAGUES[r.league]; const rc = club(P.clubId); const row = S.rows[r.rowIndex];
+    if (youWon) { if (row) row.rival = `You pipped ${R.name}'s ${rc.name} to the ${L.name} title on the final day.`; R.news = row ? row.rival : R.news; return; }
+    const t = { type: 'league', name: L.name, league: r.league };
+    R.trophies.push({ ...t, age: P.age, club: rc.name });
+    const rs = (R.seasons || []).find(x => x.age === P.age && x.clubId === P.clubId); if (rs) { rs.pos = 1; rs.won = [...(rs.won || []), 'league']; }
+    if (R.last && R.last.age === P.age) { R.last.pos = 1; R.last.won = [...(R.last.won || []), L.name]; }
+    R.over = Math.round(((R.over || 0) + overPts(L, P.ex, 1) - overPts(L, P.ex, 2)) * 10) / 10;
+    R.rep = clamp(R.rep + 3 * clamp((94 - R.rep) / 22, 0.08, 1), 30, 94); R.peak = Math.max(R.peak, R.rep);
+    R.news = `${R.name}'s ${rc.name} won the ${L.name} title on the final day, a point ahead of you.`; if (row) row.rival = R.news;
+  }
   function applyChoice(i) {
     const p = S.pending;
     if (p.kind === 'race') {
       const won = i === 0;
       if (won) winRace(p.race); else { const row = S.rows[p.race.rowIndex]; const e = row && row.table[p.race.ti]; if (e) { e.finalDay = true; if (p.race.pts != null) e.pts = p.race.pts; } }
+      settleRivalRace(p.race, won);
       S.pending = S.raceAfter || nextDecision(); S.raceAfter = null;
       S.newGoals = checkGoals(); S.newAch = checkAchievements();
       if (S.pending.kind === 'end') { S.done = true; S.endReason = S.endReason || 'age'; S.endText = S.endText || `The final whistle at ${S.mgr.age}.`; finishCareer(); return { retired: true, won }; }
@@ -1889,9 +1919,10 @@
     let row;
     if (S.mgr.age >= MAX_AGE) { S.pending = { kind: 'end' }; S.done = true; S.endReason = S.endReason || 'age'; S.endText = S.endText || `The final whistle at ${S.mgr.age}.`; finishCareer(); return { won: [], cups: [], awards: [], table: [], tags: [], seasons: 0, sabbatical: true, rep: Math.round(S.mgr.rep), repEnd: Math.round(S.mgr.rep) }; }
     if (!S.job) { row = sabbaticalYear(); S.pending = windowOffers('return'); }
-    else { row = runCycle(); S.pending = nextDecision(); }
+    else { row = runCycle(); S.pending = S.raceQ ? null : nextDecision(); } // the board decides after the final day, not before
     if (S.finalQ && S.finalQ.length) { S.after = S.pending; S.pending = { kind: 'final', final: S.finalQ.shift() }; S.finalQ = []; }
     if (S.raceQ) { S.raceAfter = S.pending; S.pending = { kind: 'race', race: S.raceQ }; S.raceQ = null; }
+    if (!S.pending) S.pending = nextDecision();
     S.newGoals = checkGoals();
     S.newAch = checkAchievements();
     if (S.pending.kind === 'end') { S.done = true; S.endReason = S.endReason || 'age'; S.endText = S.endText || `The final whistle at ${S.mgr.age}.`; finishCareer(); }
@@ -2002,7 +2033,7 @@
     save(); return true;
   }
   let preseason = null, preseasonLabel = null;
-  function setFormation(f) { if ((!busy || preseason) && changeFormation(f)) { if (preseason) { renderPreseason(); renderCard(); } else if (S.pending && (S.pending.kind === 'final' || S.pending.kind === 'race')) { renderCard(); renderShapes(); } else renderAll(); } } // a shootout or final day in play is never redrawn
+  function setFormation(f) { if ((!busy || preseason) && changeFormation(f)) { if (preseason) { renderPreseason(); renderCard(); } else if (S.pending && (S.pending.kind === 'final' || S.pending.kind === 'race')) { renderCard(); renderShapes(); const m = document.querySelector('.memo.race'); if (m && m._odds) m._odds(); } else renderAll(); } } // a shootout or final day in play is never redrawn
   // Match edge a shape gives at a club: squad fit plus whether it suits your style.
   const shapeEdge = (c, f) => shapeBonus(c, f) + (D.PHILOSOPHIES[S.mgr.phil].likes.includes(f) ? 1 : -1) * BAL.mgrScale;
   const signed = v => (v >= 0 ? '+' : '') + v.toFixed(1);
@@ -2783,7 +2814,11 @@
     const box = $('#report'); box.innerHTML = '';
     const r = S.rows[S.rows.length - 1]; if (!r) { box.hidden = true; return; }
     box.hidden = false;
-    const lines = (r.table || []).map(x => {
+    // A title still to be decided on the final day: no position, grade or verdict until it is played.
+    const rq = (S.pending && S.pending.kind === 'race' && S.pending.race) || S.raceQ; const ri = S.rows.indexOf(r);
+    const open = k => !!(rq && rq.rowIndex === ri && rq.ti === k && !((r.table || [])[k] || {}).finalDay);
+    const lines = (r.table || []).map((x, k) => {
+      if (open(k)) return h('div', { class: 'score-row race-open' }, h('div', { class: 'score-pos' }, h('b', {}, '⏱️')), h('div', { class: 'score-mid' }, h('b', {}, x.league || ''), h('span', {}, `Neck and neck at the top · age ${x.age}`), h('span', { class: 'score-target' }, 'The title is decided on the final day')));
       const diff = (x.target || x.pos) - x.pos;
       return h('div', { class: 'score-row' + (x.pos === 1 ? ' champ' : '') },
         h('div', { class: 'score-pos' }, h('b', {}, String(x.pos)), h('small', {}, ordinal(x.pos).replace(/^\d+/, ''))),
@@ -2796,7 +2831,7 @@
     if (r.rival) notes.push(h('div', { class: 'rnote rival' + (r.h2h ? ' ' + r.h2h : '') }, h('span', { class: 'note-ico' }, '⚔️'), h('div', {}, h('small', {}, 'Your rival'), h('span', {}, r.rival))));
     const wt = (r.tags || []).map(t => ({ saviour: '🏚️ Promoted within two seasons: the fallen giant is back. +5 REP.', escape: '⛔ Survived the points deduction. +3 REP.', derbywin: '⚔️ Finished above your derby rivals.', derbyloss: '⚔️ Your derby rivals finished above you. The board is not happy.', dynastybreak: '👑 You broke the dynasty. +3 REP.', cursebreak: '🐈‍⬛ You broke the curse: the title at last. +6 REP.', ultrasangry: '🔥 The ultras turned on you. The board noticed.', projectup: '🧱 Promoted: the project is on schedule. +3 REP.', restored: '🕰️ Top four: the faded giant is back. +4 REP.', ultrashero: '🔥 A trophy for the ultras. They will remember this.', ultrasback: '🔥 Bottom half, but the ultras remember the trophy. They back you, and the board holds fire.', derbyking: '⚔️ Three derby wins: you own this city now.', architect: '🧱 The project reaches the top flight. Your name is on it.', delivered: '💰 The owners got what they paid for.' })[t]).filter(Boolean);
     if (r.world || wt.length) notes.push(h('div', { class: 'rnote world' }, h('span', { class: 'note-ico' }, '🌍'), h('div', {}, h('small', {}, 'Around the world'), ...wt.map(x => h('span', { style: 'display:block' }, x)), r.world ? h('span', { class: 'muted', style: 'display:block' }, r.world) : null)));
-    box.append(...[h('small', {}, `Season report · age ${r.age}${r.seasons > 1 ? '–' + (r.age + r.seasons - 1) : ''}`), h('p', { class: 'headline' }, r.headline), ...lines, lastG && lastG.grade && !r.sabbatical ? h('p', { class: 'mood ' + gradeTone(lastG.grade) }, boardMood(lastG.grade)) : null, notes.length ? h('div', { class: 'rnotes' }, notes) : null].filter(Boolean));
+    box.append(...[h('small', {}, `Season report · age ${r.age}${r.seasons > 1 ? '–' + (r.age + r.seasons - 1) : ''}`), h('p', { class: 'headline' }, (r.table || []).some((x, k) => open(k)) ? `${club(r.clubId).name} go into the final day with the title on the line.` : r.headline), ...lines, lastG && lastG.grade && !r.sabbatical && !open((r.table || []).length - 1) ? h('p', { class: 'mood ' + gradeTone(lastG.grade) }, boardMood(lastG.grade)) : null, notes.length ? h('div', { class: 'rnotes' }, notes) : null].filter(Boolean));
   }
   function renderShapes() {
     const box = $('#shapes'); box.innerHTML = '';
@@ -3314,19 +3349,22 @@
     if (!S.growth || !S.growth.length) return [];
     // Every prospect is his own player: each summer at your club he grows toward his potential, and the squad with him.
     const here = S.growth.filter(g => S.job && g.clubId === S.job.clubId); const out = [];
+    // The rule is the same for every young player: he lifts the squad by BAL.kid.per for every point he is better than it, and not before.
     here.forEach(g => {
-      const left = g.left || 1; const from = g.rating || 0; const step = g.pot ? Math.max(1, Math.round((g.pot - from) / left)) : 0;
-      const gain = g.amt != null && !g.name ? g.amt : BAL.market.grow / 3;
-      const c = club(g.clubId); const u = { ...(c.u || {}) }; u[g.unit] = (u[g.unit] || 0) + 0.2; setClub(c.id, { q: clamp(c.q + gain, 35, 96), u });
-      g.rating = g.pot ? Math.min(g.pot, from + step) : from; g.left = left - 1;
-      out.push({ name: g.name, from, to: g.rating, pot: g.pot, gain, left: g.left });
+      const left = g.left || 1; const from = g.rating || 0; const step = g.pot ? Math.max(0, Math.round((g.pot - from) / left)) : 0;
+      const c = club(g.clubId); g.rating = g.pot ? Math.min(g.pot, from + step) : from; g.left = left - 1;
+      let gain;
+      if (g.amt != null && !g.name) gain = g.amt; // an old unnamed boost from an earlier save
+      else { const want = Math.min(BAL.kid.cap, Math.max(0, g.rating - c.q) * BAL.kid.per); gain = Math.round(Math.max(0, want - (g.added || 0)) * 10) / 10; g.added = (g.added || 0) + gain; }
+      if (gain > 0) { const u = { ...(c.u || {}) }; u[g.unit] = (u[g.unit] || 0) + 0.2; setClub(c.id, { q: clamp(c.q + gain, 35, 96), u }); }
+      out.push({ name: g.name, from, to: g.rating, pot: g.pot, gain, left: g.left, squad: Math.round(c.q), tier: g.tier });
     });
     S.growth = here.filter(g => g.left > 0); return out;
   }
   // How the haggle goes: the seller's mood, your offer, and your name.
   function dealOdds(pl, mult) {
     const base = BAL.market.odds[pl.kind] + clamp((S.mgr.rep - club(pl.from).q) / 100, -0.12, 0.12) + (has('dealer') ? 0.1 : 0);
-    return clamp(mult < 1 ? base * BAL.market.cheeky : mult > 1 ? base + 0.42 : base + 0.22, 0.08, 0.96);
+    return clamp(mult < 1 ? base * BAL.market.cheeky : mult > 1 ? base + BAL.market.generous : base + BAL.market.fair, 0.08, BAL.market.oddsMax);
   }
   // The window itself, on the desk: an offer for your star, then three targets and a haggle.
   const POS_NAME = { GK: 'Goalkeeper', DF: 'Defender', MF: 'Midfielder', FW: 'Forward' };
@@ -3342,6 +3380,45 @@
       h('div', { class: 'tw-fee' }, h('small', {}, extra.feeLabel || 'Asking price'), h('b', {}, money(pl.fee))),
       (() => { const g = S.job && S.market && !S.market.done && !pl.janLabel ? ` · squad +${signingGain(club(S.job.clubId), pl)[0]}` : ''; return pl.fits ? h('span', { class: 'tw-tag good' }, `Fixes your ${UNIT_NAME[pl.unit]}${g}`) : h('span', { class: 'tw-tag' }, `Boosts your ${UNIT_NAME[pl.unit]}${g}`); })(),
       extra.note ? h('span', { class: 'tw-tag ' + (extra.noteCls || '') }, extra.note) : null);
+  }
+  // ---------- Wonderkid scouting: pick a continent, send the scouts, see who they find ----------
+  // Every region has its own odds (flop / good / elite) and its own price. The kid joins either way: that is the gamble.
+  const CONTINENTS = [
+    { k: 'nam', name: 'North America', ico: '🗽', note: 'College and academy talent. Hit and miss.', odds: [0.4, 0.48, 0.12], cost: 0.22, nats: ['USA', 'MEX', 'CAN'], at: [-100, 42],
+      pts: [[-168, 65], [-140, 70], [-95, 72], [-75, 62], [-58, 50], [-80, 25], [-97, 18], [-80, 8], [-92, 15], [-105, 22], [-117, 32], [-125, 48], [-150, 60]] },
+    { k: 'sam', name: 'South America', ico: '🌴', note: 'Raw genius off the street pitches. Boom or bust.', odds: [0.38, 0.37, 0.25], cost: 0.36, nats: ['BRA', 'ARG', 'URU', 'COL', 'ECU', 'CHI'], at: [-60, -15],
+      pts: [[-80, 10], [-60, 9], [-35, -6], [-40, -22], [-57, -37], [-68, -55], [-75, -45], [-71, -18], [-81, -5]] },
+    { k: 'eur', name: 'Europe', ico: '🏰', note: 'The best-scouted academies on earth. Fewer surprises, and you pay for that.', odds: [0.3, 0.55, 0.15], cost: 0.42, nats: ['ESP', 'FRA', 'ENG', 'GER', 'POR', 'NED', 'ITA', 'BEL', 'CRO', 'DEN', 'NOR', 'SUI', 'AUT', 'SRB', 'POL', 'SWE', 'TUR'], at: [16, 52],
+      pts: [[-10, 36], [-9, 44], [-4, 48], [5, 52], [8, 57], [5, 62], [15, 70], [30, 71], [42, 67], [45, 50], [30, 45], [27, 40], [20, 40], [13, 38], [3, 42]] },
+    { k: 'afr', name: 'Africa', ico: '🦁', note: 'Huge upside, hard to judge from a highlight reel.', odds: [0.42, 0.36, 0.22], cost: 0.28, nats: ['NGA', 'SEN', 'GHA', 'CIV', 'MAR', 'EGY'], at: [20, 5],
+      pts: [[-17, 21], [-6, 36], [10, 37], [32, 31], [43, 12], [51, 12], [40, -15], [33, -28], [20, -35], [12, -18], [9, 4], [-8, 5]] },
+    { k: 'asi', name: 'Asia', ico: '🏯', note: 'Technical and disciplined. Rarely a superstar.', odds: [0.3, 0.58, 0.12], cost: 0.24, nats: ['JPN', 'KOR', 'KSA', 'IRQ'], at: [95, 45],
+      pts: [[45, 50], [42, 67], [70, 73], [110, 77], [140, 72], [178, 67], [160, 58], [142, 45], [122, 30], [108, 20], [104, 8], [96, 10], [80, 8], [72, 20], [58, 25], [52, 14], [43, 13], [35, 30], [27, 40], [30, 45]] },
+    { k: 'oce', name: 'Oceania', ico: '🦘', note: 'A cheap punt on the other side of the world.', odds: [0.5, 0.4, 0.1], cost: 0.14, nats: ['AUS'], at: [135, -26],
+      pts: [[114, -22], [122, -17], [131, -11], [142, -11], [153, -25], [150, -37], [140, -38], [130, -32], [115, -34]] },
+  ];
+  const KID_TIER = { flop: ['Flop', 'Never kicks on', '🥀'], good: ['Good', 'A first-teamer in time', '👍'], elite: ['Elite', 'A future star', '💎'] };
+  const scoutFee = (ct, c) => marketBudget(c, true) * ct.cost;
+  function scoutKid(ct, c, r = rnd) {
+    const x = r(); const tier = x < ct.odds[0] ? 'flop' : x < ct.odds[0] + ct.odds[1] ? 'good' : 'elite';
+    const age = 17 + Math.floor(r() * 3); const rating = Math.round(clamp(c.q - 14 + r() * 5, 35, 86));
+    const pot = Math.round(clamp(tier === 'flop' ? c.q - 9 + r() * 6 : tier === 'good' ? c.q + r() * 5 : c.q + 6 + r() * 7, rating + 2, 94));
+    const pos = ['GK', 'DF', 'DF', 'MF', 'MF', 'FW', 'FW'][Math.floor(r() * 7)]; const nat = ct.nats[Math.floor(r() * ct.nats.length)];
+    const pl = squadLib().player(pos, rating, age, nat);
+    return { kind: 'wonderkid', tier, cont: ct.k, name: pl.name, look: { ...pl.look, outfit: 1, outfitColor: 0 }, nat, pos, age, rating, pot, fee: scoutFee(ct, c), unit: UNIT_OF[pos] };
+  }
+  // His rating, summer by summer, until he stops growing.
+  const kidPath = (rating, pot, left = BAL.kid.left) => { const out = [rating]; let r = rating; for (let k = left; k > 0; k--) { r = Math.min(pot, r + Math.max(0, Math.round((pot - r) / k))); out.push(r); } return out; };
+  function signKid(c, kid) {
+    (S.growth = S.growth || []).push({ clubId: c.id, unit: kid.unit, name: kid.name, rating: kid.rating, pot: kid.pot, left: BAL.kid.left, tier: kid.tier, added: 0 });
+    (S.signings = S.signings || []).push({ name: kid.name, pos: kid.pos, rating: kid.rating, pot: kid.pot, kind: 'wonderkid', tier: kid.tier, cont: kid.cont, clubId: c.id, fee: kid.fee, age: S.mgr.age });
+  }
+  // A flat world map: six continents to click.
+  function globeSvg(sel) {
+    const P = ([lo, la]) => `${(lo + 180).toFixed(0)},${(90 - la).toFixed(0)}`;
+    const grid = [-120, -60, 0, 60, 120].map(lo => `<line x1="${lo + 180}" y1="8" x2="${lo + 180}" y2="172"/>`).join('') + [-60, -30, 0, 30, 60].map(la => `<line x1="4" y1="${90 - la}" x2="356" y2="${90 - la}"/>`).join('');
+    return `<svg viewBox="0 0 360 180" class="sc-globe" role="img" aria-label="World map"><rect x="0" y="0" width="360" height="180" rx="14" class="sc-sea"/><g class="sc-grid">${grid}</g>` +
+      CONTINENTS.map(ct => `<g class="sc-ct${sel === ct.k ? ' on' : ''}" data-k="${ct.k}" tabindex="0" role="button" aria-label="${ct.name}"><polygon points="${ct.pts.map(P).join(' ')}"/>` + (ct.k === 'oce' ? `<polygon points="${[[167, -46], [174, -36], [178, -38], [170, -46]].map(P).join(' ')}"/>` : '') + `<text x="${ct.at[0] + 180}" y="${90 - ct.at[1]}">${ct.ico}</text></g>`).join('') + '</svg>';
   }
   function transferWindow() {
     let c = club(S.job.clubId); const t = S.rows.length;
@@ -3364,7 +3441,7 @@
         h('div', { class: 'memo-title' }, shield(c, 40), h('div', {}, h('h3', {}, `${c.name}: the summer window`), h('p', { class: 'dtext' }, 'Pick your target, then name your price. Whatever you don\'t spend, half of it stays for next summer.'))),
         h('div', { class: 'tw-budget' }, h('div', {}, h('small', {}, 'Budget left'), amt), h('div', { class: 'tw-bar' }, bar), note),
         churn ? h('div', { class: 'tw-grow tw-churn' }, h('b', {}, '👋 Summer departures'), h('div', { class: 'tw-grow-row' }, h('span', {}, 'Contracts up, old legs, a couple sold'), h('em', {}, `squad −${churn.toFixed(1)}`), h('small', { class: 'muted' }, 'Replace them, or fall behind'))) : null,
-        grown.length ? h('div', { class: 'tw-grow' }, h('b', {}, '🌱 Your prospects'), grown.map(g => h('div', { class: 'tw-grow-row' }, h('span', {}, g.name || 'Prospect'), g.pot ? h('span', { class: 'tw-grow-r' }, `${g.from} → ${g.to}`, h('small', {}, ` / ${g.pot} pot`)) : null, h('em', {}, `squad +${g.gain.toFixed(1)}`), h('small', { class: 'muted' }, g.left ? `${g.left} more summer${g.left > 1 ? 's' : ''}` : 'fully grown')))) : null,
+        grown.length ? h('div', { class: 'tw-grow' }, h('b', {}, '🌱 Your young players'), h('small', { class: 'muted' }, `Each lifts the squad by ${BAL.kid.per} for every point he is better than it.`), grown.map(g => h('div', { class: 'tw-grow-row' }, h('span', {}, (g.tier ? KID_TIER[g.tier][2] + ' ' : '') + (g.name || 'Prospect')), g.pot ? h('span', { class: 'tw-grow-r' }, `${g.from} → ${g.to}`, h('small', {}, ` / ${g.pot} pot`)) : null, g.gain > 0 ? h('em', {}, `squad +${g.gain.toFixed(1)}`) : h('em', { class: 'muted' }, g.to > g.squad ? 'already counted' : `bench · squad ${g.squad}`), h('small', { class: 'muted' }, g.left ? `${g.left} more summer${g.left > 1 ? 's' : ''}` : 'fully grown')))) : null,
         stage);
       const others = [...box.children]; others.forEach(x => x.classList.add('tw-hide')); box.prepend(memo); paint(); memo.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
       const finish = async (line) => {
@@ -3377,9 +3454,10 @@
       // Your friend's target only reaches your shortlist when your clubs are at the same level, so it makes sense for you both.
       const sharedHot = !!(OR && Math.abs(OR.q - c.q) <= 4);
       const hotClub = sharedHot ? [OR, c].sort((x, y) => x.q - y.q || (x.id < y.id ? -1 : 1))[0] : c; // the same player and price on both screens
-      const targets = [marketPlayer('prospect', c), marketPlayer('starter', c), sharedHot ? { ...marketPlayer('star', hotClub, hotSeed), hot: true } : marketPlayer('star', c)];
+      const targets = [{ kind: 'scout', fee: Math.min(...CONTINENTS.map(ct => scoutFee(ct, c))) }, marketPlayer('starter', c), sharedHot ? { ...marketPlayer('star', hotClub, hotSeed), hot: true } : marketPlayer('star', c)];
       const showTargets = () => {
         const grid = h('div', { class: 'tw-grid' }, targets.map(pl => {
+          if (pl.kind === 'scout') return scoutTile(pl);
           const gone = pl.gone; const over = pl.fee > left() + 1e-6; const reach = pl.fee * 0.75 <= left() + 1e-6; // a lowball is the cheapest way in
           const card = playerCard(pl, { cls: pl.signed ? 'signed' : gone ? 'gone' : !reach ? 'gone' : '', note: pl.signed ? '✍ Signed' : gone ? 'Talks collapsed' : !reach ? `Out of reach · ${money(left())} left` : over ? 'Only a lowball fits your budget' : pl.hot && nm ? `🔥 ${nm} is tracking him too` : null, noteCls: pl.signed ? 'good' : gone || !reach ? 'bad' : over ? '' : 'hot' });
           return h('button', { type: 'button', class: 'tw-pick', disabled: gone || !reach, onclick: () => haggle(pl) }, card);
@@ -3387,6 +3465,50 @@
         const got = targets.filter(x => x.signed);
         stage.replaceChildren(h('p', { class: 'tw-hint' }, got.length ? 'Money left. Sign another, or close the window.' : M.tries < 2 ? 'One more go. Pick another target, or save the money.' : 'Who do you want?'), grid,
           h('button', { type: 'button', class: 'btn ghost tw-skip', onclick: () => finish(got.length ? `${got.map(x => x.name).join(' and ')} signed. ${money(Math.max(0, left()) * BAL.market.carry)} rolls over to next summer.` : `You keep your powder dry. ${money(left() * BAL.market.carry)} rolls over to next summer.`) }, got.length ? 'Close the window' : 'Save the money'));
+      };
+      // The scouting tile on the shortlist: a globe until you've used it, then the kid your scouts found.
+      const scoutTile = sc => {
+        if (sc.kid) return h('div', { class: 'tw-pick' }, kidCard(sc.kid));
+        const can = sc.fee <= left() + 1e-6;
+        return h('button', { type: 'button', class: 'tw-pick', disabled: !can, onclick: scout }, h('div', { class: 'tw-card k-scout' + (can ? '' : ' gone') },
+          h('div', { class: 'tw-top' }, h('span', { class: 'tw-kind' }, 'Scouting'), h('span', { class: 'tw-rating' }, h('b', {}, '🌍'))),
+          h('div', { class: 'sc-mini', html: globeSvg() }), h('b', { class: 'tw-name' }, 'Find a wonderkid'),
+          h('div', { class: 'tw-meta' }, h('span', {}, 'Pick a continent. Flop, good or elite?')),
+          h('div', { class: 'tw-fee' }, h('small', {}, 'Scouting trip from'), h('b', {}, money(sc.fee))),
+          h('span', { class: 'tw-tag ' + (can ? 'hot' : 'bad') }, can ? 'One trip per summer' : `Out of reach · ${money(left())} left`)));
+      };
+      const kidLine = kid => { const q = Math.round(club(c.id).q); const path = kidPath(kid.rating, kid.pot); const best = Math.min(BAL.kid.cap, Math.max(0, kid.pot - q) * BAL.kid.per);
+        return h('div', { class: 'sc-path' }, h('small', {}, 'Each summer'), h('div', { class: 'sc-steps' }, path.map((v, k) => h('span', { class: v > q ? 'up' : '' }, k ? String(v) : `${v} now`))),
+          h('small', { class: 'muted' }, best > 0 ? `Squad +${BAL.kid.per} for every point he's above your squad (${q}). Fully grown: about +${best.toFixed(1)}.` : `He never gets above your squad (${q}), so he never lifts it.`)); };
+      const kidCard = kid => { const T = KID_TIER[kid.tier]; const nat = nationBy(kid.nat);
+        return h('div', { class: `tw-card k-kid t-${kid.tier}` },
+          h('div', { class: 'tw-top' }, h('span', { class: 'tw-kind' }, `${T[2]} ${T[0]}`), h('span', { class: 'tw-rating' }, h('b', {}, kid.rating), h('small', {}, 'POT ' + kid.pot))),
+          h('div', { class: 'tw-face', html: portraitSvg(kid.look, '#0f766e', true) }), h('b', { class: 'tw-name' }, kid.name),
+          h('div', { class: 'tw-meta' }, nat ? h('span', { class: 'flag' }, A.flag(nat.code)) : null, h('span', {}, `${POS_NAME[kid.pos]} · ${kid.age}`)),
+          h('span', { class: 'tw-tag ' + (kid.tier === 'flop' ? 'bad' : 'good') }, T[1])); };
+      const scout = () => {
+        let sel = null; const info = h('div', { class: 'sc-info' }); const map = h('div', { class: 'sc-map' });
+        const bars = ct => h('div', { class: 'sc-odds' }, ['flop', 'good', 'elite'].map((t, k) => h('span', { class: 'sc-odd t-' + t, style: `flex:${ct.odds[k]}` }, h('b', {}, Math.round(ct.odds[k] * 100) + '%'), h('small', {}, KID_TIER[t][0]))));
+        const draw = () => { map.innerHTML = globeSvg(sel && sel.k); map.querySelectorAll('.sc-ct').forEach(g => { const ct = CONTINENTS.find(x => x.k === g.dataset.k); const go = () => { sel = ct; draw(); }; g.addEventListener('click', go); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); }); paintInfo(); };
+        const paintInfo = () => {
+          if (!sel) { info.replaceChildren(h('b', {}, 'Where do you send your scouts?'), h('small', {}, 'Every region has its own odds and its own price. Whoever they find, he joins.'), h('div', { class: 'sc-list' }, CONTINENTS.map(ct => h('button', { type: 'button', class: 'sc-chip', onclick: () => { sel = ct; draw(); } }, ct.ico + ' ' + ct.name)))); return; }
+          const f = scoutFee(sel, c); const can = f <= left() + 1e-6;
+          info.replaceChildren(h('b', {}, `${sel.ico} ${sel.name}`), h('small', {}, sel.note), bars(sel),
+            h('button', { type: 'button', class: 'btn', disabled: !can, onclick: () => send(sel) }, can ? `Send the scouts · ${money(f)}` : `Can't afford · ${money(f)}`));
+        };
+        const send = async ct => {
+          const f = scoutFee(ct, c); if (f > left() + 1e-6) return; map.classList.add('scanning');
+          const st = h('p', { class: 'tw-status ring' }, `✈️ Your scouts fly out to ${ct.name}…`); info.replaceChildren(st);
+          await wait(reduceMotion ? 200 : 1400); st.textContent = '📼 Watching the tapes. Youth tournaments, academy games…'; await wait(reduceMotion ? 200 : 1300);
+          const kid = scoutKid(ct, c); M.spent += f; paint(); signKid(c, kid); const sc = targets.find(x => x.kind === 'scout'); Object.assign(sc, { kid, name: kid.name, signed: true, gone: true }); M.scouted = kid.tier; save();
+          map.classList.remove('scanning'); if (kid.tier === 'elite') confetti(40);
+          showToast(KID_TIER[kid.tier][2], `Scouted in ${ct.name}`, `${kid.name} · ${KID_TIER[kid.tier][0]} · POT ${kid.pot}`);
+          stage.replaceChildren(h('div', { class: 'tw-deal sc-reveal t-' + kid.tier }, kidCard(kid), h('div', { class: 'tw-talks' },
+            h('p', { class: 'tw-status ' + (kid.tier === 'flop' ? 'bad' : 'good') }, kid.tier === 'elite' ? `💎 Jackpot. ${kid.name} could be a superstar.` : kid.tier === 'good' ? `👍 A good find. ${kid.name} should make your first team.` : `🥀 The tapes flattered him. ${kid.name} won't kick on.`),
+            kidLine(kid), h('button', { type: 'button', class: 'btn ghost sm', onclick: () => (left() > 0 && targets.some(x => !x.gone) ? showTargets() : finish(`${kid.name} joins from ${ct.name}.`)) }, left() > 0 && targets.some(x => !x.gone) ? '← Back to the shortlist' : 'Close the window'))));
+        };
+        stage.replaceChildren(h('div', { class: 'sc-wrap' }, map, info), h('button', { type: 'button', class: 'btn ghost sm', onclick: showTargets }, '← Back to the shortlist'));
+        draw();
       };
       const haggle = pl => {
         const offers = [[0.75, 'Cheeky', 'Lowball them'], [1, 'Fair', 'Pay the asking price'], [1.25, 'Generous', 'Blow them away']];
@@ -3535,8 +3657,9 @@
   // A window he handles: like-for-like replacements, your prospects keep growing, and the money stays in the kitty.
   function dofWindow() {
     const t = S.rows.length; if (S.market && S.market.t === t) return;
-    const grown = growProspects(); S.market = { t, done: true, dof: true, churn: 0 }; save(); renderCard();
-    if (S.mode !== 'simple') showToast('📋', 'Director of football', grown.length ? `Handled the window quietly. Your prospects grew: ${grown.map(g => g.name).join(', ')}.` : 'Handled the window quietly: like-for-like replacements.');
+    const c = club(S.job.clubId); const churn = Math.round(BAL.market.dofChurn * topFactor(c) * 10) / 10; setClub(c.id, { q: clamp(c.q - churn, 35, 96) });
+    const grown = growProspects(); S.market = { t, done: true, dof: true, churn }; save(); renderCard();
+    if (S.mode !== 'simple') showToast('📋', 'Director of football', `Like-for-like replacements, squad −${churn.toFixed(1)}.` + (grown.length ? ` Your young players: ${grown.map(g => `${g.name} ${g.to}${g.gain ? ` (squad +${g.gain.toFixed(1)})` : ''}`).join(', ')}.` : ''));
   }
   // January: one decision, only when the season needs it, and only when your director of football asks.
   function januaryWindow() {
@@ -4564,7 +4687,7 @@
     const others = D.CLUBS.map(x => club(x.id)).filter(x => x.league === r.league && x.id !== c.id && x.id !== rv.id);
     const near = (q, not) => others.filter(x => x !== not).sort((a, b) => Math.abs(a.q - q) - Math.abs(b.q - q))[Math.floor(rnd() * 3)] || others.find(x => x !== not) || others[0];
     const o1 = near(r.oppQ); const o2 = near(r.opp2Q, o1); // two different opponents
-    const st = raceSetup(r);
+    const st = raceSetup(r); st.tac = raceTac(r);
     const where = st.d > 0 ? `You're a point clear of ${rv.name}.` : st.d < 0 ? `You're a point behind ${rv.name}.` : st.gd > 0 ? `Level on points with ${rv.name}, but you're top on goal difference.` : `Level on points with ${rv.name}, who are top on goal difference.`;
     const score = () => h('b', { class: 'race-sc' }, '0 – 0');
     const line = (x, y, sc, cls, label) => h('div', { class: 'race-match ' + cls }, h('small', { class: 'race-lbl' }, label), h('div', { class: 'race-row' }, h('span', { class: 'race-side' }, shield(x, 28), h('span', {}, x.name)), sc, h('span', { class: 'race-side away' }, h('span', {}, y.name), shield(y, 28))));
@@ -4574,6 +4697,14 @@
     const table = h('div', { class: 'race-table' });
     const feed = h('ol', { class: 'race-feed' });
     let stance = 'bal'; let running = false; let over = false;
+    // Title odds: what your current approach and shape give you from here. It moves with every goal and every change you make.
+    const oddsB = h('b', {}, '–'); const oddsBar = h('i', {}); const oddsNote = h('small', { class: 'race-odds-note' });
+    const odds = h('div', { class: 'race-odds' }, h('small', {}, 'Title chance'), oddsB, h('span', { class: 'race-odds-bar' }, oddsBar), oddsNote);
+    const showOdds = () => {
+      st.tac = raceTac(r); const p = raceOdds(st, stance); const pc = Math.round(p * 100);
+      oddsB.textContent = pc + '%'; oddsBar.style.width = pc + '%'; odds.className = 'race-odds ' + (p >= 0.5 ? 'good' : 'bad');
+      const fit = shapeEdge(c, S.mgr.formation); oddsNote.textContent = `${S.mgr.formation}: ${fit >= 1.5 ? 'suits this squad' : fit >= 0 ? 'a fair fit' : 'a poor fit for this squad'} · ${(STANCES.find(x => x[0] === stance) || [])[2] || ''}`;
+    };
     // A live two-team table: points and goal difference move with every goal.
     const showStand = (flip) => {
       const dp = st.d + racePts(st.m[0], st.m[1]) - racePts(st.t[0], st.t[1]); const dg = st.gd + (st.m[0] - st.m[1]) - (st.t[0] - st.t[1]); const top = raceTop(st);
@@ -4588,7 +4719,7 @@
     const STANCES = [['hold', '🛡️', 'Shut up shop', 'Protect what you have'], ['bal', '⚖️', 'Balanced', 'Play your game'], ['push', '⚔️', 'Push for goals', 'Commit more men forward'], ['all', '🔥', 'All-out attack', 'Everything forward']];
     const meter = (label, v, max, cls) => h('span', { class: 'rs-meter ' + cls }, h('small', {}, label), h('i', {}, h('b', { style: `width:${Math.round(v / max * 100)}%` })));
     const btns = h('div', { class: 'race-stances', role: 'group', 'aria-label': 'Your approach' }, STANCES.map(([k, ico, label, hint]) => h('button', { type: 'button', class: 'race-st' + (k === stance ? ' on' : ''), 'data-k': k, title: hint, 'aria-pressed': String(k === stance),
-      onclick: () => { if (over) return; stance = k; [...btns.children].forEach(b => { b.classList.toggle('on', b.dataset.k === k); b.setAttribute('aria-pressed', String(b.dataset.k === k)); }); if (running) say(`You switch to: ${label}.`, 'race-tac'); } },
+      onclick: () => { if (over) return; stance = k; [...btns.children].forEach(b => { b.classList.toggle('on', b.dataset.k === k); b.setAttribute('aria-pressed', String(b.dataset.k === k)); }); if (running) say(`You switch to: ${label}.`, 'race-tac'); showOdds(); } },
       h('span', { class: 'rs-ico' }, ico), h('b', {}, label), h('small', {}, hint), meter('Goals', RACE_STANCE[k][0], 1.75, 'att'), meter('Risk', RACE_STANCE[k][1], 2.9, 'risk'))));
     const go = h('button', { type: 'button', class: 'btn race-go' }, '▶ Kick off');
     const memo = h('article', { class: 'memo memo-final race' },
@@ -4599,8 +4730,8 @@
         h('div', { class: 'race-top' }, h('small', {}, L.name + ' · final day'), clock),
         h('div', { class: 'race-bar' }, bar, h('span', { class: 'race-ht' })),
         line(c, o1, mySc, 'mine', 'Your match'), line(rv, o2, thSc, 'theirs', 'Meanwhile'), table),
-      h('small', { class: 'race-pick' }, 'Your approach · change it any time'), btns, feed, go);
-    showStand();
+      h('small', { class: 'race-pick' }, 'Your approach · change it any time, and your formation counts too'), btns, odds, feed, go);
+    showStand(); showOdds(); memo._odds = showOdds;
     const pop = el => { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); };
     go.onclick = async () => {
       if (running || busy) return; running = true; busy = true; go.remove();
@@ -4619,11 +4750,12 @@
         mySc.textContent = `${st.m[0]} – ${st.m[1]}`; thSc.textContent = `${st.t[0]} – ${st.t[1]}`;
         if (goals.some(g => g[0] === 'm')) pop(mySc); if (goals.some(g => g[0] === 't')) pop(thSc);
         if (goals.length) showStand(raceTop(st) !== before);
+        if (goals.length || st.min % 5 === 0) showOdds();
         if (st.min === 45) say('Half-time at both grounds.', '');
         if (st.min >= 80) clock.classList.add('late');
         await wait(goals.length ? tick * 6 : tick);
       }
-      over = true; [...btns.children].forEach(b => { b.disabled = true; });
+      over = true; [...btns.children].forEach(b => { b.disabled = true; }); odds.remove();
       clock.textContent = 'FT';
       const won = raceTop(st);
       memo.append(h('div', { class: 'verdict so-result ' + (won ? 'good' : 'bad') }, h('small', {}, won ? 'Champions' : 'Runners-up'), h('b', {}, won ? `${c.name} win the ${L.name} on the final day!` : `${rv.name} pip you to the ${L.name}.`)));
@@ -5049,5 +5181,5 @@
   });
 
   // Exposed for tests / debugging.
-  window.__dugout = { weeklyBoard: w => weeklyBoardOverlay(w), weekKey: d => weekKey(d), weeklySeed: k => weeklySeed(k), makeWorld: code => makeWorld(code), worldTick: () => worldTick(), worldIntro: b => worldIntro(b), storyText: it => storyText(it), onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), seasonMoment: () => seasonMoment(), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
+  window.__dugout = { transferWindow: () => transferWindow(), weeklyBoard: w => weeklyBoardOverlay(w), weekKey: d => weekKey(d), weeklySeed: k => weeklySeed(k), makeWorld: code => makeWorld(code), worldTick: () => worldTick(), worldIntro: b => worldIntro(b), storyText: it => storyText(it), onlineSetup: (c, r, s) => onlineSetup(c, r, s), onl: () => ONL, natSeason: () => simulateNationalSeason(), duelPng: () => duelPng(), BAL, trophyPts, trophyTotal, rivalryScore, ui: { midSeason: () => midSeason(), playTournaments: row => playTournaments(row), transferWindow: () => transferWindow(), styleEvent: c => styleEvent(c), januaryWindow: () => januaryWindow(), raceEl: r => raceEl(r), traitWheel: () => traitWheel(), phoneCall: k => phoneCall(k), playPlayoffs: row => playPlayoffs(row), playoffSeason: (c, rank, str) => playoffSeason(c, rank, str), showScene: (k, c, o) => showScene(k, c, o), interviewGame: c => interviewGame(c), seasonMoment: () => seasonMoment(), retirementShow: () => retirementShow(), clubVerdicts: () => clubVerdicts() }, shapeBonus: (c, f) => shapeBonus(c, f), unitRatings: (c, f) => unitRatings(c, f), bestShape: c => bestShape(c), careerPng: () => careerPng(), get state() { return S; }, renderAll: () => renderAll(), onlineConnect: () => onlineConnect(), newCareer, changeFormation, showSummary: () => showSummary(), playMinigame: c => playMinigame(c), applyChoice, advance, choose, club, legacy, portraitSvg };
 })();

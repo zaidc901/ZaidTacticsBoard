@@ -1140,6 +1140,14 @@ dialog b { color: var(--ink); }
 .rt-row.mine .rt-name { color: #fff; }
 .rt-pos { color: #fbbf24; } .rt-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rt-tag { font-size: 11px; color: #fde68a; white-space: nowrap; }
+.race-odds { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 4px 10px; margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #0f172a0d; }
+.race-odds > small:first-child { font-size: 10px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--paper-muted); }
+.race-odds > b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.race-odds.good > b { color: #047857; } .race-odds.bad > b { color: #be123c; }
+.race-odds-bar { height: 8px; border-radius: 99px; background: #0f172a1a; overflow: hidden; }
+.race-odds-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: #be123c; transition: width .35s ease, background .3s; }
+.race-odds.good .race-odds-bar i { background: #059669; }
+.race-odds > .race-odds-note { grid-column: 1 / -1; font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--paper-muted); }
 .race-pick { display: block; margin: 12px 0 4px; font-size: 10px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--paper-muted); }
 .race-st { gap: 3px; padding: 10px 8px; border-radius: 12px; border: 2px solid #0f172a14; transition: transform .15s, background .2s; }
 .race-st:hover:not(:disabled) { transform: translateY(-2px); }
@@ -1662,3 +1670,43 @@ body:has(#skip-hint) .toasts { bottom: calc(76px + env(safe-area-inset-bottom, 0
 .tile-opt .story-chip i { font-size: 12px; line-height: 1; }
 .tile-opt .story-chip:hover, .tile-opt .story-chip:focus-visible { background: color-mix(in srgb, var(--tone) 18%, #fff); }
 .option.tile-opt.dream .tile-story { margin-top: 2px; }
+
+/* ---------- Wonderkid scouting ---------- */
+.tw-card.k-scout { --c1: #0f766e; --c2: #042f2e; --ac: #5eead4; }
+.tw-card.k-kid { --c1: #334155; --c2: #0b1220; }
+.tw-card.k-kid.t-good { --c1: #047857; --c2: #022c22; --ac: #6ee7b7; }
+.tw-card.k-kid.t-elite { --c1: #a16207; --c2: #1c1003; --ac: #fde68a; box-shadow: 0 0 0 2px #facc15, 0 12px 30px #facc1540; }
+.tw-card.k-kid.t-flop { --c1: #44403c; --c2: #0c0a09; --ac: #d6d3d1; filter: saturate(.6); }
+.sc-mini { width: 100%; max-width: 150px; margin: 6px 0; }
+.sc-mini .sc-globe { width: 100%; height: auto; display: block; }
+.sc-wrap { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; align-items: center; margin-bottom: 10px; }
+.sc-map .sc-globe { width: 100%; height: auto; display: block; }
+.sc-sea { fill: #0c4a6e; }
+.sc-grid line { stroke: #38bdf826; stroke-width: .5; }
+.sc-ct { cursor: pointer; outline: none; }
+.sc-ct polygon { fill: #5eead4; fill-opacity: .55; stroke: #ccfbf1; stroke-width: .8; stroke-linejoin: round; transition: fill-opacity .2s, fill .2s; }
+.sc-ct text { font-size: 13px; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.sc-map .sc-ct:hover polygon, .sc-map .sc-ct:focus-visible polygon { fill-opacity: .85; }
+.sc-ct.on polygon { fill: #facc15; fill-opacity: .95; stroke: #fff; stroke-width: 1.2; }
+.sc-mini .sc-ct { cursor: inherit; } .sc-mini .sc-ct text { display: none; }
+.sc-map.scanning .sc-ct.on polygon { animation: sc-pulse .7s ease-in-out infinite alternate; }
+@keyframes sc-pulse { from { fill-opacity: .35; } to { fill-opacity: 1; } }
+.sc-info { display: grid; gap: 8px; align-content: start; }
+.sc-info > b { font-size: 16px; }
+.sc-info > small { color: var(--paper-muted); line-height: 1.4; }
+.sc-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.sc-chip { padding: 5px 10px; border-radius: 99px; border: 1px solid #0f172a26; background: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.sc-chip:hover { background: #ccfbf1; }
+.sc-odds { display: flex; gap: 3px; border-radius: 10px; overflow: hidden; }
+.sc-odd { display: grid; justify-items: center; padding: 6px 4px; min-width: 52px; color: #fff; }
+.sc-odd b { font-size: 14px; } .sc-odd small { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; opacity: .85; }
+.sc-odd.t-flop { background: #78716c; } .sc-odd.t-good { background: #059669; } .sc-odd.t-elite { background: #ca8a04; }
+.sc-path { display: grid; gap: 6px; }
+.sc-path > small:first-child { font-size: 10px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--paper-muted); }
+.sc-steps { display: flex; flex-wrap: wrap; gap: 4px; }
+.sc-steps span { padding: 3px 8px; border-radius: 8px; background: #0f172a0f; font-weight: 800; font-variant-numeric: tabular-nums; font-size: 13px; }
+.sc-steps span.up { background: #05966926; color: #047857; }
+.sc-reveal .tw-card { animation: sc-flip .6s ease both; }
+@keyframes sc-flip { from { transform: rotateY(90deg) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (max-width: 640px) { .sc-wrap { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .sc-reveal .tw-card, .sc-map.scanning .sc-ct.on polygon { animation: none; } }
