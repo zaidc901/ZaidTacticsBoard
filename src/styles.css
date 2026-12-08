@@ -542,13 +542,12 @@ input[type='color'] { min-height: 2.25rem; border-radius: .75rem; border: 1px so
 .home-projects { border-top: 1px solid var(--home-border); padding-top: 29px; }
 /* Games: poster cards, whole card is the link */
 .home-games { border-top: 1px solid var(--home-border); padding: 29px 0 40px; scroll-margin-top: 12px; }
-.home-game-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.home-game-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .home-game-card { --game-accent: #166958; --game-accent-ink: #fff; display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--home-border); border-radius: 16px; background: var(--home-panel); color: var(--home-ink); text-decoration: none; box-shadow: 0 1px 2px #1a2a3308; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
 .home-game-card:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--game-accent) 45%, var(--home-border)); box-shadow: 0 18px 40px -14px color-mix(in srgb, var(--game-accent) 55%, transparent); }
 .home-game-gauntlet { --game-accent: #c8261f; }
 .home-game-dugout { --game-accent: #2563eb; }
-.home-game-breakthrough { --game-accent: #4d7c0f; grid-column: 1 / -1; }
-.home-game-breakthrough .home-game-art { aspect-ratio: 21 / 6; }
+.home-game-breakthrough { --game-accent: #4d7c0f; }
 .home-game-breakthrough .home-game-label { background: #8a5a00e6; }
 .home-game-art { position: relative; aspect-ratio: 21 / 10; overflow: hidden; background: #0b1220; }
 .home-game-svg { display: block; width: 100%; height: 100%; transition: transform .5s ease; }
@@ -607,7 +606,7 @@ input[type='color'] { min-height: 2.25rem; border-radius: .75rem; border: 1px so
   .home-hero h1 { font-size: 40px; letter-spacing: -1.7px; }
   .home-project-card { padding: 18px; }
   .home-project-grid { gap: 12px; }
-  .home-game-grid { gap: 14px; }
+  .home-game-grid { gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-game-body { padding: 18px; }
   .home-wip { font-size: 8px; padding: 4px 5px; }
 }
