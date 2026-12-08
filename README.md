@@ -70,7 +70,7 @@ The home screen links to the standalone game in `public/stretfordgauntlet/`. Vit
 
 ## Breakthrough (WIP)
 
-A player career game in `public/breakthrough/` (served at `https://zaidtacticsboard.com/breakthrough/`). You create a player and pick an academy. Each season brings a decision card with printed odds, then a few featured matches that you play yourself in a top-down 11-a-side arcade match (`engine.js`, canvas, no dependencies). The rest of the season is simulated from your match ratings (`career.js`). Clubs, leagues, nations and formations are read from `public/dugout/data.js`. Saves live in localStorage (`bt:career`, `bt:hof`).
+A football career game played in moments, in `public/breakthrough/` (served at `https://zaidtacticsboard.com/breakthrough/`). You create a player and pick an academy, then live week by week: choose a training focus and an evening, answer phone messages whose choices show their odds, buy cars and houses, and keep a relationship going. In matches the clock runs and your chances arrive as short canvas scenes (`moments.js`): volleys, headers and snap-shots where you click the ball as it reaches you, penalties and free kicks with a sweeping arrow and a power bar, and one-on-ones. The league is a real round-robin table built from `public/dugout/data.js`, with cups, promotion, awards, international tournaments and transfer windows (`career.js`). Saves live in localStorage (`bt2:career`, `bt2:hof`). Online play is planned for later.
 
 ## The Dugout
 

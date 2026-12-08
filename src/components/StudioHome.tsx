@@ -258,10 +258,10 @@ export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonaliz
           <GameCard
             href="/breakthrough/"
             theme="breakthrough"
-            label="Arcade career · WIP"
+            label="Career in moments · WIP"
             title="Breakthrough (work in progress)"
-            description="Create a player, pick an academy and play the big matches yourself in fast top-down arcade football. Everything else is simulated, from your debut to retirement. Still being built, so expect rough edges."
-            facts={[{ icon: Gamepad2, text: 'Play the big games' }, { icon: Timer, text: '3–8 min matches' }, { icon: Trophy, text: 'Hall of fame' }]}
+            description="Start at 16 and live a footballer's life: plan your training and your nights, answer your phone, buy the car, and take your chances when they fall to you in the big moments of every match. Still being built, so expect rough edges."
+            facts={[{ icon: Gamepad2, text: 'Volleys, headers, penalties' }, { icon: Timer, text: 'Week-by-week life' }, { icon: Trophy, text: 'Hall of fame' }]}
             cta="Start your career"
             art={<BreakthroughArt />}
           />
