@@ -39,6 +39,8 @@
       gain: [0.5, 0.14, 0.15, 1.3] /* squad gain: base + per rating point above your level, clamped */, grow: 0.75, stack: 0.55 /* each extra signing in one window adds this much less */, churn: 0.85 /* squad lost each summer to departures and age: a good window only replaces it */, dofChurn: 0.35 /* a window your director runs: like-for-like, but a little weaker */, dofAsk: 0.35 /* most summers your director of football runs the window; this often he asks you in */, janAsk: 0.4 /* and this often in January, when the season is on the line */, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, fair: 0.15, generous: 0.3, oddsMax: 0.88 /* paying over the odds helps, but nothing is certain */, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 1.6 /* transfer budget at a big-money club */, starTrust: 8 },
     derbySwing: 1.5, // online: beating the other player in your league's derby lifts your season, and dents theirs
     raceGap: 1.4, raceChance: 0.45, // only a title race this close (squad, form, REP and luck all counted) goes to the final day, and not always
+    dynasty: { step: 1.3, keep: 0.65, cap: 3.6, staleFrom: 7, stale: 0.25, staleCap: 2 }, // recent titles put a target on your back (rivals invest, the hunger fades); a very long reign goes stale
+    parity: { USA1: 0.45, MEX1: 0.4, BRA1: 0.3, ARG1: 0.3 }, // leagues settled by play-offs: the best side often doesn't lift the title
     titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     offerAim: [2, 6], offerSpread: 5, // offers centre this far below your REP (normally, and fresh from a sacking), give or take this much
@@ -1078,7 +1080,8 @@
       mgrBonus *= BAL.mgrScale; // the squad matters most; a great manager tips the balance
     }
     const sd = BAL.noise + (S.mgr.tactics.line - 1) * 0.6;
-    const eff = c.q - worldPenalty(c) + mgrBonus + (assistant ? 0 : formNow() * BAL.formWeight + shapeBonus(c) + (S.janQ || 0) + (has('disciplinarian') ? BAL.trait.disciplinarian * BAL.formWeight : 0)) + (z == null ? gauss() : z) * sd;
+    const Y = BAL.dynasty; const dyn = assistant ? 0 : Math.min(Y.cap, (S.job.streak || 0) * Y.step) + clamp(((S.job.seasons || 0) - Y.staleFrom) * Y.stale, 0, Y.staleCap); // the champions are everyone's target
+    const eff = c.q - worldPenalty(c) - dyn + mgrBonus + (assistant ? 0 : formNow() * BAL.formWeight + shapeBonus(c) + (S.janQ || 0) + (has('disciplinarian') ? BAL.trait.disciplinarian * BAL.formWeight : 0)) + (z == null ? gauss() : z) * sd;
     return { mgrBonus, eff };
   }
   // Top of the table on strength: how likely you are to hold on, from your lead over the nearest challenger.
@@ -1156,6 +1159,8 @@
         else if (rank === 1 && rnd() > titleHold(eff, rs)) rank = 2;
       } else if (rank === 1 && rnd() > titleHold(eff, rs)) rank = 2; // pipped on the final day
     }
+    if (rank === 1 && !S.cycleRace && BAL.parity[c.league] && rnd() < BAL.parity[c.league]) rank = 2; // top of the table, beaten in the play-offs
+    if (!assistant && !S.cycleRace) S.job.streak = (S.job.streak || 0) * BAL.dynasty.keep + (rank === 1 ? 1 : 0); // recent titles, fading; a final day settles it when it's played
     const winPct = clamp(0.74 - (rank - 1) / (L.size - 1) * 0.56 + gauss() * 0.03, 0.12, 0.86);
     const mid = (L.lo + L.hi) / 2; const big = has('biggame') && !assistant ? BAL.trait.biggame : 1;
     const won = [];
@@ -1253,7 +1258,7 @@
       let up = BAL.expGain * bg.learn * prime + (S.mgr.age < 52 ? BAL.youngGain * bg.learn : 0);
       let down = 0; let big = 0;
       const swing = perf * BAL.repSwing * P; if (swing > 0) up += swing * bg.learn; else down += swing;
-      won.forEach(t => { const v = { league: R.title * lgPrestige(L), cup: R.cup * lgPrestige(TF || L), continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: A.isSouth(L.c) ? R.sudamericana : R.shield, playoff: R.playoff * Math.max(lgPrestige(L), 0.3) }[t.type] || 0; if ((t.type === 'league' && L.top) || t.type === 'continental') big += v; else up += v; });
+      won.forEach(t => { const v = { league: R.title * lgPrestige(L), cup: R.cup * lgPrestige(TF || L), continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: A.isSouth(L.c) ? R.sudamericana : R.shield, playoff: R.playoff * Math.max(lgPrestige(L), 0.3) }[t.type] || 0; if ((t.type === 'league' && (L.top || (!L.up && lgPrestige(L) >= 0.3))) || t.type === 'continental') big += v; else up += v; /* a title in a known league makes your name: the next big job calls */ });
       // Giant-killing: the further the squad sits below the usual winners, the bigger the name it makes you.
       const ref = t => t.type === 'playoff' ? 0 : t.type === 'league' ? L.hi : t.type === 'cup' ? TF.hi : (A.isSouth(L.c) ? BAL.upsetRef[t.type] - 8 : BAL.upsetRef[t.type]);
       const upset = won.reduce((a, t) => a + (ref(t) ? BAL.upset * clamp((ref(t) - c.q - 4) / 12, 0, 1.5) * (t.type === 'league' && !L.top ? P : 1) : 0), 0);
@@ -1466,7 +1471,7 @@
     if (!R.clubId) return;
     const rc = club(R.clubId); const RL = league(rc); const ex = expectedRank(rc);
     // Like you, the rival gets more out of a squad as his name grows.
-    const eff = rc.q + BAL.rivalEdge + (R.rep - 60) * BAL.repWeight + clamp(R.rep - rc.q, -BAL.standingCap, BAL.standingCap) * BAL.standing + (R.talent || 0) * 2 + gauss() * 1.6;
+    const eff = rc.q + BAL.rivalEdge + (R.rep - 60) * BAL.repWeight + clamp(R.rep - rc.q, -BAL.standingCap, BAL.standingCap) * BAL.standing + (R.talent || 0) * 2 + gauss() * 1.6 - (R.streakClub === rc.id ? Math.min(BAL.dynasty.cap, (R.streak || 0) * BAL.dynasty.step) : 0);
     let rank = 1 + leagueRivals(rc).filter(q => q + gauss() * BAL.rivalNoise > eff).length;
     const shared = S.job && S.job.clubId === rc.id && myT && myT.key === rc.league; // the same club as you: the same season
     if (shared) rank = myT.pos;
@@ -1486,8 +1491,10 @@
       }
       R.news = line; return;
     }
+    if (rank === 1 && BAL.parity[rc.league] && rnd() < BAL.parity[rc.league]) rank = 2; // beaten in the play-offs
     const won = []; R.over = Math.round(((R.over || 0) + overPts(RL, ex, rank)) * 10) / 10;
     R.racePend = RQ && RQ.vsRival ? { age: S.mgr.age - 1, league: rc.league, clubId: rc.id, ex } : null;
+    R.streak = (R.streakClub === rc.id ? (R.streak || 0) * BAL.dynasty.keep : 0) + (rank === 1 ? 1 : 0); R.streakClub = rc.id;
     if (rank === 1) won.push({ type: 'league', name: RL.name, league: rc.league });
     if (rnd() < (rank <= 3 ? BAL.rivalCup[0] : BAL.rivalCup[1])) won.push({ type: 'cup', name: A.CUPS[RL.c] || 'Cup', league: rc.league, country: RL.c });
     if ((RL.top || RL.cont) && rank <= 3 && rc.q >= 84 && rnd() < BAL.rivalCont + (rc.q - 84) * 0.01) won.push({ type: 'continental', name: A.isSouth(RL.c) ? 'Copa Libertadores' : 'Champions League' });
@@ -1838,7 +1845,7 @@
       if (R.last && R.last.age === r.age && R.last.pos === 1) { R.last.pos = 2; R.last.won = (R.last.won || []).filter(x => x !== L.name); }
     }
     addRep(BAL.repEvent.title * lgPrestige(L));
-    if (S.job && S.job.clubId === r.clubId && S.job.role === 'head') { S.job.trust = clamp(S.job.trust + 28, 0, 100); setClub(r.clubId, { lastRank: 1 }); }
+    if (S.job && S.job.clubId === r.clubId && S.job.role === 'head') { S.job.trust = clamp(S.job.trust + 28, 0, 100); setClub(r.clubId, { lastRank: 1 }); S.job.streak = (S.job.streak || 0) + 1; }
     const ws = r.won || [];
     if (ws.includes('cup')) S.flags.double = true; if (ws.includes('cup') && ws.includes('continental')) S.flags.treble = true;
     if (L.c === S.mgr.nation) S.flags.home = true; if (r.exp >= 5) S.flags.underdog = true;
@@ -2269,11 +2276,11 @@
     else if (S.stintOrder.includes(nc) && !(S.job && S.job.clubId === nc)) sc = { kind: 'rivalface', caption: `${nm} takes over your old club, ${rc.name}`, o: base };
     else if (prev.role === 'assistant' && role === 'head') sc = { kind: 'rivalface', caption: `${nm} leaves the staff to take charge of ${rc.name}`, o: base };
     else if (role === 'head') sc = { kind: 'rivalface', caption: `${nm} lands the ${rc.name} job`, o: base };
-    showToast('📰', 'Rival news', sc ? sc.caption + '.' : `${nm} joins the staff at ${rc.name}.`);
-    if (sc && (!prev.clubId || !clubBase(prev.clubId) || rc.q >= club(prev.clubId).q - 2 || nc === (you && you.id) || S.stintOrder.includes(nc))) {
-      if (busy) S.rivalIntro = sc;
-      else { busy = true; showScene(sc.kind, sc.caption, sc.o).catch(() => {}).then(() => { busy = false; renderAll(); }); } // the scene borrows the desk: put your choices back after it
-    }
+    // Told once, when it happens: a cutscene if the desk is free, otherwise the news ticker. Never held back for a later season.
+    const worth = sc && (!prev.clubId || !clubBase(prev.clubId) || rc.q >= club(prev.clubId).q - 2 || nc === (you && you.id) || S.stintOrder.includes(nc));
+    R.news = sc ? sc.caption + '.' : `${nm} joins the staff at ${rc.name}.`;
+    if (worth && !busy) { busy = true; showScene(sc.kind, sc.caption, sc.o).catch(() => {}).then(() => { busy = false; renderAll(); }); } // the scene borrows the desk: put your choices back after it
+    else showToast('📰', 'Rival news', R.news);
     save();
     return true;
   }
