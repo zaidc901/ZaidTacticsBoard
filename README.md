@@ -68,6 +68,10 @@ npm run build
 
 The home screen links to the standalone game in `public/stretfordgauntlet/`. Vite copies that folder into `dist/stretfordgauntlet/`, so GitHub Pages serves it at `https://zaidtacticsboard.com/stretfordgauntlet/`. Both the slash and no-slash URLs resolve to the game. Its own styles and scripts are isolated from the tactics board, and its header links back to the home screen.
 
+## Breakthrough (WIP)
+
+A player career game in `public/breakthrough/` (served at `https://zaidtacticsboard.com/breakthrough/`). You create a player and pick an academy. Each season brings a decision card with printed odds, then a few featured matches that you play yourself in a top-down 11-a-side arcade match (`engine.js`, canvas, no dependencies). The rest of the season is simulated from your match ratings (`career.js`). Clubs, leagues, nations and formations are read from `public/dugout/data.js`. Saves live in localStorage (`bt:career`, `bt:hof`).
+
 ## The Dugout
 
 A manager career simulator in `public/dugout/` (served at `https://zaidtacticsboard.com/dugout/`). It is inspired by the Career Simulator on Copero and credited in the page footer. See `docs/dugout-review.md` for what was kept and what was changed.

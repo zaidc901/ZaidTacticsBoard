@@ -124,9 +124,37 @@ function DugoutArt() {
   </svg>;
 }
 
+function BreakthroughArt() {
+  const reds = [[250, 70], [292, 120], [214, 132], [330, 88], [176, 96]];
+  const blues = [[348, 132], [372, 78], [312, 58], [268, 160], [390, 112]];
+  const kid = (x: number, y: number, shirt: string, k: number) => <g key={k} transform={`translate(${x} ${y})`}>
+    <ellipse cx="2" cy="0" rx="7" ry="2.6" fill="#000" opacity=".28" />
+    <path d="M-2.5-9v8M2.5-9v8" stroke="#111827" strokeWidth="2.6" strokeLinecap="round" />
+    <rect x="-5" y="-12" width="10" height="4" rx="1.5" fill="#f8fafc" />
+    <rect x="-6" y="-21" width="12" height="10" rx="3" fill={shirt} />
+    <circle cx="0" cy="-25" r="3.6" fill="#c68a62" />
+  </g>;
+  return <svg className="home-game-svg" viewBox="0 0 420 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bt-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2f7a34" /><stop offset="1" stopColor="#1f5a24" /></linearGradient>
+      <radialGradient id="bt-glow" cx=".8" cy=".4" r=".55"><stop offset="0" stopColor="#a3e635" stopOpacity=".3" /><stop offset="1" stopColor="#a3e635" stopOpacity="0" /></radialGradient>
+    </defs>
+    <rect width="420" height="200" fill="url(#bt-bg)" />
+    {Array.from({ length: 10 }, (_, i) => <rect key={i} x={i * 42} width="21" height="200" fill="#ffffff" opacity=".045" />)}
+    <rect width="420" height="200" fill="url(#bt-glow)" />
+    <g stroke="#ffffff" strokeOpacity=".75" strokeWidth="2" fill="none"><path d="M120 0v200" /><circle cx="120" cy="100" r="36" /><rect x="352" y="40" width="80" height="120" /><rect x="392" y="72" width="40" height="56" /></g>
+    <g stroke="#f8fafc" strokeWidth="3" fill="none" strokeLinecap="round"><path d="M408 82v-14h14M408 118v-14" /></g>
+    {reds.map(([x, y], i) => kid(x, y, '#dc2626', i))}
+    {blues.map(([x, y], i) => kid(x, y, '#facc15', i + 10))}
+    <path d="M300 116q40-40 98-20" stroke="#a3e635" strokeWidth="2.4" fill="none" strokeDasharray="5 5" strokeLinecap="round" />
+    <circle cx="398" cy="94" r="4.5" fill="#f8fafc" stroke="#0f172a" strokeWidth="1.2" />
+    <circle cx="292" cy="124" r="12" fill="none" stroke="#facc15" strokeWidth="2" opacity=".9" />
+  </svg>;
+}
+
 type GameCardProps = {
   href: string;
-  theme: 'gauntlet' | 'dugout';
+  theme: 'gauntlet' | 'dugout' | 'breakthrough';
   label: string;
   title: string;
   description: string;
@@ -227,6 +255,16 @@ export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonaliz
             cta="Start your career"
             art={<DugoutArt />}
           />
+          <GameCard
+            href="/breakthrough/"
+            theme="breakthrough"
+            label="Arcade career · WIP"
+            title="Breakthrough (work in progress)"
+            description="Create a player, pick an academy and play the big matches yourself in fast top-down arcade football. Everything else is simulated, from your debut to retirement. Still being built, so expect rough edges."
+            facts={[{ icon: Gamepad2, text: 'Play the big games' }, { icon: Timer, text: '3–8 min matches' }, { icon: Trophy, text: 'Hall of fame' }]}
+            cta="Start your career"
+            art={<BreakthroughArt />}
+          />
         </div>
       </section>
 
@@ -258,7 +296,7 @@ export function StudioHome({ onOpenBoard, onOpenVideo, onOpenStats, onPersonaliz
       </section>
       <footer className="home-footer">
         <span>ZaidTacticsBoard · Made for the way you see football.</span>
-        <nav aria-label="Footer"><button type="button" onClick={onOpenBoard}>Board</button><button type="button" onClick={onOpenStats}>Stats</button><button type="button" onClick={onOpenVideo}>Video</button><a href="/stretfordgauntlet/">Gauntlet</a><a href="/dugout/">Dugout</a><a href="/tactic-rater/">Tactic Rater (WIP)</a></nav>
+        <nav aria-label="Footer"><button type="button" onClick={onOpenBoard}>Board</button><button type="button" onClick={onOpenStats}>Stats</button><button type="button" onClick={onOpenVideo}>Video</button><a href="/stretfordgauntlet/">Gauntlet</a><a href="/dugout/">Dugout</a><a href="/breakthrough/">Breakthrough (WIP)</a><a href="/tactic-rater/">Tactic Rater (WIP)</a></nav>
       </footer>
     </main>
   </div>;

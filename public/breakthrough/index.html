@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b14">
+  <meta name="description" content="Create a player, pick an academy and play the big matches yourself in a fast top-down arcade football game. Everything else is simulated, from your debut to retirement.">
+  <title>Breakthrough — arcade football career</title>
+  <link rel="icon" type="image/png" href="../ZTBLogo.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="../dugout/data.js" defer></script>
+  <script src="engine.js" defer></script>
+  <script src="career.js" defer></script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="../" aria-label="Back to ZaidTacticsBoard">
+        <img src="../ZTBLogo.png" alt="" width="34" height="34">
+        <div><small>ZAIDTACTICSBOARD</small><h1>BREAK<span>THROUGH</span> <em class="wip">WIP</em></h1></div>
+      </a>
+      <nav>
+        <button class="text-button" id="help-open">How to play</button>
+        <a class="text-button" href="../dugout/">The Dugout</a>
+      </nav>
+    </header>
+
+    <main>
+      <!-- Start -->
+      <section class="screen on" id="s-start">
+        <div class="start">
+          <div class="start-copy">
+            <small class="eyebrow">Arcade football career · work in progress</small>
+            <h2>From the academy<br>to <em>the big stage.</em></h2>
+            <p>Create a player and pick an academy. Then play the big matches yourself in fast top-down arcade football. The rest of the season is simulated from how you play, from debut to retirement.</p>
+            <div class="resume" id="resume" hidden><div><b>Career in progress</b><span id="resume-desc"></span></div><div class="actions"><button class="btn sm" id="resume-go">Resume</button><button class="btn ghost sm" id="resume-drop">Abandon</button></div></div>
+            <div class="settings">
+              <div class="set"><span class="label">Pace</span><div class="seg" id="pace" role="group" aria-label="Pace"></div></div>
+              <p class="note" id="pace-note"></p>
+              <div class="set"><span class="label">Match length</span><div class="seg" id="len" role="group" aria-label="Match length"></div></div>
+              <div class="set"><span class="label">You control</span><div class="seg" id="ctl" role="group" aria-label="Control mode"></div></div>
+              <div class="set"><span class="label">Difficulty</span><div class="seg" id="diff" role="group" aria-label="Difficulty"></div></div>
+            </div>
+            <div class="actions"><button class="btn" id="start">Create your player</button></div>
+          </div>
+          <div class="start-side">
+            <div class="demo-wrap"><div id="demo" class="demo"></div><span class="demo-cap" id="demo-cap"></span></div>
+            <div class="keys panel">
+              <div><kbd>WASD</kbd><kbd>←↑↓→</kbd><span>Move</span></div>
+              <div><kbd>Space</kbd><kbd>J</kbd><span>Pass · hold for a lofted ball · switch player</span></div>
+              <div><kbd>K</kbd><kbd>X</kbd><span>Hold to power a shot · slide tackle</span></div>
+              <div><kbd>Shift</kbd><span>Sprint</span></div>
+              <div><kbd>Esc</kbd><span>Pause</span></div>
+            </div>
+            <div class="hof panel" id="hof"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Builder -->
+      <section class="screen" id="s-builder">
+        <div class="builder">
+          <div class="panel">
+            <div class="builder-head"><h2 class="panel-title">Create your player</h2><button class="text-button" id="b-random">🎲 Randomise</button></div>
+            <div id="b-form" class="b-form"></div>
+            <div class="panel-foot"><button class="btn ghost" id="b-back">Back</button><button class="btn" id="b-go">Start career</button></div>
+          </div>
+          <aside class="panel preview"><canvas id="b-sprite" class="b-sprite"></canvas><div id="b-card" class="b-card"></div></aside>
+        </div>
+      </section>
+
+      <!-- Career -->
+      <section class="screen" id="s-career">
+        <div class="hud" id="hud"></div>
+        <div class="career">
+          <div id="desk"></div>
+          <section class="path panel">
+            <div class="path-head"><h3>Career path</h3><span class="note" id="path-count"></span></div>
+            <ol class="path-list" id="path-list"></ol>
+          </section>
+        </div>
+      </section>
+
+      <!-- Legacy -->
+      <section class="screen" id="s-summary"><div class="summary" id="summary"></div></section>
+    </main>
+    <footer class="foot">
+      <span>Club names identify teams inside the simulation only. Kits and badges are generated from club colours. Not affiliated with or endorsed by any club.</span>
+      <small class="inspiration">Inspired by classic top-down arcade football games and by the Career Simulator on <a href="https://copero.com.ar/juegos/simulador-carrera" target="_blank" rel="noopener noreferrer">Copero</a>.</small>
+    </footer>
+  </div>
+
+  <!-- Match overlay -->
+  <div class="match" id="match" hidden>
+    <div class="m-bar"><span id="m-title"></span><button class="text-button" id="m-menu">❚❚ Pause</button></div>
+    <div class="m-host" id="m-host"></div>
+    <div class="m-pause" id="m-pause" hidden>
+      <div class="panel">
+        <h3>Paused</h3>
+        <div class="keys">
+          <div><kbd>WASD</kbd><kbd>←↑↓→</kbd><span>Move</span></div>
+          <div><kbd>Space</kbd><kbd>J</kbd><span>Pass · hold for lofted · switch player</span></div>
+          <div><kbd>K</kbd><kbd>X</kbd><span>Shoot (hold for power, aim with ↑↓) · slide</span></div>
+          <div><kbd>Shift</kbd><span>Sprint</span></div>
+        </div>
+        <div class="actions"><button class="btn" id="m-resume">Resume</button><button class="btn ghost" id="m-simrest">Sim the rest</button><button class="text-button" id="m-mute"></button></div>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="help">
+    <h3>How to play</h3>
+    <ol>
+      <li><b>Create your player.</b> Choose a name, nationality, position and look. Your potential is hidden, and the scouts only hint at it.</li>
+      <li><b>Pick an academy.</b> Big clubs coach you better, but you'll play less.</li>
+      <li><b>Make the calls.</b> Each season opens with a decision card. The odds are printed on it.</li>
+      <li><b>Play the big matches.</b> Featured fixtures are played in the arcade. Your rating there shapes your form, your minutes and your growth for the rest of the season.</li>
+      <li><b>Move on, or stay.</b> In each transfer window you can stay, sign elsewhere or go on loan. From 33 you can retire.</li>
+      <li><b>Leave a legacy.</b> Goals, trophies, caps and awards add up to a legacy score for the hall of fame.</li>
+    </ol>
+    <p class="note">Controls: move with WASD or the arrow keys. Space or J passes (hold it for a lofted ball). K or X shoots: hold for power and use ↑/↓ to pick a corner. Without the ball, Space switches player and K slide-tackles. Shift sprints, and Esc pauses. On touch screens, on-screen controls appear.</p>
+    <button class="btn" id="help-close">Got it</button>
+  </dialog>
+</body>
+</html>
