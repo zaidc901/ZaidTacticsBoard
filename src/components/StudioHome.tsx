@@ -124,31 +124,66 @@ function DugoutArt() {
   </svg>;
 }
 
+// Breakthrough's cover photo: a floodlit ground printed as halftone dots, as on the game's title page.
+// The dots are worked out once and drawn as a single path.
+const BREAKTHROUGH_DOTS = (() => {
+  const W = 420, H = 200, ar = W / H, step = 6.2, lights = [[0.14, 0.2], [0.86, 0.2]];
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  const inCap = (u: number, v: number, x1: number, y1: number, x2: number, y2: number, r: number) => {
+    const dx = x2 - x1, dy = y2 - y1, t = Math.min(1, Math.max(0, ((u - x1) * dx + (v - y1) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot((u - x1 - dx * t) * ar, v - y1 - dy * t) < r;
+  };
+  const player = (u: number, v: number) => Math.hypot((u - 0.5) * ar, v - 0.56) < 0.055 || inCap(u, v, 0.5, 0.64, 0.5, 0.8, 0.085)
+    || inCap(u, v, 0.485, 0.65, 0.43, 0.8, 0.028) || inCap(u, v, 0.515, 0.65, 0.57, 0.8, 0.028)
+    || inCap(u, v, 0.49, 0.83, 0.48, 1.05, 0.035) || inCap(u, v, 0.51, 0.83, 0.52, 1.05, 0.035);
+  const dark = (u: number, v: number) => {
+    if (player(u, v)) return 0.97;
+    let k: number;
+    if (v < 0.5) {
+      k = 0.9 - v * 0.3;
+      for (const [lx, ly] of lights) {
+        k -= 0.9 * Math.exp(-(((u - lx) * ar) ** 2 + (v - ly) ** 2) / 0.016);
+        if (Math.abs(u - lx) * ar < 0.09 && Math.abs(v - ly) < 0.05) k = 0.05;
+        else if (Math.abs(u - lx) * ar < 0.012 && v > ly + 0.05) k = 0.97;
+      }
+      const roof = 0.32 - Math.abs(u - 0.5) * 0.05;
+      if (v > roof) k = v < roof + 0.03 ? 0.98 : 0.6 + 0.3 * Math.sin(u * 700) * Math.sin(v * 260 + u * 90);
+    } else {
+      const z = (v - 0.5) / 0.5, stripe = Math.floor(((u - 0.5) / (0.2 + z * 0.8) + 2) * 5) % 2;
+      k = 0.2 + stripe * 0.1 + z * 0.12;
+      if (Math.abs(v - 0.58) < 0.006) k = 0;
+      if (Math.abs(Math.abs((u - 0.5) / (0.2 + z * 0.8)) - 0.36) < 0.008 && v > 0.58) k = 0;
+    }
+    return clamp(k);
+  };
+  let d = '';
+  for (let y = step / 2, row = 0; y < H + step; y += step * 0.866, row++) {
+    for (let x = (row % 2) * step / 2; x < W + step; x += step) {
+      const k = dark(x / W, y / H);
+      if (k < 0.04) continue;
+      const r = +(step * 0.58 * Math.sqrt(k)).toFixed(2);
+      d += `M${(x - r).toFixed(1)} ${y.toFixed(1)}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0`;
+    }
+  }
+  return d;
+})();
+
 function BreakthroughArt() {
-  const reds = [[250, 70], [292, 120], [214, 132], [330, 88], [176, 96]];
-  const blues = [[348, 132], [372, 78], [312, 58], [268, 160], [390, 112]];
-  const kid = (x: number, y: number, shirt: string, k: number) => <g key={k} transform={`translate(${x} ${y})`}>
-    <ellipse cx="2" cy="0" rx="7" ry="2.6" fill="#000" opacity=".28" />
-    <path d="M-2.5-9v8M2.5-9v8" stroke="#111827" strokeWidth="2.6" strokeLinecap="round" />
-    <rect x="-5" y="-12" width="10" height="4" rx="1.5" fill="#f8fafc" />
-    <rect x="-6" y="-21" width="12" height="10" rx="3" fill={shirt} />
-    <circle cx="0" cy="-25" r="3.6" fill="#c68a62" />
-  </g>;
   return <svg className="home-game-svg" viewBox="0 0 420 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
-      <linearGradient id="bt-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2f7a34" /><stop offset="1" stopColor="#1f5a24" /></linearGradient>
-      <radialGradient id="bt-glow" cx=".8" cy=".4" r=".55"><stop offset="0" stopColor="#a3e635" stopOpacity=".3" /><stop offset="1" stopColor="#a3e635" stopOpacity="0" /></radialGradient>
+      <radialGradient id="bt-lamp" r=".5"><stop offset="0" stopColor="#e0a526" stopOpacity=".8" /><stop offset="1" stopColor="#e0a526" stopOpacity="0" /></radialGradient>
     </defs>
-    <rect width="420" height="200" fill="url(#bt-bg)" />
-    {Array.from({ length: 10 }, (_, i) => <rect key={i} x={i * 42} width="21" height="200" fill="#ffffff" opacity=".045" />)}
-    <rect width="420" height="200" fill="url(#bt-glow)" />
-    <g stroke="#ffffff" strokeOpacity=".75" strokeWidth="2" fill="none"><path d="M120 0v200" /><circle cx="120" cy="100" r="36" /><rect x="352" y="40" width="80" height="120" /><rect x="392" y="72" width="40" height="56" /></g>
-    <g stroke="#f8fafc" strokeWidth="3" fill="none" strokeLinecap="round"><path d="M408 82v-14h14M408 118v-14" /></g>
-    {reds.map(([x, y], i) => kid(x, y, '#dc2626', i))}
-    {blues.map(([x, y], i) => kid(x, y, '#facc15', i + 10))}
-    <path d="M300 116q40-40 98-20" stroke="#a3e635" strokeWidth="2.4" fill="none" strokeDasharray="5 5" strokeLinecap="round" />
-    <circle cx="398" cy="94" r="4.5" fill="#f8fafc" stroke="#0f172a" strokeWidth="1.2" />
-    <circle cx="292" cy="124" r="12" fill="none" stroke="#facc15" strokeWidth="2" opacity=".9" />
+    <rect width="420" height="200" fill="#ece3cc" />
+    <path d={BREAKTHROUGH_DOTS} fill="#1b1a17" />
+    {/* the second ink, printed a touch off register */}
+    <g style={{ mixBlendMode: 'multiply' }}>
+      <circle cx="61" cy="42" r="62" fill="url(#bt-lamp)" />
+      <circle cx="363" cy="42" r="62" fill="url(#bt-lamp)" />
+    </g>
+    <g transform="translate(282 150) rotate(-7)">
+      <rect x="0" y="0" width="104" height="26" fill="#c8202f" stroke="#1b1a17" strokeWidth="1.5" />
+      <text x="52" y="18" textAnchor="middle" fill="#fff" fontSize="14" fontFamily="Anton, Impact, 'Arial Narrow', sans-serif" letterSpacing=".5">BREAK THROUGH</text>
+    </g>
   </svg>;
 }
 
