@@ -29,35 +29,35 @@
   const ROLES = { starter: { name: 'First choice', start: 0.9, sub: 0.9 }, rotation: { name: 'Rotation', start: 0.55, sub: 0.75 }, bench: { name: 'Squad player', start: 0.18, sub: 0.5 }, youth: { name: 'Academy', start: 0.06, sub: 0.3 } };
   const PACE = { full: { k: 1, name: 'Every match', note: 'You play every league match. A long, detailed career.' }, standard: { k: 2, name: 'Standard', note: 'You play every other match. The rest are simulated.' }, quick: { k: 4, name: 'Quick', note: 'One match in four is yours. A career in an evening.' } };
   const TRAINING = [
-    { id: 'finish', name: 'Finishing drills', icon: '🎯', skill: 'finish', cost: 12, text: 'Shots from every angle until dark.' },
-    { id: 'volley', name: 'Volleys and headers', icon: '⚡', skill: 'volley', cost: 12, text: 'Crosses, knock-downs and second balls.' },
-    { id: 'power', name: 'Set pieces', icon: '🧱', skill: 'power', cost: 10, text: 'Free kicks, penalties and long range.' },
-    { id: 'pace', name: 'Sprint work', icon: '💨', skill: 'pace', cost: 14, text: 'Hill runs and acceleration.' },
-    { id: 'comp', name: 'Video and mindset', icon: '🧠', skill: 'comp', cost: 6, text: 'Study your finishes with the analysts.' },
-    { id: 'rest', name: 'Recovery', icon: '🛁', skill: null, cost: -16, text: 'Ice baths, massage and a light jog.' },
+    { id: 'finish', name: 'Finishing drills', icon: 'FIN', skill: 'finish', cost: 12, text: 'Shots from every angle until dark.' },
+    { id: 'volley', name: 'Volleys and headers', icon: 'VOL', skill: 'volley', cost: 12, text: 'Crosses, knock-downs and second balls.' },
+    { id: 'power', name: 'Set pieces', icon: 'SET', skill: 'power', cost: 10, text: 'Free kicks, penalties and long range.' },
+    { id: 'pace', name: 'Sprint work', icon: 'RUN', skill: 'pace', cost: 14, text: 'Hill runs and acceleration.' },
+    { id: 'comp', name: 'Video and mindset', icon: 'VID', skill: 'comp', cost: 6, text: 'Study your finishes with the analysts.' },
+    { id: 'rest', name: 'Recovery', icon: 'ICE', skill: null, cost: -16, text: 'Ice baths, massage and a light jog.' },
   ];
   const EVENING = [
-    { id: 'home', name: 'Night in', icon: '🛋️', text: 'Takeaway and a film.', e: { energy: 12, morale: 1 } },
-    { id: 'out', name: 'Night out', icon: '🍻', text: 'The lads are going into town.', e: { morale: 9, energy: -8 }, risk: true },
-    { id: 'date', name: 'Date night', icon: '🌹', text: 'Time with your partner.', need: 'partner', e: { rel: 12, morale: 4, money: -400 } },
-    { id: 'content', name: 'Film content', icon: '📱', text: 'Videos for your socials.', e: { fame: 2, energy: -4 }, pay: true },
-    { id: 'charity', name: 'Charity visit', icon: '🤝', text: 'The club\'s community work.', e: { fame: 2, morale: 4, mgr: 2 } },
-    { id: 'gym', name: 'Extra gym', icon: '🏋️', text: 'More work on your strength.', e: { energy: -10 }, skill: 'power' },
-    { id: 'film', name: 'Study opponents', icon: '📼', text: 'Watch the next keeper\'s tendencies.', e: { mgr: 1, energy: -2 }, skill: 'comp' },
+    { id: 'home', name: 'Night in', icon: 'IN', text: 'Takeaway and a film.', e: { energy: 12, morale: 1 } },
+    { id: 'out', name: 'Night out', icon: 'OUT', text: 'The lads are going into town.', e: { morale: 9, energy: -8 }, risk: true },
+    { id: 'date', name: 'Date night', icon: 'DATE', text: 'Time with your partner.', need: 'partner', e: { rel: 12, morale: 4, money: -400 } },
+    { id: 'content', name: 'Film content', icon: 'CAM', text: 'Videos for your socials.', e: { fame: 2, energy: -4 }, pay: true },
+    { id: 'charity', name: 'Charity visit', icon: 'COM', text: 'The club\'s community work.', e: { fame: 2, morale: 4, mgr: 2 } },
+    { id: 'gym', name: 'Extra gym', icon: 'GYM', text: 'More work on your strength.', e: { energy: -10 }, skill: 'power' },
+    { id: 'film', name: 'Study opponents', icon: 'TAPE', text: 'Watch the next keeper\'s tendencies.', e: { mgr: 1, energy: -2 }, skill: 'comp' },
   ];
   const SHOP = [
-    { id: 'car1', cat: 'Cars', name: 'Used hatchback', icon: '🚗', price: 9000, perk: { morale: 0.3 }, note: 'Gets you to training.' },
-    { id: 'car2', cat: 'Cars', name: 'German saloon', icon: '🚙', price: 65000, perk: { morale: 0.6, fame: 0.05 }, note: 'Respectable.' },
-    { id: 'car3', cat: 'Cars', name: 'Italian supercar', icon: '🏎️', price: 320000, perk: { morale: 1, fame: 0.15 }, note: 'Turns heads in the car park.' },
-    { id: 'car4', cat: 'Cars', name: 'Hypercar', icon: '🚀', price: 2400000, perk: { morale: 1.4, fame: 0.3 }, note: 'There are only 300 in the world.' },
-    { id: 'home1', cat: 'Homes', name: 'City flat', icon: '🏢', price: 240000, perk: { energy: 1 }, note: 'Your own place at last.' },
-    { id: 'home2', cat: 'Homes', name: 'Family house', icon: '🏡', price: 900000, perk: { energy: 2, morale: 0.5, rel: 0.5 }, note: 'Room for a family.' },
-    { id: 'home3', cat: 'Homes', name: 'Countryside mansion', icon: '🏰', price: 6500000, perk: { energy: 3, morale: 1, rel: 1 }, note: 'Gates, a lake and peace and quiet.' },
-    { id: 'chef', cat: 'Lifestyle', name: 'Personal chef', icon: '👨‍🍳', price: 120000, perk: { energy: 2 }, note: 'Better recovery every week.' },
-    { id: 'gym', cat: 'Lifestyle', name: 'Home gym', icon: '🏋️', price: 80000, perk: { train: 0.12 }, note: '+12% from training.' },
-    { id: 'watch', cat: 'Lifestyle', name: 'Swiss watch', icon: '⌚', price: 45000, perk: { fame: 0.08 }, note: 'Noticed by the press.' },
-    { id: 'dog', cat: 'Lifestyle', name: 'A dog', icon: '🐕', price: 1500, perk: { morale: 0.8 }, note: 'Always happy to see you.' },
-    { id: 'jet', cat: 'Lifestyle', name: 'Private jet', icon: '🛩️', price: 18000000, perk: { energy: 2, fame: 0.4 }, note: 'Away days in comfort.' },
+    { id: 'car1', cat: 'Cars', name: 'Used hatchback', price: 9000, perk: { morale: 0.3 }, note: 'Gets you to training.' },
+    { id: 'car2', cat: 'Cars', name: 'German saloon', price: 65000, perk: { morale: 0.6, fame: 0.05 }, note: 'Respectable.' },
+    { id: 'car3', cat: 'Cars', name: 'Italian supercar', price: 320000, perk: { morale: 1, fame: 0.15 }, note: 'Turns heads in the car park.' },
+    { id: 'car4', cat: 'Cars', name: 'Hypercar', price: 2400000, perk: { morale: 1.4, fame: 0.3 }, note: 'There are only 300 in the world.' },
+    { id: 'home1', cat: 'Homes', name: 'City flat', price: 240000, perk: { energy: 1 }, note: 'Your own place at last.' },
+    { id: 'home2', cat: 'Homes', name: 'Family house', price: 900000, perk: { energy: 2, morale: 0.5, rel: 0.5 }, note: 'Room for a family.' },
+    { id: 'home3', cat: 'Homes', name: 'Countryside mansion', price: 6500000, perk: { energy: 3, morale: 1, rel: 1 }, note: 'Gates, a lake and peace and quiet.' },
+    { id: 'chef', cat: 'Lifestyle', name: 'Personal chef', price: 120000, perk: { energy: 2 }, note: 'Better recovery every week.' },
+    { id: 'gym', cat: 'Lifestyle', name: 'Home gym', price: 80000, perk: { train: 0.12 }, note: '+12% from training.' },
+    { id: 'watch', cat: 'Lifestyle', name: 'Swiss watch', price: 45000, perk: { fame: 0.08 }, note: 'Noticed by the press.' },
+    { id: 'dog', cat: 'Lifestyle', name: 'A dog', price: 1500, perk: { morale: 0.8 }, note: 'Always happy to see you.' },
+    { id: 'jet', cat: 'Lifestyle', name: 'Private jet', price: 18000000, perk: { energy: 2, fame: 0.4 }, note: 'Away days in comfort.' },
   ];
   const PARTNERS = ['Ellie', 'Sophie', 'Amira', 'Chloe', 'Maya', 'Jess', 'Lara', 'Nadia', 'Isla', 'Zara', 'Grace', 'Leila'];
   const FIRST = ['Leo', 'Mason', 'Kai', 'Theo', 'Rafa', 'Nico', 'Jude', 'Ollie', 'Mateo', 'Luca', 'Ruben', 'Zaid', 'Omar', 'Elijah', 'Finn', 'Isaac', 'Alfie', 'Dani', 'Tomas', 'Yusuf', 'Ade', 'Callum', 'Jamal', 'Sami'];
@@ -220,7 +220,7 @@
     $('#pace-seg').innerHTML = Object.entries(PACE).map(([k, v]) => `<button class="seg-b ${prefs.pace === k ? 'on' : ''}" data-pace="${k}">${v.name}</button>`).join('');
     $('#pace-note').textContent = PACE[prefs.pace].note;
     $$('#pace-seg [data-pace]').forEach((b) => b.onclick = () => { prefs.pace = b.dataset.pace; savePrefs(); initTitle(); });
-    $('#mute').textContent = M.Sound.muted ? '🔇 Sound off' : '🔊 Sound on';
+    $('#mute').textContent = M.Sound.muted ? 'Sound: off' : 'Sound: on';
     show('s-title');
   }
   function renderHof() {
@@ -428,13 +428,13 @@
   }
 
   function playWeek(mode) {
-    if (pending().length) { toast('Answer your phone first 📱', 'warn'); setTab('phone'); return; }
+    if (pending().length) { toast('Answer your phone first.', 'warn'); setTab('phone'); return; }
     const k = Math.min(pace().k, S.season.rounds.length - S.season.r);
     if (k <= 0) return seasonEnd();
     const rep = { lines: [], gains: {}, start: { ovr: ovrOf(S.p), money: S.money } };
     // the plan
     const tr = TRAINING.find((t) => t.id === S.plan.train), ev = EVENING.find((e) => e.id === S.plan.eve) || EVENING[0];
-    if (S.injury > 0) { S.energy = clamp(S.energy + 10, 0, 100); rep.lines.push('🩹 Rehab with the physios.'); }
+    if (S.injury > 0) { S.energy = clamp(S.energy + 10, 0, 100); rep.lines.push('Rehab with the physios.'); }
     else if (tr.skill) { S.energy = clamp(S.energy - tr.cost, 0, 100); rep.gains[tr.skill] = trainGain(tr.skill, Math.sqrt(k) * 1.4); }
     else S.energy = clamp(S.energy - tr.cost, 0, 100);
     if (ev.need === 'partner' && !S.rel) S.plan.eve = 'home';
@@ -444,8 +444,8 @@
       if (ev.pay) S.money += Math.round(200 + S.fame * 60);
       if (ev.risk) {
         const r = rnd();
-        if (r < 0.15) { applyEffects({ fame: -3, mgr: -6 }); rep.lines.push('📸 Photos of your night out are in the papers. The manager is not happy.'); }
-        else if (r < 0.4 && !S.rel) { applyEffects({ partner: true }); rep.lines.push(`💘 You met ${S.rel.name} on your night out.`); }
+        if (r < 0.15) { applyEffects({ fame: -3, mgr: -6 }); rep.lines.push('Photos of your night out are in the papers. The manager is not happy.'); }
+        else if (r < 0.4 && !S.rel) { applyEffects({ partner: true }); rep.lines.push(`You met ${S.rel.name} on your night out.`); }
       }
     }
     // the featured match
@@ -454,7 +454,7 @@
       if (!fx) return cb(null);
       const [h, a] = fx, sel = selection();
       const m = buildMatch({ home: teamOf(club(h)), away: teamOf(club(a)), us: h === S.club ? 'home' : 'away', comp: D.LEAGUES[S.season.lg].name, sel });
-      if (!sel) rep.lines.push(S.injury > 0 ? '🩹 Injured: you watch from the stands.' : '🪑 Not in the matchday squad.');
+      if (!sel) rep.lines.push(S.injury > 0 ? 'Injured: you watch from the stands.' : 'Not in the matchday squad.');
       else if (mode === 'play' && sel === 'sub') toast('You start on the bench. Be ready.');
       runMatch(m, mode, (res) => cb({ m, res }));
     };
@@ -495,11 +495,11 @@
       // match experience
       for (const s of Object.keys(SKILLS)) trainGain(s, 0.12);
       // injury risk
-      if (rnd() < 0.015 + (S.energy < 30 ? 0.08 : 0)) { S.injury = 1 + ((rnd() * 6) | 0); rep.lines.push(`🚑 Injured in the ${opp.name} game: out for ${S.injury} week${S.injury > 1 ? 's' : ''}.`); }
+      if (rnd() < 0.015 + (S.energy < 30 ? 0.08 : 0)) { S.injury = 1 + ((rnd() * 6) | 0); rep.lines.push(`Injured in the ${opp.name} game: out for ${S.injury} week${S.injury > 1 ? 's' : ''}.`); }
     }
     S.season.results.push(line);
     if (featured) rep.featured = { m, res, line };
-    else rep.lines.push(`${line.gf > line.ga ? '✅' : line.gf < line.ga ? '❌' : '➖'} ${line.home ? 'vs' : 'at'} ${club(line.opp).name} ${line.gf}–${line.ga}${line.rating ? ` · you: ${line.rating.toFixed(1)}${line.goals ? ` · ${'⚽'.repeat(line.goals)}` : ''}` : ' · didn\'t play'}`);
+    else rep.lines.push(`${line.gf > line.ga ? 'W' : line.gf < line.ga ? 'L' : 'D'} · ${line.home ? 'vs' : 'at'} ${club(line.opp).name} ${line.gf}–${line.ga}${line.rating ? ` · you: ${line.rating.toFixed(1)}${line.goals ? ` · ${''.repeat(line.goals)}` : ''}` : ' · didn\'t play'}`);
   }
   function upkeep(rep) {
     S.money += S.contract.wage;
@@ -511,7 +511,7 @@
     if (S.rel) {
       S.rel.weeks++;
       if (S.plan.eve !== 'date') S.rel.lvl = clamp(S.rel.lvl - 2 + perk('rel'), 0, 100);
-      if (S.rel.lvl < 12 && S.rel.stage !== 'married') { rep.lines.push(`💔 ${S.rel.name} has ended things. "You're never here."`); S.rel = null; S.morale = clamp(S.morale - 15, 0, 100); }
+      if (S.rel.lvl < 12 && S.rel.stage !== 'married') { rep.lines.push(`${S.rel.name} has ended things. "You're never here."`); S.rel = null; S.morale = clamp(S.morale - 15, 0, 100); }
     }
   }
   function cupTie(rep) {
@@ -524,8 +524,8 @@
       const names = ['Third round', 'Fourth round', 'Fifth round', 'Quarter-final', 'Semi-final', 'Final'];
       const sel = selection(), g = sel ? poisson((sel === 'start' ? 0.42 : 0.15) * (POS[S.p.pos].n / 3)) : 0;
       S.season.st.cupGoals += g;
-      if (rnd() < p) { cup.round++; rep.lines.push(`🏆 ${cup.name} ${names[cup.round - 1]}: through${g ? `, and you scored ${g}` : ''}.`); if (cup.round >= 6) { cup.won = true; rep.lines.push(`🥇 ${cup.name} winners!`); break; } }
-      else { cup.out = true; rep.lines.push(`🏆 Knocked out of the ${cup.name} in the ${names[cup.round].toLowerCase()}.`); }
+      if (rnd() < p) { cup.round++; rep.lines.push(`${cup.name} ${names[cup.round - 1]}: through${g ? `, and you scored ${g}` : ''}.`); if (cup.round >= 6) { cup.won = true; rep.lines.push(`${cup.name} winners!`); break; } }
+      else { cup.out = true; rep.lines.push(`Knocked out of the ${cup.name} in the ${names[cup.round].toLowerCase()}.`); }
     }
   }
 
@@ -536,13 +536,13 @@
       const L = f.line, res = L.gf > L.ga ? 'win' : L.gf < L.ga ? 'loss' : 'draw';
       head = `<div class="rep-match ${res}"><div class="rm-teams">${badge(club(L.home ? S.club : L.opp), 40)}<b>${L.home ? `${L.gf} – ${L.ga}` : `${L.ga} – ${L.gf}`}</b>${badge(club(L.home ? L.opp : S.club), 40)}</div><p>${L.home ? 'vs' : 'at'} ${esc(club(L.opp).name)}</p>
         <div class="rm-rating"><span>Your rating</span><b>${L.rating.toFixed(1)}</b></div>
-        <div class="rm-chances">${f.res.chances.map((c) => `<span class="ch ${c.goal ? 'g' : ''}" title="${esc(M.TYPES[c.type].name)}">${c.goal ? '⚽' : c.outcome === 'save' ? '🧤' : c.outcome === 'post' ? '🥅' : '✕'} <small>${esc(M.TYPES[c.type].name)}</small></span>`).join('') || '<span class="note">No chances fell your way.</span>'}${L.assists ? `<span class="ch a">🅰️ <small>Assist${L.assists > 1 ? ' ×' + L.assists : ''}</small></span>` : ''}</div></div>`;
+        <div class="rm-chances">${f.res.chances.map((c) => `<span class="ch ${c.goal ? 'g' : ''}" title="${esc(M.TYPES[c.type].name)}"><i>${c.goal ? 'Goal' : c.outcome === 'save' ? 'Saved' : c.outcome === 'post' ? 'Post' : 'Missed'}</i> <small>${esc(M.TYPES[c.type].name)}</small></span>`).join('') || '<span class="note">No chances fell your way.</span>'}${L.assists ? `<span class="ch a"><i>Assist</i> <small>Assist${L.assists > 1 ? ' ×' + L.assists : ''}</small></span>` : ''}</div></div>`;
     } else if (f) head = `<div class="rep-match"><p>${f.line.home ? 'vs' : 'at'} ${esc(club(f.line.opp).name)}: ${f.line.gf}–${f.line.ga}</p><p class="note">You didn't play.</p></div>`;
     const gains = Object.entries(rep.gains).filter(([, v]) => v > 0.05).map(([k, v]) => `<span class="pill">+${v.toFixed(1)} ${SK_SHORT[k]}</span>`).join('');
     $('#modal-body').innerHTML = `<h2>${pace().k > 1 ? 'Weeks' : 'Week'} ${Math.max(1, S.season.r - pace().k + 1)}${pace().k > 1 ? '–' + S.season.r : ''} report</h2>${head}
       <div class="rep-row">${gains}<span class="pill ${dO >= 0 ? 'up' : 'down'}">OVR ${dO >= 0 ? '+' : ''}${dO.toFixed(1)}</span><span class="pill">${dM >= 0 ? '+' : ''}${money(dM)}</span></div>
       ${rep.lines.length ? `<ul class="rep-lines">${rep.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
-      ${pending().length ? `<p class="lead">📱 You have ${pending().length} new message${pending().length > 1 ? 's' : ''}.</p>` : ''}
+      ${pending().length ? `<p class="lead">You have ${pending().length} new message${pending().length > 1 ? 's' : ''}.</p>` : ''}
       <div class="actions"><button class="btn" id="rep-ok">${S.season.r >= S.season.rounds.length ? 'Season review' : 'Continue'}</button></div>`;
     openModal();
     $('#rep-ok').onclick = () => { closeModal(); if (S.season.r >= S.season.rounds.length) seasonEnd(); else { renderHub(); if (pending().length) setTab('phone'); } };
@@ -596,7 +596,7 @@
     $('#review').innerHTML = `<div class="rev-head"><small>${S.year}/${String((S.year + 1) % 100).padStart(2, '0')} · ${esc(r.lg)}</small><h2>Season <em>review</em></h2></div>
       <div class="rev-grid"><div class="big-place"><b>${ordinal(r.place)}</b><span>of ${r.size}</span></div>
       <div class="stat-tiles"><div><b>${r.apps}</b><small>Apps</small></div><div><b>${r.goals}</b><small>Goals</small></div><div><b>${r.assists}</b><small>Assists</small></div><div><b>${r.avg ? r.avg.toFixed(2) : '–'}</b><small>Avg rating</small></div><div><b class="${r.d >= 0 ? 'up' : 'down'}">${r.d >= 0 ? '+' : ''}${r.d.toFixed(1)}</b><small>OVR → ${Math.round(r.ovr)}</small></div><div><b>${r.caps}</b><small>Caps</small></div></div></div>
-      <div class="honours">${r.honours.map((h) => `<span class="trophy">🏆 ${esc(h)}</span>`).join('')}${r.awards.map((h) => `<span class="trophy award">🌟 ${esc(h)}</span>`).join('')}${!r.honours.length && !r.awards.length ? '<p class="note">No silverware this year.</p>' : ''}</div>
+      <div class="honours">${r.honours.map((h) => `<span class="trophy">${esc(h)}</span>`).join('')}${r.awards.map((h) => `<span class="trophy award">${esc(h)}</span>`).join('')}${!r.honours.length && !r.awards.length ? '<p class="note">No silverware this year.</p>' : ''}</div>
       ${r.moved ? `<p class="lead">${esc(r.moved)}</p>` : ''}${r.called ? `<p class="lead">${flag(S.p.nat, 22)} ${r.caps} caps for ${esc(nation(S.p.nat).name)} this season${r.ig ? `, ${r.ig} goal${r.ig > 1 ? 's' : ''}` : ''}.</p>` : ''}
       <div class="actions"><button class="btn" id="rev-go">${tourneyName(S.year + 1) && r.called ? 'On to the summer tournament' : 'Open the transfer window'}</button></div>`;
     $('#rev-go').onclick = () => { if (tourneyName(S.year + 1) && r.called) startTourney(); else openWindow(); };
@@ -620,7 +620,7 @@
     $('#tour').innerHTML = `<div class="rev-head"><small>${flag(S.p.nat, 22)} ${esc(n.name)}</small><h2>${esc(T.name)}</h2></div>
       <ul class="rep-lines">${T.log.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
       ${next ? `<div class="next-tie"><small>${next}</small><div class="rm-teams">${flag(n.code, 46)}<b>v</b>${flag(opp.code, 46)}</div><p>${esc(n.name)} v ${esc(opp.name)}</p><div class="actions"><button class="btn" id="t-play">Play your chances</button><button class="btn ghost" id="t-sim">Simulate</button></div></div>`
-        : `<p class="lead">${T.won ? `🏆 ${esc(n.name)} win the ${esc(tourneyName(S.year + 1))}!` : 'The tournament is over for you.'}</p><div class="actions"><button class="btn" id="t-done">Open the transfer window</button></div>`}`;
+        : `<p class="lead">${T.won ? `${esc(n.name)} win the ${esc(tourneyName(S.year + 1))}!` : 'The tournament is over for you.'}</p><div class="actions"><button class="btn" id="t-done">Open the transfer window</button></div>`}`;
     if (next) {
       const go = (mode) => {
         const m = buildMatch({ home: natTeam(n.code), away: natTeam(opp.code), us: 'home', comp: `${T.name} · ${next}`, sel: rnd() < 0.85 ? 'start' : 'sub' });
@@ -695,7 +695,7 @@
     $('#legacy').innerHTML = `<div class="rev-head"><small>${esc(why)} · age ${S.p.age}</small><h2>${esc(S.p.first)} <em>${esc(S.p.last)}</em></h2><p class="tier">${tier}</p></div>
       <div class="leg-top">${avatar(S.p.look, kitOf(myClub()), S.p.num, 140)}<div class="leg-score"><b>${score}</b><span>Legacy score</span></div></div>
       <div class="stat-tiles"><div><b>${C.apps}</b><small>Apps</small></div><div><b>${C.goals}</b><small>Goals</small></div><div><b>${C.assists}</b><small>Assists</small></div><div><b>${C.caps}</b><small>Caps</small></div><div><b>${C.intGoals}</b><small>Int. goals</small></div><div><b>${C.peak}</b><small>Peak OVR</small></div></div>
-      <div class="honours">${C.trophies.map((t) => `<span class="trophy">🏆 ${esc(t.name)} <small>${t.year}</small></span>`).join('')}${C.awards.map((t) => `<span class="trophy award">🌟 ${esc(t.name)} <small>${t.year}</small></span>`).join('')}</div>
+      <div class="honours">${C.trophies.map((t) => `<span class="trophy">${esc(t.name)} <small>${t.year}</small></span>`).join('')}${C.awards.map((t) => `<span class="trophy award">${esc(t.name)} <small>${t.year}</small></span>`).join('')}</div>
       <h3>Clubs</h3><div class="club-trail">${[...new Set(C.clubs)].map((id) => badge(club(id), 40)).join('<span>→</span>')}</div>
       <div class="actions"><button class="btn" id="leg-new">Start a new career</button><button class="btn ghost" id="leg-home">Back to the title screen</button></div>`;
     localStorage.removeItem(KEY); S = null;
@@ -716,11 +716,11 @@
     const c = myClub(), o = ovr(), sea = S.season, n = sea.rounds.length, wk = Math.min(sea.r + 1, n);
     $('#hud').innerHTML = `<div class="hud-id">${avatar(S.p.look, kitOf(c), S.p.num, 54)}<div><b>${esc(S.p.first)} ${esc(S.p.last)}</b><span>${badge(c, 18)} ${esc(c.name)} · ${POS[S.p.pos].name} · ${S.p.age}</span></div></div>
       <div class="hud-ovr"><b>${o}</b><span>OVR</span></div>
-      <div class="hud-bars"><div class="bar" title="Energy"><span>⚡ Energy</span><i style="--v:${S.energy}%" class="${S.energy < 35 ? 'low' : ''}"></i></div><div class="bar" title="Morale"><span>🙂 Morale</span><i style="--v:${S.morale}%"></i></div><div class="bar" title="Manager rating"><span>📋 Manager</span><i style="--v:${S.mgr}%"></i></div></div>
+      <div class="hud-bars"><div class="bar" title="Energy"><span>Energy</span><i style="--v:${S.energy}%" class="${S.energy < 35 ? 'low' : ''}"></i></div><div class="bar" title="Morale"><span>Morale</span><i style="--v:${S.morale}%"></i></div><div class="bar" title="Manager rating"><span>Manager</span><i style="--v:${S.mgr}%"></i></div></div>
       <div class="hud-money"><b>${money(S.money)}</b><span>${money(S.contract.wage)}/wk</span></div>
       <div class="hud-week"><b>${S.year}/${String((S.year + 1) % 100).padStart(2, '0')}</b><span>Week ${wk} of ${n}</span></div>`;
     const unread = pending().length;
-    $('#tabs').innerHTML = [['week', '📅 This week'], ['table', '📊 League'], ['life', '🏡 Life'], ['phone', `📱 Phone${unread ? ` <em>${unread}</em>` : ''}`], ['career', '⭐ Career']].map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
+    $('#tabs').innerHTML = [['week', 'This week'], ['table', 'League'], ['life', 'Life'], ['phone', `Phone${unread ? ` <em>${unread}</em>` : ''}`], ['career', 'Career']].map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
     $$('#tabs [data-tab]').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
     ({ week: viewWeek, table: viewTable, life: viewLife, phone: viewPhone, career: viewCareer })[tab]();
   }
@@ -730,10 +730,10 @@
     let next = '<p class="note">Season complete.</p>';
     if (fx) {
       const home = fx[0] === S.club, opp = club(home ? fx[1] : fx[0]), T = sea.table, order = standings();
-      next = `<div class="next"><small>Next match · ${esc(D.LEAGUES[sea.lg].name)}</small><div class="nx-teams"><div>${badge(home ? c : opp, 58)}<b>${esc(home ? c.name : opp.name)}</b><span>${ordinal(order.indexOf(home ? c.id : opp.id) + 1)}</span></div><em>v</em><div>${badge(home ? opp : c, 58)}<b>${esc(home ? opp.name : c.name)}</b><span>${ordinal(order.indexOf(home ? opp.id : c.id) + 1)}</span></div></div>
-        <p class="sel">${S.injury > 0 ? `🩹 Injured: ${S.injury} more week${S.injury > 1 ? 's' : ''}` : `Status: <b>${ROLES[S.role].name}</b>${S.energy < 35 ? ' · you look tired' : ''}`}</p>${void T || ''}</div>`;
+      next = `<div class="next"><div class="stub"><b>Admit one</b><span>Round ${sea.r + 1}</span><span>${home ? 'Home' : 'Away'}</span><em>No. ${String(1000 + sea.r * 37 % 900).padStart(4, '0')}</em></div><small>Next match · ${esc(D.LEAGUES[sea.lg].name)}</small><div class="nx-teams"><div>${badge(home ? c : opp, 58)}<b>${esc(home ? c.name : opp.name)}</b><span>${ordinal(order.indexOf(home ? c.id : opp.id) + 1)}</span></div><em>v</em><div>${badge(home ? opp : c, 58)}<b>${esc(home ? opp.name : c.name)}</b><span>${ordinal(order.indexOf(home ? opp.id : c.id) + 1)}</span></div></div>
+        <p class="sel">${S.injury > 0 ? `Injured: ${S.injury} more week${S.injury > 1 ? 's' : ''}` : `Status: <b>${ROLES[S.role].name}</b>${S.energy < 35 ? ' · you look tired' : ''}`}</p>${void T || ''}</div>`;
     }
-    const tiles = (list, key, cur) => list.map((x) => { const off = (x.need === 'partner' && !S.rel) || (key === 'train' && S.injury > 0 && x.id !== 'rest'); return `<button class="tile ${cur === x.id ? 'on' : ''}" data-${key}="${x.id}" ${off ? 'disabled' : ''}><span class="ti-i">${x.icon}</span><b>${x.name}</b><small>${x.text}</small>${key === 'train' ? `<em>${x.skill ? `+${SK_SHORT[x.skill]} · −${x.cost} ⚡` : `+${-x.cost} ⚡`}</em>` : ''}</button>`; }).join('');
+    const tiles = (list, key, cur) => list.map((x) => { const off = (x.need === 'partner' && !S.rel) || (key === 'train' && S.injury > 0 && x.id !== 'rest'); return `<button class="tile ${cur === x.id ? 'on' : ''}" data-${key}="${x.id}" ${off ? 'disabled' : ''}><span class="ti-i">${x.icon}</span><b>${x.name}</b><small>${x.text}</small>${key === 'train' ? `<em>${x.skill ? `+${SK_SHORT[x.skill]} · −${x.cost} energy` : `+${-x.cost} energy`}</em>` : ''}</button>`; }).join('');
     const st = sea.st, avg = st.ratings.length ? (st.ratings.reduce((a, b) => a + b, 0) / st.ratings.length).toFixed(2) : '–';
     $('#view').innerHTML = `<div class="hub-grid"><div class="col-main">${next}
       <section class="panel"><h3>Training focus</h3><div class="tiles">${tiles(TRAINING, 'train', S.plan.train)}</div></section>
@@ -755,21 +755,21 @@
   function viewTable() {
     const res = S.season.results.slice().reverse();
     $('#view').innerHTML = `<div class="hub-grid"><div class="col-main"><section class="panel"><h3>${esc(D.LEAGUES[S.season.lg].name)}</h3>${tableHtml(false)}</section></div>
-      <aside class="col-side"><section class="panel"><h3>Your results</h3><ul class="results">${res.map((l) => `<li class="${l.gf > l.ga ? 'w' : l.gf < l.ga ? 'l' : 'd'}"><span>${l.home ? 'H' : 'A'}</span>${badge(club(l.opp), 18)} ${esc(club(l.opp).short)} <b>${l.gf}–${l.ga}</b><em>${l.rating ? l.rating.toFixed(1) + (l.goals ? ' ' + '⚽'.repeat(l.goals) : '') : '–'}</em></li>`).join('') || '<li class="note">No results yet.</li>'}</ul></section>
-      <section class="panel"><h3>${esc(S.season.cup.name)}</h3><p class="note">${S.season.cup.won ? 'Winners! 🏆' : S.season.cup.out ? `Knocked out after round ${S.season.cup.round}.` : `Still in it: ${S.season.cup.round} round${S.season.cup.round === 1 ? '' : 's'} won.`}</p></section></aside></div>`;
+      <aside class="col-side"><section class="panel"><h3>Your results</h3><ul class="results">${res.map((l) => `<li class="${l.gf > l.ga ? 'w' : l.gf < l.ga ? 'l' : 'd'}"><span>${l.home ? 'H' : 'A'}</span>${badge(club(l.opp), 18)} ${esc(club(l.opp).short)} <b>${l.gf}–${l.ga}</b><em>${l.rating ? l.rating.toFixed(1) + (l.goals ? ` · ${l.goals}g` : '') : '–'}</em></li>`).join('') || '<li class="note">No results yet.</li>'}</ul></section>
+      <section class="panel"><h3>${esc(S.season.cup.name)}</h3><p class="note">${S.season.cup.won ? 'Winners!' : S.season.cup.out ? `Knocked out after round ${S.season.cup.round}.` : `Still in it: ${S.season.cup.round} round${S.season.cup.round === 1 ? '' : 's'} won.`}</p></section></aside></div>`;
   }
   function viewLife() {
     const R = S.rel, cats = [...new Set(SHOP.map((x) => x.cat))];
     const income = S.contract.wage + S.sponsors.reduce((a, sp) => a + sponsorPay(sp), 0);
-    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main">${cats.map((cat) => `<section class="panel"><h3>${cat}</h3><div class="shop">${SHOP.filter((x) => x.cat === cat).map((x) => `<div class="item ${owned(x.id) ? 'own' : ''}"><span class="it-i">${x.icon}</span><b>${x.name}</b><small>${x.note}</small><button class="btn sm ${owned(x.id) ? 'ghost' : ''}" data-buy="${x.id}" ${owned(x.id) || S.money < x.price ? 'disabled' : ''}>${owned(x.id) ? 'Owned' : money(x.price)}</button></div>`).join('')}</div></section>`).join('')}</div>
+    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main">${cats.map((cat) => `<section class="panel"><h3>${cat}</h3><div class="shop">${SHOP.filter((x) => x.cat === cat).map((x) => `<div class="item ${owned(x.id) ? 'own' : ''}"><b>${x.name}</b><small>${x.note}</small><button class="btn sm ${owned(x.id) ? 'ghost' : ''}" data-buy="${x.id}" ${owned(x.id) || S.money < x.price ? 'disabled' : ''}>${owned(x.id) ? 'Owned' : money(x.price)}</button></div>`).join('')}</div></section>`).join('')}</div>
       <aside class="col-side"><section class="panel"><h3>Bank</h3><div class="bank"><b>${money(S.money)}</b><span>Income ${money(income)} a week</span></div>
         <ul class="kv"><li><span>Wage</span><b>${money(S.contract.wage)}/wk</b></li><li><span>Contract</span><b>${S.contract.years} yr${S.contract.years === 1 ? '' : 's'}</b></li>${S.sponsors.map((sp) => `<li><span>${esc(sp.name)}</span><b>${money(sponsorPay(sp))}/wk</b></li>`).join('')}<li><span>Fame</span><b>${Math.round(S.fame)}/100</b></li></ul></section>
-        <section class="panel"><h3>Relationship</h3>${R ? `<div class="rel"><b>${esc(R.name)}</b><span>${R.stage === 'married' ? 'Married 💍' : R.stage === 'engaged' ? 'Engaged 💍' : 'Dating'}</span><div class="bar"><span>❤️</span><i style="--v:${R.lvl}%" class="${R.lvl < 30 ? 'low' : ''}"></i></div><p class="note">Pick "Date night" some evenings, or they'll drift away.</p></div>` : '<p class="note">Single. You might meet someone on a night out.</p>'}</section></aside></div>`;
-    $$('#view [data-buy]').forEach((b) => b.onclick = () => { const x = SHOP.find((y) => y.id === b.dataset.buy); if (S.money < x.price) return; S.money -= x.price; S.owned.push(x.id); M.Sound.coin && M.Sound.coin(); toast(`${x.icon} You bought the ${x.name.toLowerCase()}.`); save(); renderHub(); });
+        <section class="panel"><h3>Relationship</h3>${R ? `<div class="rel"><b>${esc(R.name)}</b><span>${R.stage === 'married' ? 'Married' : R.stage === 'engaged' ? 'Engaged' : 'Dating'}</span><div class="bar"><span>Bond</span><i style="--v:${R.lvl}%" class="${R.lvl < 30 ? 'low' : ''}"></i></div><p class="note">Pick "Date night" some evenings, or they'll drift away.</p></div>` : '<p class="note">Single. You might meet someone on a night out.</p>'}</section></aside></div>`;
+    $$('#view [data-buy]').forEach((b) => b.onclick = () => { const x = SHOP.find((y) => y.id === b.dataset.buy); if (S.money < x.price) return; S.money -= x.price; S.owned.push(x.id); M.Sound.coin && M.Sound.coin(); toast(`You bought the ${x.name.toLowerCase()}.`); save(); renderHub(); });
   }
   function viewPhone() {
     const list = S.inbox;
-    $('#view').innerHTML = `<div class="phone"><div class="ph-top"><span>📶 ${S.year}</span><b>Messages</b><span>🔋</span></div><div class="ph-list">${list.map((m, i) => {
+    $('#view').innerHTML = `<div class="phone"><div class="ph-top"><span class="sig"><i></i><i></i><i></i><i></i></span><b>Messages</b><span class="batt"><i></i></span></div><div class="ph-list">${list.map((m, i) => {
       const ev = m.ev && INBOX.find((x) => x.id === m.ev);
       const odds = (o) => o.outs.map((x) => `<li><b>${Math.round(x.p * 100)}%</b> ${esc(x.t)}</li>`).join('');
       return `<article class="sms ${m.ev && !m.answered ? 'new' : ''}"><header><b>${esc(m.from)}</b><small>${m.yr} · wk ${m.wk + 1}</small></header><h4>${esc(m.title)}</h4><p>${esc(m.text)}</p>
@@ -792,7 +792,7 @@
     $('#view').innerHTML = `<div class="hub-grid"><div class="col-main"><section class="panel pcard-wide"><div class="pcard"><div class="pc-top"><b class="pc-ovr">${o}</b><span>${p.pos}</span>${flag(p.nat, 26)}</div>${avatar(p.look, kitOf(c), p.num, 150)}<h3>${esc(p.first)} <em>${esc(p.last)}</em></h3><p class="note">Age ${p.age} · ${esc(nation(p.nat).name)} · ${POS[p.pos].name}</p><p class="scout">Potential: <b>${potHint}</b></p></div><div class="skills">${bars}</div></section>
       <section class="panel"><h3>History</h3><table class="tbl"><thead><tr><th>Season</th><th>Club</th><th>Pos</th><th>Apps</th><th>G</th><th>A</th><th>Avg</th><th>OVR</th></tr></thead><tbody>${C.seasons.slice().reverse().map((s) => `<tr><td>${s.year}/${String((s.year + 1) % 100).padStart(2, '0')}</td><td>${badge(club(s.club), 18)} ${esc(club(s.club).short)}</td><td>${ordinal(s.place)}</td><td>${s.apps}</td><td>${s.goals}</td><td>${s.assists}</td><td>${s.rating ? s.rating.toFixed(2) : '–'}</td><td>${s.ovr}</td></tr>`).join('') || '<tr><td colspan="8" class="note">Your first season is under way.</td></tr>'}</tbody></table></section></div>
       <aside class="col-side"><section class="panel"><h3>Career totals</h3><div class="mini-stats"><div><b>${C.apps}</b><small>Apps</small></div><div><b>${C.goals}</b><small>Goals</small></div><div><b>${C.caps}</b><small>Caps</small></div><div><b>${legacyScore()}</b><small>Legacy</small></div></div></section>
-        <section class="panel"><h3>Trophy cabinet</h3><div class="honours">${C.trophies.map((t) => `<span class="trophy">🏆 ${esc(t.name)} <small>${t.year}</small></span>`).join('')}${C.awards.map((t) => `<span class="trophy award">🌟 ${esc(t.name)} <small>${t.year}</small></span>`).join('') || ''}${!C.trophies.length && !C.awards.length ? '<p class="note">Empty, for now.</p>' : ''}</div></section>
+        <section class="panel"><h3>Trophy cabinet</h3><div class="honours">${C.trophies.map((t) => `<span class="trophy">${esc(t.name)} <small>${t.year}</small></span>`).join('')}${C.awards.map((t) => `<span class="trophy award">${esc(t.name)} <small>${t.year}</small></span>`).join('') || ''}${!C.trophies.length && !C.awards.length ? '<p class="note">Empty, for now.</p>' : ''}</div></section>
         <section class="panel"><h3>Settings</h3><div class="seg">${Object.entries(PACE).map(([k, v]) => `<button class="seg-b ${S.pace === k ? 'on' : ''}" data-sp="${k}">${v.name}</button>`).join('')}</div><p class="note">${pace().note}</p>
           <div class="actions"><button class="btn ghost sm" id="c-title">Save and quit</button>${p.age >= 33 ? '<button class="btn ghost sm" id="c-retire">Retire now</button>' : ''}</div></section></aside></div>`;
     $$('#view [data-sp]').forEach((b) => b.onclick = () => { S.pace = b.dataset.sp; save(); renderHub(); });
@@ -801,8 +801,8 @@
   }
 
   // ---------------- online: planned for later ----------------
-  // Saves are plain JSON so they can sync later. A server would add head-to-head penalty shoot-outs
-  // and shared leagues; until then this stays a locked tile on the title screen.
+  // Saves are plain JSON so they can sync later. The plan (chance of the week, penalty shoot-out rooms,
+  // mates' leagues) is in docs/breakthrough-online.md; until then it's listed as "next issue" on the title page.
   window.BreakthroughOnline = { available: false, exportSave: () => (S ? JSON.stringify(S) : null) };
 
   // ---------------- boot ----------------
@@ -813,7 +813,7 @@
     $('#b-back').onclick = initTitle;
     $('#b-go').onclick = () => { if (!B.first || !B.last) return; showAcademies(); };
     $('#b-rand').onclick = () => { B = { ...B, first: pick(FIRST), last: pick(LAST), skin: pick(SKIN), hair: pick(HAIR), boots: pick(BOOTS), pos: pick(Object.keys(POS)), nat: pick(D.NATIONS).code, num: 1 + ((rnd() * 30) | 0) }; renderBuilder(); };
-    $('#mute').onclick = () => { M.Sound.toggle(); $('#mute').textContent = M.Sound.muted ? '🔇 Sound off' : '🔊 Sound on'; };
+    $('#mute').onclick = () => { M.Sound.toggle(); $('#mute').textContent = M.Sound.muted ? 'Sound: off' : 'Sound: on'; };
     $('#help-open').onclick = () => $('#help').showModal(); $('#help-close').onclick = () => $('#help').close();
     $('#match-quit').onclick = () => { if (md) { md.skip ? md.skip() : null; } };
     $('#try').onclick = tryChance;
@@ -831,28 +831,55 @@
       onDone: () => { setTimeout(() => { ch.destroy(); closeMatch(); }, 300); } });
     md = { destroy: () => ch.destroy() };
   }
-  // animated hero: drifting floodlight haze and a slowly turning ball
+  // The title "photo": a floodlit ground printed as halftone dots, like a cheap programme cover.
   function drawHero() {
-    const cv = $('#hero-cv'); if (!cv) return; const g = cv.getContext('2d'); let t = 0;
-    const parts = Array.from({ length: 70 }, () => ({ x: rnd(), y: rnd(), r: 0.5 + rnd() * 2, s: 0.02 + rnd() * 0.05 }));
-    const frame = () => {
-      if (!$('#s-title').classList.contains('on')) { demoTimer = requestAnimationFrame(frame); return; }
-      const W = cv.clientWidth, H = cv.clientHeight, d = Math.min(2, devicePixelRatio || 1);
-      if (cv.width !== W * d) { cv.width = W * d; cv.height = H * d; }
-      g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); t += 1 / 60;
-      for (const [x, c] of [[0.12, 'rgba(198,255,61,'], [0.88, 'rgba(34,230,200,']]) {
-        const gr = g.createRadialGradient(W * x, -20, 0, W * x, -20, H * 1.1); gr.addColorStop(0, c + '.22)'); gr.addColorStop(1, c + '0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const cv = $('#hero-cv'); if (!cv) return;
+    const paint = () => {
+      const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+      const d = Math.min(2, devicePixelRatio || 1); cv.width = W * d; cv.height = H * d;
+      const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+      g.fillStyle = '#ece3cc'; g.fillRect(0, 0, W, H);
+      const lights = [[0.13, 0.13], [0.87, 0.13]];
+      const ar = W / H;
+      const inCap = (u, v, x1, y1, x2, y2, r) => { const dx = x2 - x1, dy = y2 - y1, t = clamp(((u - x1) * dx + (v - y1) * dy) / (dx * dx + dy * dy), 0, 1); return Math.hypot((u - x1 - dx * t) * ar, v - y1 - dy * t) < r; };
+      // a player seen from behind, arms out, walking into the light
+      const player = (u, v) => Math.hypot((u - 0.5) * ar, v - 0.6) < 0.045 || inCap(u, v, 0.5, 0.67, 0.5, 0.8, 0.07) || inCap(u, v, 0.48, 0.67, 0.39, 0.79, 0.024) || inCap(u, v, 0.52, 0.67, 0.61, 0.79, 0.024)
+        || inCap(u, v, 0.485, 0.82, 0.47, 1.02, 0.03) || inCap(u, v, 0.515, 0.82, 0.535, 1.02, 0.03);
+      const dark = (u, v) => {
+        if (player(u, v)) return Math.abs((u - 0.5) * ar) < 0.02 && v > 0.71 && v < 0.77 ? 0.15 : 0.97;
+        let k;
+        if (v < 0.52) {
+          k = 0.9 - v * 0.3;
+          for (const [lx, ly] of lights) {
+            const q = ((u - lx) * ar) ** 2 + (v - ly) ** 2; k -= 0.9 * Math.exp(-q / 0.014);
+            if (Math.abs(u - lx) * ar < 0.075 && Math.abs(v - ly) < 0.04) k = (Math.floor((u - lx) * ar * 60) + Math.floor((v - ly) * 60)) % 2 ? 0 : 0.25;
+            else if (Math.abs(u - lx) * ar < 0.008 && v > ly + 0.04) k = 0.97;
+          }
+          const roof = 0.33 - Math.abs(u - 0.5) * 0.05;
+          if (v > roof) k = v < roof + 0.02 ? 0.98 : clamp(0.62 + 0.28 * Math.sin(u * 700) * Math.sin(v * 260 + u * 90), 0.3, 0.92);
+        } else {
+          const z = (v - 0.52) / 0.48, stripe = Math.floor(((u - 0.5) / (0.2 + z * 0.8) + 2) * 5) % 2;
+          k = 0.2 + stripe * 0.1 + z * 0.12;
+          if (Math.abs(v - 0.6) < 0.004) k = 0;
+          const fx = (u - 0.5) / (0.2 + z * 0.8); if (Math.abs(Math.abs(fx) - 0.36) < 0.006 && v > 0.6) k = 0;
+        }
+        return clamp(k, 0, 1);
+      };
+      const step = 5.5;
+      g.fillStyle = '#1b1a17';
+      for (let y = step / 2, row = 0; y < H; y += step * 0.866, row++) {
+        for (let x = (row % 2) * step / 2; x < W; x += step) {
+          const k = dark(x / W, y / H); if (k < 0.04) continue;
+          g.beginPath(); g.arc(x, y, step * 0.58 * Math.sqrt(k), 0, 6.3); g.fill();
+        }
       }
-      // perspective pitch lines
-      g.strokeStyle = 'rgba(198,255,61,.14)'; g.lineWidth = 1;
-      const hz = H * 0.58;
-      for (let i = -12; i <= 12; i++) { g.beginPath(); g.moveTo(W / 2 + i * 18, hz); g.lineTo(W / 2 + i * W * 0.16, H); g.stroke(); }
-      for (let k = 0; k < 10; k++) { const z = ((k + (t * 0.6) % 1) / 10); const y = hz + (H - hz) * z * z; g.globalAlpha = z; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-      g.globalAlpha = 1;
-      for (const p of parts) { p.y -= p.s / 60; if (p.y < 0) p.y = 1; g.fillStyle = `rgba(220,240,255,${0.15 + p.r / 10})`; g.beginPath(); g.arc(p.x * W, p.y * H, p.r, 0, 7); g.fill(); }
-      demoTimer = requestAnimationFrame(frame);
+      // second ink, slightly off register: the floodlight glow in mustard
+      g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgba(224,165,38,.85)';
+      for (const [lx, ly] of lights) { const gr = g.createRadialGradient(lx * W + 2, ly * H + 2, 0, lx * W + 2, ly * H + 2, H * 0.28); gr.addColorStop(0, 'rgba(224,165,38,.75)'); gr.addColorStop(1, 'rgba(224,165,38,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+      g.globalCompositeOperation = 'source-over';
     };
-    frame();
+    paint(); let to = 0; addEventListener('resize', () => { clearTimeout(to); to = setTimeout(paint, 120); });
+    new MutationObserver(paint).observe($('#s-title'), { attributes: true, attributeFilter: ['class'] });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

@@ -3,20 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#050816">
+  <meta name="theme-color" content="#ece3cc">
   <meta name="description" content="Breakthrough: a football career in moments. Create a player, take your chances in the big moments of every match, and live the life off the pitch, from the academy to retirement.">
   <title>Breakthrough: football career in moments</title>
   <link rel="icon" type="image/png" href="../ZTBLogo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=VT323&family=Permanent+Marker&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <script src="../dugout/data.js" defer></script>
   <script src="moments.js" defer></script>
   <script src="career.js" defer></script>
 </head>
 <body>
-  <div class="bg-glow" aria-hidden="true"></div>
   <div class="wrap">
     <header class="top">
       <a class="brand" href="../" aria-label="Back to ZaidTacticsBoard">
@@ -26,7 +25,7 @@
       </a>
       <nav>
         <button class="link" id="help-open">How to play</button>
-        <button class="link" id="mute">🔊 Sound on</button>
+        <button class="link" id="mute">Sound: on</button>
         <a class="link" href="../dugout/">The Dugout</a>
       </nav>
     </header>
@@ -34,23 +33,31 @@
     <main>
       <!-- Title -->
       <section class="screen on" id="s-title">
-        <div class="hero">
-          <canvas id="hero-cv" aria-hidden="true"></canvas>
-          <div class="hero-copy">
-            <small class="eyebrow">A football career in moments · work in progress</small>
-            <h1>BREAK<span>THROUGH</span></h1>
-            <p>Start at 16 with nothing. Train, rest, go out, fall in love, buy the car. Then step up when the chance falls to you, because the big moments are yours to take.</p>
-            <div class="resume" id="continue" hidden><div><b>Career in progress</b><span id="continue-desc"></span></div><div class="row"><button class="btn" id="cont">Continue</button><button class="btn ghost sm" id="drop">Abandon</button></div></div>
-            <div class="row"><button class="btn big" id="new">New career</button><button class="btn ghost" id="try">Quick chance</button></div>
-            <div class="pace-pick"><span>Season pace</span><div class="seg" id="pace-seg"></div><p class="note" id="pace-note"></p></div>
+        <div class="cover">
+          <div class="cover-top"><span>Issue No. 01</span><span>Official career programme</span><span>£2.50</span></div>
+          <div class="hero">
+            <div class="hero-copy">
+              <small class="eyebrow">A football career in moments</small>
+              <h1>Break<span>through</span></h1>
+              <p class="standfirst">Start at 16 with nothing. Train, rest, go out, fall in love, buy the car. Then step up when the chance falls to you, because the big moments are yours to take.</p>
+              <div class="resume" id="continue" hidden><div><b>Career in progress</b><span id="continue-desc"></span></div><div class="row"><button class="btn" id="cont">Continue</button><button class="btn ghost sm" id="drop">Abandon</button></div></div>
+              <div class="row"><button class="btn big" id="new">New career</button><button class="btn ghost" id="try">Quick chance</button></div>
+              <div class="pace-pick"><span>Season pace</span><div class="seg" id="pace-seg"></div><p class="note" id="pace-note"></p></div>
+            </div>
+            <figure class="photo"><canvas id="hero-cv" aria-hidden="true"></canvas><figcaption>Under the lights. Your first start could be closer than you think.</figcaption><span class="sticker">Work in progress</span></figure>
           </div>
         </div>
         <div class="title-grid">
-          <div class="panel feat"><b>🎯 The moments</b><p>Volleys, headers, snap-shots, one-on-ones, penalties and free kicks. Click the ball as it reaches you, or lock the arrow and set the power.</p></div>
-          <div class="panel feat"><b>🏡 The life</b><p>Plan every week: training, nights out, dates, content, charity. Buy cars and houses, and answer the phone. Every choice shows its odds.</p></div>
-          <div class="panel feat"><b>📊 The season</b><p>Real round-robin league tables with The Dugout's clubs, cup runs, promotion, awards, tournaments and transfer windows.</p></div>
-          <div class="panel feat locked"><b>🌐 Online <em>coming later</em></b><p>Head-to-head shoot-outs and shared leagues with friends. Careers are saved in a format that's ready for it.</p></div>
-          <div class="panel hof" id="hof"></div>
+          <section class="contents">
+            <h3>Inside this issue</h3>
+            <ol>
+              <li><em>04</em><div><b>The moments</b><p>Volleys, headers, snap-shots, one-on-ones, penalties and free kicks. Click the ball as it reaches you, or lock the arrow and set the power.</p></div></li>
+              <li><em>12</em><div><b>The life</b><p>Plan every week: training, nights out, dates, content, charity. Buy the car and the house, and answer the phone. Every choice shows its odds.</p></div></li>
+              <li><em>20</em><div><b>The season</b><p>Real league tables with The Dugout's clubs, cup runs, promotion, awards, tournaments and transfer windows.</p></div></li>
+              <li class="later"><em>??</em><div><b>Online <span>next issue</span></b><p>Head-to-head shoot-outs, a weekly world leaderboard and leagues with your mates. Your career is saved in a format that's ready for it.</p></div></li>
+            </ol>
+          </section>
+          <section class="hof" id="hof"></section>
         </div>
       </section>
 
@@ -58,7 +65,7 @@
       <section class="screen" id="s-create">
         <div class="create">
           <div class="panel">
-            <div class="ph"><h2>Create your <em>player</em></h2><button class="link" id="b-rand">🎲 Randomise</button></div>
+            <div class="ph"><h2>Create your <em>player</em></h2><button class="link" id="b-rand">Randomise</button></div>
             <div id="create-form"></div>
             <div class="row end"><button class="btn ghost" id="b-back">Back</button><button class="btn" id="b-go">Choose an academy</button></div>
           </div>
