@@ -8,7 +8,17 @@
   const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const ease = (t) => 1 - Math.pow(1 - t, 3);
   const seeded = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  let grassCache = null;
+  let grassCache = null, grain = null;
+  // The retro look: the scene is drawn small and scaled up soft, graded like an old broadcast, with weather.
+  // Each mood is a palette for one kind of fixture.
+  const MOODS = {
+    day: { name: '3pm Saturday', sky: ['#98a2a9', '#cbd0d1'], tone: [128, 168], win: 'rgba(60,70,80,.18)', fascia: ['#b4b8ba', '#7e8386'], stand: ['#4c5155', '#7a7e80'], dim: 0,
+      grass: ['#41782f', '#4a8536', '#3c722a'], tex: 0.85, wear: 1, mud: 0, frost: 0, haze: 'rgba(196,204,200,.26)', grade: 'saturate(.8) contrast(1.07) sepia(.07)', ball: 'white' },
+    night: { name: 'Tuesday night, floodlights', sky: ['#05070d', '#182030'], tone: [24, 44], win: 'rgba(255,214,140,.5)', fascia: ['#2b2f34', '#16191c'], stand: ['#1e2126', '#33373c'], dim: 0.25,
+      grass: ['#2e6a26', '#37772f', '#2a6223'], tex: 0.7, wear: 1, mud: 0.2, frost: 0, haze: 'rgba(150,170,205,.14)', grade: 'saturate(.86) contrast(1.13)', ball: 'white', pylons: true, rain: true },
+    winter: { name: 'January cup tie, frozen', sky: ['#b5bbbf', '#e2e3df'], tone: [150, 190], win: 'rgba(70,75,80,.16)', fascia: ['#a9adae', '#73787a'], stand: ['#555a5c', '#86898a'], dim: 0.05,
+      grass: ['#5a7440', '#617d47', '#536c3a'], tex: 0.9, wear: 1.5, mud: 1, frost: 0.2, haze: 'rgba(226,230,232,.34)', grade: 'saturate(.68) contrast(1.06) sepia(.12)', ball: 'orange', hats: true },
+  };
   const GW = 3.66, GH = 2.44, R = 0.11;
 
   // ---------------- sound ----------------
@@ -76,6 +86,14 @@
       this.host = host; this.o = o; this.type = o.type; this.def = TYPES[o.type];
       this.canvas = document.createElement('canvas'); this.canvas.className = 'mo-canvas';
       host.appendChild(this.canvas); this.g = this.canvas.getContext('2d');
+      this.retro = !!(o.retro ?? window.Moments.retro); this.mood = MOODS[o.mood] ? o.mood : 'day'; this.M = MOODS[this.mood];
+      if (this.retro) {
+        // the scene renders small and soft; text and markers go on a sharp layer above it
+        this.canvas.style.filter = this.M.grade;
+        this.uiC = document.createElement('canvas'); this.uiC.className = 'mo-canvas'; this.uiC.style.pointerEvents = 'none';
+        host.appendChild(this.uiC); this.ug = this.uiC.getContext('2d'); this.acc = 0;
+        if (this.M.rain) this.drops = Array.from({ length: 170 }, () => ({ x: rnd(), y: rnd(), l: 0.6 + rnd() * 0.8, s: 0.8 + rnd() * 0.5 }));
+      }
       const sk = o.skills; this.sk = sk;
       this.energy = clamp(o.energy ?? 1, 0.2, 1);
       this.G = this.def.dist + (o.type === 'volley' || o.type === 'snap' ? (rnd() - 0.5) * 3 : 0);
@@ -140,7 +158,7 @@
         const r = this.canvas.getBoundingClientRect();
         const sx = (cx - r.left), sy = (cy - r.top);
         // inverse projection onto the goal plane
-        const cam = this.camera(); const d = this.G - cam.z; const s = cam.f / d;
+        const cam = this.cam || this.camera(); const d = this.G - cam.z; const s = cam.f / d;
         return { x: cam.x + (sx - this.W / 2) / s, y: cam.y - (sy - this.horY) / s };
       };
       this.onMove = (e) => { const p = e.touches ? e.touches[0] : e; const r = this.canvas.getBoundingClientRect(); this.mouse = { x: p.clientX - r.left, y: p.clientY - r.top }; const g = toGoal(p.clientX, p.clientY); this.aimTarget.x = clamp(g.x, -6, 6); this.aimTarget.y = clamp(g.y, -0.2, 4.2); this.pointer = true; };
@@ -164,14 +182,18 @@
     destroy() {
       this.dead = true; cancelAnimationFrame(this.raf);
       window.removeEventListener('keydown', this.onKey); window.removeEventListener('keyup', this.onKey); window.removeEventListener('resize', this.onResize);
-      this.canvas.remove();
+      this.canvas.remove(); if (this.uiC) this.uiC.remove();
     }
 
     resize() {
-      const r = this.host.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
-      this.W = Math.max(320, r.width); this.H = Math.max(240, r.height); this.dpr = dpr;
-      this.canvas.width = this.W * dpr; this.canvas.height = this.H * dpr;
+      const r = this.host.getBoundingClientRect(), sharp = Math.min(2, window.devicePixelRatio || 1);
+      this.W = Math.max(320, r.width); this.H = Math.max(240, r.height);
+      // retro: about 700 pixels across whatever the screen, scaled up soft like an old flash game
+      const dpr = this.retro ? Math.min(1, 700 / this.W) : sharp; this.dpr = dpr;
+      this.canvas.width = Math.round(this.W * dpr); this.canvas.height = Math.round(this.H * dpr);
       this.canvas.style.width = this.W + 'px'; this.canvas.style.height = this.H + 'px';
+      if (this.uiC) { this.uiC.width = this.W * sharp; this.uiC.height = this.H * sharp; this.uiC.style.width = this.W + 'px'; this.uiC.style.height = this.H + 'px'; this.uiDpr = sharp; }
+      this.camS = null; this.vig = null;
       this.horY = this.H * 0.34; this.bd = null;
     }
 
@@ -356,6 +378,12 @@
     frame(now) {
       if (this.dead) return;
       let dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+      if (this.retro) {
+        // a steady 120 Hz game clock, however uneven the frames are
+        this.realDt = dt; this.acc += dt * this.slow; const h = 1 / 120; let n = 0;
+        while (this.acc >= h && n < 14) { this.update(h); this.acc -= h; n++; }
+        this.render(); this.raf = requestAnimationFrame((t) => this.frame(t)); return;
+      }
       dt *= this.slow;
       this.update(dt); this.render();
       this.raf = requestAnimationFrame((t) => this.frame(t));
@@ -363,6 +391,13 @@
 
     update(dt) {
       this.t += dt; this.phaseT += dt;
+      if (this.retro) {
+        const tg = this.camera();
+        if (this.state === 'flight' && this.flight) tg.f *= 1 + 0.07 * ease(clamp(this.phaseT / this.flight.T, 0, 1));
+        else if (this.state === 'after' && this.camS) tg.f = this.camS.f;
+        if (!this.camS) this.camS = { ...tg };
+        const a = 1 - Math.exp(-dt * 6); for (const k of ['x', 'y', 'z', 'f']) this.camS[k] = lerp(this.camS[k], tg[k], a);
+      }
       const k = this.keeper;
       // aim follows pointer / keys with a little lag, plus sway
       if (this.keys) { const sp = 4 * dt; if (this.keys.l) this.aimTarget.x -= sp; if (this.keys.r) this.aimTarget.x += sp; if (this.keys.u) this.aimTarget.y += sp; if (this.keys.d) this.aimTarget.y -= sp; this.aimTarget.x = clamp(this.aimTarget.x, -6, 6); this.aimTarget.y = clamp(this.aimTarget.y, -0.2, 4.2); }
@@ -487,26 +522,87 @@
     // ---------- rendering ----------
     render() {
       const g = this.g, W = this.W, H = this.H, dpr = this.dpr;
-      this.cam = this.camera();
+      if (this.retro && this.camS) {
+        // a cameraman's hands: the frame breathes a little
+        const t = this.t; this.cam = { ...this.camS, x: this.camS.x + Math.sin(t * 0.55) * 0.05 + Math.sin(t * 1.9) * 0.012, y: this.camS.y + Math.sin(t * 0.8) * 0.035 };
+      } else this.cam = this.camera();
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.save();
       if (this.shake > 0) g.translate(gauss() * this.shake * 10, gauss() * this.shake * 10);
       this.drawBackdrop(g); this.drawPitch(g); this.drawGoal(g, 'back');
       // depth-sorted actors
       const actors = [];
-      actors.push({ z: this.keeper.z, f: () => this.drawKeeper(g) });
-      if (this.wall) for (let i = 0; i < this.wall.n; i++) { const x = this.wall.x + (i - (this.wall.n - 1) / 2) * 0.55; actors.push({ z: this.wall.z, f: () => this.drawPerson(g, x, this.wall.jump, this.wall.z, this.o.oppKit, { arms: 'wall', seed: i }) }); }
-      if (this.defender) { const d = this.defender; actors.push({ z: d.z, f: () => this.drawPerson(g, d.x, 0, d.z, this.o.oppKit, { arms: 'run', seed: 7, lean: Math.sign(this.ball.x - d.x) * 0.2, back: this.type === 'oneonone' }) }); }
-      actors.push({ z: this.ball.z, f: () => this.drawBall(g) });
-      actors.push({ z: this.shooterZ(), f: () => this.drawShooter(g) });
-      for (const p of this.parts) actors.push({ z: p.z, f: () => this.drawPart(g, p) });
+      actors.push({ z: this.keeper.z, f: (c) => this.drawKeeper(c) });
+      if (this.wall) for (let i = 0; i < this.wall.n; i++) { const x = this.wall.x + (i - (this.wall.n - 1) / 2) * 0.55; actors.push({ z: this.wall.z, f: (c) => this.drawPerson(c, x, this.wall.jump, this.wall.z, this.o.oppKit, { arms: 'wall', seed: i }) }); }
+      if (this.defender) { const d = this.defender; actors.push({ z: d.z, f: (c) => this.drawPerson(c, d.x, 0, d.z, this.o.oppKit, { arms: 'run', seed: 7, lean: Math.sign(this.ball.x - d.x) * 0.2, back: this.type === 'oneonone' }) }); }
+      actors.push({ z: this.ball.z, f: (c) => this.drawBall(c) });
+      actors.push({ z: this.shooterZ(), f: (c) => this.drawShooter(c) });
+      for (const p of this.parts) actors.push({ z: p.z, f: (c) => this.drawPart(c, p) });
+      // the frame sits on the goal line: the keeper and everyone in front of it cover it, a ball in the net doesn't
+      actors.push({ z: this.G, f: (c) => { if (this.pass !== 'shadow') this.drawGoal(c, 'front'); } });
       actors.sort((a, b) => b.z - a.z);
-      for (const a of actors) a.f();
-      this.drawGoal(g, 'front');
+      if (this.retro) this.inked(g, actors); else for (const a of actors) a.f(g);
       g.restore();
       // flash
       if (this.flash > 0) { g.fillStyle = `rgba(255,255,255,${this.flash * 0.35})`; g.fillRect(0, 0, W, H); }
-      this.drawUI(g);
+      if (this.retro) {
+        this.post(g);
+        const u = this.ug; u.setTransform(this.uiDpr, 0, 0, this.uiDpr, 0, 0); u.clearRect(0, 0, W, H); this.drawUI(u);
+      } else this.drawUI(g);
+    }
+
+    // Shadows go straight on the pitch; the people and the ball are drawn on their own layer,
+    // which gets a dark outline before it goes down, like hand-inked flash characters.
+    inked(g, actors) {
+      this.pass = 'shadow'; for (const a of actors) a.f(g);
+      const cw = this.canvas.width, chh = this.canvas.height;
+      if (!this.layer || this.layer.width !== cw || this.layer.height !== chh) {
+        this.layer = document.createElement('canvas'); this.layer.width = cw; this.layer.height = chh;
+        this.tint = document.createElement('canvas'); this.tint.width = cw; this.tint.height = chh;
+      }
+      const L = this.layer.getContext('2d'), T = this.tint.getContext('2d');
+      L.setTransform(1, 0, 0, 1, 0, 0); L.clearRect(0, 0, cw, chh); L.setTransform(g.getTransform());
+      this.pass = 'body'; for (const a of actors) a.f(L); this.pass = null;
+      T.globalCompositeOperation = 'source-over'; T.clearRect(0, 0, cw, chh); T.drawImage(this.layer, 0, 0);
+      T.globalCompositeOperation = 'source-in'; T.fillStyle = '#120e0a'; T.fillRect(0, 0, cw, chh);
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.drawImage(this.tint, dx, dy);
+      g.drawImage(this.layer, 0, 0); g.restore();
+    }
+
+    // weather, grain and vignette over the finished scene
+    post(g) {
+      const W = this.W, H = this.H, dt = this.realDt || 1 / 60;
+      if (this.mood === 'night') {
+        // floodlit: the whole picture drops into the dark, then the lamps light it back up from the corners
+        g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(118,126,152)'; g.fillRect(0, 0, W, H);
+        g.globalCompositeOperation = 'lighter';
+        for (const fx of [0.03, 0.97]) {
+          const gl = g.createRadialGradient(W * fx, H * 0.02, 0, W * fx, H * 0.02, H * 1.05); gl.addColorStop(0, 'rgba(255,240,205,.42)'); gl.addColorStop(0.3, 'rgba(255,232,190,.12)'); gl.addColorStop(1, 'rgba(255,232,190,0)');
+          g.fillStyle = gl; g.fillRect(0, 0, W, H);
+        }
+        g.globalCompositeOperation = 'source-over';
+        for (const fx of [0.03, 0.97]) {
+          const lw = W * 0.11, lh = H * 0.07, x0 = W * fx - lw / 2, y0 = -lh * 0.35;
+          g.fillStyle = '#0c0d10'; g.fillRect(x0 - 3, y0 - 3, lw + 6, lh + 6);
+          for (let r = 0; r < 2; r++) for (let c = 0; c < 6; c++) { g.fillStyle = 'rgba(255,250,232,.97)'; g.fillRect(x0 + (c + 0.15) * lw / 6, y0 + (r + 0.15) * lh / 2, lw / 6 * 0.7, lh / 2 * 0.7); }
+        }
+        g.restore();
+      }
+      if (this.drops) {
+        g.strokeStyle = 'rgba(205,218,236,.32)'; g.lineWidth = 1; g.beginPath();
+        for (const d of this.drops) {
+          d.y += dt * d.s * 1.5; d.x -= dt * d.s * 0.12; if (d.y > 1) { d.y -= 1.05; d.x = rnd() * 1.1; } if (d.x < -0.05) d.x += 1.1;
+          const x = d.x * W, y = d.y * H, l = d.l * H * 0.045; g.moveTo(x, y); g.lineTo(x - l * 0.12, y + l);
+        }
+        g.stroke();
+        g.fillStyle = 'rgba(150,165,190,.07)'; g.fillRect(0, 0, W, H);
+      }
+      if (!grain) { grain = document.createElement('canvas'); grain.width = grain.height = 128; const q = grain.getContext('2d'), id = q.createImageData(128, 128); for (let i = 0; i < id.data.length; i += 4) { const v = rnd() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; } q.putImageData(id, 0, 0); }
+      g.save(); g.globalAlpha = 0.13; g.globalCompositeOperation = 'overlay';
+      const ox = (rnd() * 128) | 0, oy = (rnd() * 128) | 0; g.translate(-ox, -oy); g.fillStyle = g.createPattern(grain, 'repeat'); g.fillRect(0, 0, W + 128, H + 128); g.restore();
+      if (!this.vig) { const v = g.createRadialGradient(W / 2, H * 0.48, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.max(W, H) * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(10,8,4,${this.mood === 'night' ? 0.55 : 0.38})`); this.vig = v; }
+      g.fillStyle = this.vig; g.fillRect(0, 0, W, H);
     }
 
     // ---------- environment: daylight ground, wooden hoarding, packed stand ----------
@@ -520,19 +616,20 @@
       const c = document.createElement('canvas'); c.width = Math.ceil(W * dpr); c.height = Math.ceil(Hc * dpr);
       const g = c.getContext('2d'); g.scale(dpr, dpr);
       // hazy sky and a city skyline peeking over the roof
-      const sky = g.createLinearGradient(0, 0, 0, Hc); sky.addColorStop(0, '#a9b9c6'); sky.addColorStop(1, '#d9dfe2');
+      const Mo = this.retro ? this.M : { sky: ['#a9b9c6', '#d9dfe2'], tone: [150, 200], win: 'rgba(60,70,80,.18)', fascia: ['#c9ccce', '#8f9497'], stand: ['#5a5f63', '#8b8f90'], dim: 0 };
+      const sky = g.createLinearGradient(0, 0, 0, Hc); sky.addColorStop(0, Mo.sky[0]); sky.addColorStop(1, Mo.sky[1]);
       g.fillStyle = sky; g.fillRect(0, top, W, Hc);
       const standTop = fy - fs * 6.2, roofY = standTop - fs * 0.8;
       for (let x = -20; x < W + 20;) {
         const w = 30 + rs() * 70, h = 20 + rs() * fs * 3.5, y = roofY - h;
-        const tone = 150 + rs() * 50 | 0; g.fillStyle = `rgb(${tone - 6},${tone},${tone + 8})`; g.fillRect(x, y, w, h + 4);
-        g.fillStyle = 'rgba(60,70,80,.18)'; for (let wy = y + 5; wy < roofY - 3; wy += 7) for (let wx = x + 4; wx < x + w - 4; wx += 7) if (rs() < 0.7) g.fillRect(wx, wy, 3, 3);
+        const tone = Mo.tone[0] + rs() * (Mo.tone[1] - Mo.tone[0]) | 0; g.fillStyle = `rgb(${tone - 6},${tone},${tone + 8})`; g.fillRect(x, y, w, h + 4);
+        g.fillStyle = Mo.win; for (let wy = y + 5; wy < roofY - 3; wy += 7) for (let wx = x + 4; wx < x + w - 4; wx += 7) if (rs() < (this.retro && this.mood === 'night' ? 0.22 : 0.7)) g.fillRect(wx, wy, 3, 3);
         x += w + rs() * 6;
       }
       // roof fascia
-      g.fillStyle = '#c9ccce'; g.fillRect(0, roofY, W, fs * 0.45); g.fillStyle = '#8f9497'; g.fillRect(0, roofY + fs * 0.45, W, fs * 0.25);
+      g.fillStyle = Mo.fascia[0]; g.fillRect(0, roofY, W, fs * 0.45); g.fillStyle = Mo.fascia[1]; g.fillRect(0, roofY + fs * 0.45, W, fs * 0.25);
       // the stand: concrete tiers with a packed, muted crowd
-      const st = g.createLinearGradient(0, standTop - fs, 0, fy); st.addColorStop(0, '#5a5f63'); st.addColorStop(1, '#8b8f90');
+      const st = g.createLinearGradient(0, standTop - fs, 0, fy); st.addColorStop(0, Mo.stand[0]); st.addColorStop(1, Mo.stand[1]);
       g.fillStyle = st; g.fillRect(0, roofY + fs * 0.7, W, fy - roofY);
       const rows = 20, rowH = (fy - fs * 1.6 - (roofY + fs * 0.9)) / rows;
       const tops = ['#e8e6e1', '#d4d2cc', '#b9b7b1', '#8d8c88', '#5f6062', '#3f4144', '#2c2d30', '#9b2c2c', '#c7c3b8', '#6d7378'];
@@ -546,7 +643,8 @@
           const bx = x + (rs() - 0.5) * 2, by = y + rowH * 0.35 + (rs() - 0.5) * 2;
           g.fillStyle = col; g.beginPath(); g.ellipse(bx, by + sz * 0.42, sz * 0.42, sz * 0.38, 0, Math.PI, 0); g.fill(); g.fillRect(bx - sz * 0.42, by + sz * 0.42, sz * 0.84, sz * 0.3);
           g.fillStyle = ['#e9c2a2', '#d7a27c', '#a8704d', '#6e4631', '#f0d0b5'][(rs() * 5) | 0]; g.beginPath(); g.arc(bx, by + sz * 0.08, sz * 0.22, 0, 7); g.fill();
-          if (rs() < 0.7) { g.fillStyle = ['#2b2018', '#4a3526', '#8c6a43', '#1a1a1a', '#b9a58a'][(rs() * 5) | 0]; g.beginPath(); g.arc(bx, by + sz * 0.02, sz * 0.22, Math.PI, 0); g.fill(); }
+          if (this.retro && this.M.hats && rs() < 0.45) { g.fillStyle = rs() < 0.5 && team.length ? team[(rs() * team.length) | 0] : ['#2a2d33', '#7a1f1f', '#1f3a5f', '#d8d4c8'][(rs() * 4) | 0]; g.beginPath(); g.arc(bx, by + sz * 0.0, sz * 0.24, Math.PI, 0); g.fill(); g.fillStyle = '#efeae0'; g.beginPath(); g.arc(bx, by - sz * 0.24, sz * 0.07, 0, 7); g.fill(); }
+          else if (rs() < 0.7) { g.fillStyle = ['#2b2018', '#4a3526', '#8c6a43', '#1a1a1a', '#b9a58a'][(rs() * 5) | 0]; g.beginPath(); g.arc(bx, by + sz * 0.02, sz * 0.22, Math.PI, 0); g.fill(); }
         }
       }
       { const cc = document.createElement('canvas'); cc.width = c.width; cc.height = c.height; const q = cc.getContext('2d'); q.filter = 'blur(0.35px)'; q.drawImage(c, 0, 0); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.drawImage(cc, 0, 0); g.restore(); }
@@ -554,6 +652,22 @@
       const sh = g.createLinearGradient(0, roofY, 0, roofY + fs * 4); sh.addColorStop(0, 'rgba(20,22,25,.55)'); sh.addColorStop(1, 'rgba(20,22,25,0)');
       g.fillStyle = sh; g.fillRect(0, roofY + fs * 0.7, W, fs * 4);
       g.fillStyle = 'rgba(200,205,208,.16)'; g.fillRect(0, roofY, W, fy - roofY);
+      if (Mo.dim) { g.fillStyle = `rgba(6,9,16,${Mo.dim})`; g.fillRect(0, roofY, W, fy - roofY); }
+      if (this.retro && this.M.pylons) {
+        // floodlight pylons over the roof corners, lamps burning
+        for (const px of [W * 0.07, W * 0.93]) {
+          const top = Math.max(fs * 1.2, roofY - fs * 7.5), lw = fs * 2.2, lh = fs * 1.1;
+          g.strokeStyle = '#0b0d11'; g.lineWidth = Math.max(1.5, fs * 0.09);
+          g.beginPath(); g.moveTo(px - fs * 0.35, roofY + fs * 0.2); g.lineTo(px, top + lh); g.lineTo(px + fs * 0.35, roofY + fs * 0.2); g.stroke();
+          for (let y = top + lh; y < roofY; y += fs * 0.6) { g.beginPath(); g.moveTo(px - fs * 0.3, y + fs * 0.3); g.lineTo(px + fs * 0.3, y); g.stroke(); }
+          g.fillStyle = '#111317'; g.fillRect(px - lw / 2 - 2, top - 2, lw + 4, lh + 4);
+          g.save(); g.globalCompositeOperation = 'lighter';
+          const gl = g.createRadialGradient(px, top + lh / 2, 0, px, top + lh / 2, fs * 9); gl.addColorStop(0, 'rgba(255,240,205,.55)'); gl.addColorStop(0.25, 'rgba(255,230,180,.16)'); gl.addColorStop(1, 'rgba(255,230,180,0)');
+          g.fillStyle = gl; g.fillRect(px - fs * 9, top + lh / 2 - fs * 9, fs * 18, fs * 18);
+          g.restore();
+          for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) { g.fillStyle = 'rgba(255,248,225,.95)'; g.fillRect(px - lw / 2 + (c + 0.2) * lw / 6, top + (r + 0.2) * lh / 3, lw / 6 * 0.6, lh / 3 * 0.6); }
+        }
+      }
       // wooden hoarding behind the goal
       const hy = fy - fs * 1.25;
       g.fillStyle = '#7d5b3d'; g.fillRect(0, hy, W, fy - hy + 2);
@@ -573,7 +687,7 @@
       const [, fy, fs] = this.P(0, 0, this.G + 3.2);
       const k = fs / b.fs, w = b.W * k, h = b.Hc * k;
       g.drawImage(b.c, this.W / 2 - w / 2, fy - b.fy * k, w, h);
-      if (k > 1) { g.fillStyle = '#a9b9c6'; g.fillRect(0, 0, this.W, Math.max(0, fy - b.fy * k)); }
+      if (k > 1) { g.fillStyle = this.retro ? this.M.sky[0] : '#a9b9c6'; g.fillRect(0, 0, this.W, Math.max(0, fy - b.fy * k)); }
     }
 
     grassTex() {
@@ -595,6 +709,18 @@
       return grassCache;
     }
 
+    mudTex() {
+      if (this.mudC) return this.mudC;
+      const c = document.createElement('canvas'); c.width = c.height = 256; const w = c.getContext('2d');
+      for (let i = 0; i < 3400; i++) {
+        const a = rnd() * 7, r = Math.abs(gauss()) * 46, x = 128 + Math.cos(a) * r * 1.5, y = 128 + Math.sin(a) * r;
+        w.fillStyle = rnd() < 0.7 ? `rgba(${88 + rnd() * 30 | 0},${66 + rnd() * 20 | 0},${40 + rnd() * 14 | 0},${0.18 + rnd() * 0.3})` : `rgba(40,30,18,${0.14 + rnd() * 0.22})`;
+        w.beginPath(); w.ellipse(x, y, 2 + rnd() * 9, 1 + rnd() * 4, rnd() * 3, 0, 7); w.fill();
+      }
+      for (let i = 0; i < 160; i++) { w.strokeStyle = `rgba(60,44,26,${0.15 + rnd() * 0.2})`; w.lineWidth = 1 + rnd() * 2; const x = 60 + rnd() * 136, y = 80 + rnd() * 96; w.beginPath(); w.moveTo(x, y); w.lineTo(x + (rnd() - 0.5) * 30, y + (rnd() - 0.5) * 8); w.stroke(); }
+      return (this.mudC = c);
+    }
+
     decal(g, img, x, z, w, d, a = 1) {
       const [x0, y0, s0] = this.P(x, 0, z - d / 2), [, y1, s1] = this.P(x, 0, z + d / 2);
       if (z - d / 2 < this.cam.z + 0.5) return;
@@ -605,17 +731,18 @@
     drawPitch(g) {
       const W = this.W, H = this.H, G = this.G, tex = this.grassTex();
       const [, hy] = this.P(0, 0, G + 3.2);
-      g.fillStyle = '#3e7d2c'; g.fillRect(0, hy, W, H - hy);
+      const Gc = this.retro ? this.M.grass : ['#3e7d2c', '#478a33', '#3b7a2a'];
+      g.fillStyle = Gc[0]; g.fillRect(0, hy, W, H - hy);
       // mown bands
       const z0 = this.cam.z + 0.8;
       for (let z = Math.floor(z0 / 4) * 4 - 4; z < G + 3.2; z += 4) {
         const [, ya] = this.P(0, 0, Math.max(z, z0)), [, yb] = this.P(0, 0, Math.min(z + 4, G + 3.2));
         if (ya <= yb) continue;
-        g.fillStyle = (Math.floor(z / 4) & 1) ? '#478a33' : '#3b7a2a';
+        g.fillStyle = (Math.floor(z / 4) & 1) ? Gc[1] : Gc[2];
         g.fillRect(0, yb, W, ya - yb + 1);
       }
       // grass texture, finer in the distance
-      g.globalAlpha = 0.9;
+      g.globalAlpha = this.retro ? this.M.tex : 0.9;
       const midY = hy + (H - hy) * 0.35;
       g.drawImage(tex.c, 0, 0, 512, 512, 0, hy, W, midY - hy);
       g.drawImage(tex.c, 0, 0, 512, 512, 0, midY, W, H - midY);
@@ -635,8 +762,22 @@
       this.decal(g, tex.wear, 0, G - 0.6, 3.5, 1.6, 0.8);
       this.decal(g, tex.wear, 0, G - 11, 2.6, 1.6, 0.85);
       for (const p of this.patches) this.decal(g, tex.wear, p.x, p.z, p.w, p.d, p.a);
+      if (this.retro && this.M.mud) {
+        // a churned goalmouth and a bald centre strip: winter pitches were mud by January
+        const mud = this.mudTex(), a = this.M.mud;
+        this.decal(g, mud, 0, G - 2.2, 11, 5, 0.85 * a); this.decal(g, mud, 0, G - 0.8, 6, 2.2, 0.9 * a);
+        this.decal(g, mud, 0, G - 11, 4, 2.6, 0.6 * a); this.decal(g, mud, this.bx * 0.6, 0.2, 5, 4, 0.55 * a);
+        for (let i = 0; i < 3; i++) this.decal(g, mud, 0, G - 16 - i * 7, 6, 5, 0.45 * a);
+      }
+      if (this.retro && this.M.frost) { const fr = g.createLinearGradient(0, hy, 0, H); fr.addColorStop(0, `rgba(232,238,242,${this.M.frost * 1.6})`); fr.addColorStop(1, `rgba(232,238,242,${this.M.frost * 0.5})`); g.fillStyle = fr; g.fillRect(0, hy, W, H - hy); }
+      if (this.retro && this.mood === 'night') {
+        g.save(); g.globalCompositeOperation = 'lighter';
+        for (const fx of [-0.15, 1.15]) { const gl = g.createRadialGradient(W * fx, hy, 0, W * fx, hy, W * 0.9); gl.addColorStop(0, 'rgba(255,245,215,.16)'); gl.addColorStop(1, 'rgba(255,245,215,0)'); g.fillStyle = gl; g.fillRect(0, hy, W, H - hy); }
+        g.restore();
+      }
       // soft haze toward the far end
-      const hz = g.createLinearGradient(0, hy, 0, hy + (H - hy) * 0.3); hz.addColorStop(0, 'rgba(200,215,205,.22)'); hz.addColorStop(1, 'rgba(200,215,205,0)');
+      const hzc = this.retro ? this.M.haze : 'rgba(200,215,205,.22)';
+      const hz = g.createLinearGradient(0, hy, 0, hy + (H - hy) * 0.3); hz.addColorStop(0, hzc); hz.addColorStop(1, hzc.replace(/[\d.]+\)$/, '0)'));
       g.fillStyle = hz; g.fillRect(0, hy, W, (H - hy) * 0.3);
       if (this.type === 'freekick') { g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(...this.P(this.wall.x - 2, 0, this.wall.z).slice(0, 2)); g.lineTo(...this.P(this.wall.x + 2, 0, this.wall.z).slice(0, 2)); g.stroke(); g.setLineDash([]); }
     }
@@ -771,10 +912,19 @@
     placeFigure(g, x, z, f, lift = 0, rot = 0) {
       const [sx, sy, s] = this.P(x, 0, z);
       if (s > this.H * 0.75 || z < this.cam.z + 0.4) return;
-      g.fillStyle = 'rgba(15,35,10,.35)'; g.beginPath(); g.ellipse(sx, sy, 0.34 * s * (1 + Math.abs(rot) * 0.7), 0.07 * s, 0, 0, 7); g.fill();
+      if (this.pass !== 'body') this.shadowAt(g, sx, sy, s, rot);
+      if (this.pass === 'shadow') return;
       g.save(); g.translate(sx, sy - lift * s);
       if (rot) { g.translate(0, -0.9 * s); g.rotate(rot); g.translate(0, 0.9 * s); }
       this.drawFigure(g, s, f); g.restore();
+    }
+
+    shadowAt(g, sx, sy, s, rot) {
+      if (this.retro && this.mood === 'night') {
+        // four faint shadows, one for each floodlight
+        g.fillStyle = 'rgba(5,15,8,.2)';
+        for (const a of [0.55, -0.55, 2.55, -2.55]) { g.beginPath(); g.ellipse(sx + Math.cos(a) * 0.45 * s, sy + Math.sin(a) * 0.05 * s, 0.55 * s, 0.06 * s, Math.sin(a) * 0.12, 0, 7); g.fill(); }
+      } else { g.fillStyle = 'rgba(15,35,10,.35)'; g.beginPath(); g.ellipse(sx, sy, 0.34 * s * (1 + Math.abs(rot) * 0.7), 0.07 * s, 0, 0, 7); g.fill(); }
     }
 
     drawShooter(g) {
@@ -783,7 +933,8 @@
       let x = sh.x, z = sh.z;
       const kp = sh.kick > 0 ? Math.min(1, sh.kick) : 0;
       if (kp > 0 && this.flight) { x = lerp(sh.x, this.flight.from.x - 0.35, Math.min(1, kp * 1.6)); z = lerp(sh.z, this.flight.from.z - 0.45, Math.min(1, kp * 1.6)); }
-      const run = this.type === 'oneonone' && this.state === 'aim' ? Math.sin(this.t * 13) : 0;
+      const approach = this.retro && kp > 0 && kp < 0.5 ? Math.sin(kp * 34) * (1 - kp / 0.5) : 0;
+      const run = this.type === 'oneonone' && this.state === 'aim' ? Math.sin(this.t * 13) : approach;
       const kickLeg = kp > 0 ? Math.sin(Math.min(1, kp * 1.4) * Math.PI) : 0;
       const lift = (this.type === 'header' && kp > 0) ? Math.sin(Math.min(1, kp * 1.3) * Math.PI) * 0.45 : 0;
       this.placeFigure(g, x, z, { kit, skin: o.look?.skin, hair: o.look?.hair, boots: o.look?.boots, facing: 'back', name: o.surname, num: o.num ?? 9, seed: 1, mud: true,
@@ -816,19 +967,20 @@
     drawBall(g) {
       const b = this.ball; if (!b.vis) return;
       const [gx, gy, gs] = this.P(b.x, 0, b.z);
-      g.fillStyle = `rgba(0,0,0,${clamp(0.4 - b.y * 0.05, 0.08, 0.4)})`; g.beginPath(); g.ellipse(gx, gy, R * gs * 1.3, R * gs * 0.4, 0, 0, 7); g.fill();
+      if (this.pass !== 'body') { g.fillStyle = `rgba(0,0,0,${clamp(0.4 - b.y * 0.05, 0.08, 0.4)})`; g.beginPath(); g.ellipse(gx, gy, R * gs * 1.3, R * gs * 0.4, 0, 0, 7); g.fill(); }
+      if (this.pass === 'shadow') return;
       const [x, y, s] = this.P(b.x, b.y, b.z), r = Math.max(2.5, R * s);
       // motion trail
       if (this.state === 'flight' && this.flight) { for (let i = 1; i <= 5; i++) { const p = this.flightPos(clamp(this.phaseT / this.flight.T - i * 0.025, 0, 1)); const [tx, ty, ts] = this.P(p.x, p.y, p.z); g.fillStyle = `rgba(255,255,255,${0.16 - i * 0.025})`; g.beginPath(); g.arc(tx, ty, Math.max(2, R * ts * (1 - i * 0.1)), 0, 7); g.fill(); } }
       g.save(); g.translate(x, y);
-      const rg = g.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r); rg.addColorStop(0, '#ffffff'); rg.addColorStop(0.7, '#e2e8f0'); rg.addColorStop(1, '#94a3b8');
+      const rg = g.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r); if (this.retro && this.M.ball === 'orange') { rg.addColorStop(0, '#ffd08a'); rg.addColorStop(0.7, '#f08a1c'); rg.addColorStop(1, '#a4520c'); } else { rg.addColorStop(0, '#ffffff'); rg.addColorStop(0.7, '#e2e8f0'); rg.addColorStop(1, '#94a3b8'); }
       g.fillStyle = rg; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
       g.save(); g.beginPath(); g.arc(0, 0, r, 0, 7); g.clip(); g.rotate(b.spin);
       g.fillStyle = '#1e293b'; for (let i = 0; i < 5; i++) { const a = i * 1.257; g.beginPath(); g.arc(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, r * 0.24, 0, 7); g.fill(); } g.beginPath(); g.arc(0, 0, r * 0.26, 0, 7); g.fill();
       g.restore(); g.restore();
     }
 
-    drawPart(g, p) { const [x, y, s] = this.P(p.x, p.y, p.z); g.globalAlpha = clamp(p.life, 0, 1); g.fillStyle = p.c; const r = Math.max(1.2, p.s * s); if (p.conf) { g.save(); g.translate(x, y); g.rotate(p.life * 9); g.fillRect(-r, -r * 0.5, r * 2, r); g.restore(); } else g.fillRect(x - r / 2, y - r / 2, r, r); g.globalAlpha = 1; }
+    drawPart(g, p) { if (this.pass === 'shadow') return; const [x, y, s] = this.P(p.x, p.y, p.z); g.globalAlpha = clamp(p.life, 0, 1); g.fillStyle = p.c; const r = Math.max(1.2, p.s * s); if (p.conf) { g.save(); g.translate(x, y); g.rotate(p.life * 9); g.fillRect(-r, -r * 0.5, r * 2, r); g.restore(); } else g.fillRect(x - r / 2, y - r / 2, r, r); g.globalAlpha = 1; }
 
     commentary() {
       if (this.comm) return this.comm;
@@ -974,7 +1126,7 @@
       this.stage.innerHTML = `<div class="md-card md-pre"><small>${c.min}' · ${TYPES[c.type].name}</small><h3>${c.desc}</h3><button class="btn-neon" data-go>Take it</button><button class="btn-ghost sm" data-sim>Auto</button></div>`;
       const go = () => {
         this.stage.innerHTML = '';
-        this.current = new Chance(this.stage, { type: c.type, skills: o.skills, energy: o.energy, keeperQ: o.keeperQ, kit: o.kit, oppKit: o.oppKit, keeperKit: o.keeperKit, look: o.look, num: o.num, surname: o.surname, crowdColors: [o.kit.shirt, o.kit.trim, o.oppKit.shirt, '#ffffff'],
+        this.current = new Chance(this.stage, { mood: o.mood, retro: o.retro, type: c.type, skills: o.skills, energy: o.energy, keeperQ: o.keeperQ, kit: o.kit, oppKit: o.oppKit, keeperKit: o.keeperKit, look: o.look, num: o.num, surname: o.surname, crowdColors: [o.kit.shirt, o.kit.trim, o.oppKit.shirt, '#ffffff'],
           onDone: (r) => { this.current.destroy(); this.current = null; this.after(c, r); } });
       };
       this.stage.querySelector('[data-go]').onclick = go;
@@ -1008,5 +1160,5 @@
     return { goal, outcome, onTarget: goal || outcome === 'save', quality: goal ? 1 : 0.4, type, auto: true };
   }
 
-  window.Moments = { Chance, Matchday, Sound, TYPES, autoChance };
+  window.Moments = { Chance, Matchday, Sound, TYPES, MOODS, autoChance, retro: false };
 })();

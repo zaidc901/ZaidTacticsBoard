@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Breakthrough: test scene</title>
+  <link rel="icon" type="image/png" href="../ZTBLogo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    html, body { margin: 0; height: 100%; background: #101215; color: #f4f1ea; font: 500 14px Oswald, 'Arial Narrow', sans-serif; letter-spacing: .06em; text-transform: uppercase; overflow: hidden; }
+    .bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 12px; background: #1a1d22; border-bottom: 2px solid #000; }
+    .bar b { font: 400 20px Anton, Impact, sans-serif; letter-spacing: .02em; margin-right: 6px; }
+    .grp { display: flex; gap: 0; border: 2px solid #000; }
+    .grp button { border: 0; border-right: 1px solid #000; background: #2a2e35; color: #d9d4c8; font: inherit; letter-spacing: inherit; text-transform: inherit; padding: 6px 10px 5px; cursor: pointer; }
+    .grp button:last-child { border-right: 0; }
+    .grp button.on { background: #e0a526; color: #111; }
+    #stage { position: absolute; left: 0; right: 0; bottom: 0; top: var(--top, 48px); overflow: hidden; background: #23272d; }
+    .mo-canvas { position: absolute; left: 0; top: 0; }
+    .note { margin-left: auto; color: #9b958a; font-size: 12px; text-transform: none; letter-spacing: .02em; }
+  </style>
+  <script src="moments.js" defer></script>
+</head>
+<body>
+  <div class="bar" id="bar">
+    <b>Test scene</b>
+    <div class="grp" id="look"><button data-v="1" class="on">New look</button><button data-v="0">Old look</button></div>
+    <div class="grp" id="mood"></div>
+    <div class="grp" id="type"></div>
+    <span class="note" id="note">Play the chance. It restarts by itself.</span>
+  </div>
+  <div id="stage"></div>
+  <script>
+    addEventListener('DOMContentLoaded', () => {
+      const M = window.Moments, st = { retro: true, mood: 'night', type: 'volley' };
+      const q = new URLSearchParams(location.search);
+      if (q.get('mood') in M.MOODS) st.mood = q.get('mood');
+      if (q.get('type') in M.TYPES) st.type = q.get('type');
+      if (q.get('look') === 'old') st.retro = false;
+      const stage = document.getElementById('stage');
+      let ch = null, timer = 0;
+      const seg = (id, list, key) => {
+        const el = document.getElementById(id);
+        el.innerHTML = list.map(([v, label]) => `<button data-v="${v}">${label}</button>`).join('');
+        const mark = () => el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(st[key]) === b.dataset.v || (key === 'retro' && (b.dataset.v === '1') === st.retro)));
+        el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; st[key] = key === 'retro' ? b.dataset.v === '1' : b.dataset.v; mark(); start(); };
+        mark();
+      };
+      seg('look', [['1', 'New look'], ['0', 'Old look']], 'retro');
+      seg('mood', Object.entries(M.MOODS).map(([k, m]) => [k, m.name]), 'mood');
+      seg('type', Object.entries(M.TYPES).map(([k, t]) => [k, t.name]), 'type');
+      function start() {
+        clearTimeout(timer); if (ch) ch.destroy();
+        document.body.style.setProperty('--top', document.getElementById('bar').offsetHeight + 'px');
+        const kit = { shirt: '#b3202a', trim: '#ffffff', shorts: '#ffffff', socks: '#b3202a' };
+        ch = new M.Chance(stage, { type: st.type, mood: st.mood, retro: st.retro, skills: { finish: 70, volley: 70, comp: 70, power: 70, pace: 70 }, energy: 0.9, keeperQ: 70,
+          kit, oppKit: { shirt: '#f2f2ee', trim: '#1b2a48', shorts: '#1b2a48', socks: '#f2f2ee' }, keeperKit: { shirt: '#2f7d3a', trim: '#111', shorts: '#111', socks: '#2f7d3a' },
+          look: { skin: '#d7a27c', hair: '#2b2018', boots: '#151515' }, num: 9, surname: 'Ward', crowdColors: ['#b3202a', '#f2f2ee'],
+          onDone: () => { timer = setTimeout(start, 900); } });
+      }
+      addEventListener('resize', () => document.body.style.setProperty('--top', document.getElementById('bar').offsetHeight + 'px'));
+      start();
+    });
+  </script>
+</body>
+</html>
