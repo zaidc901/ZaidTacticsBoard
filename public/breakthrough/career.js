@@ -909,8 +909,9 @@
   function renderReview() {
     const r = S.review;
     show('s-review');
+    const zone = r.moved.startsWith('Promoted') || r.place === 1 ? 'top' : r.moved.startsWith('Relegated') ? 'drop' : r.place <= 4 ? 'good' : '';
     $('#review').innerHTML = `<div class="rev-head"><small>${S.year}/${String((S.year + 1) % 100).padStart(2, '0')} · ${esc(r.lg)}</small><h2>Season <em>review</em></h2></div>
-      <div class="rev-grid"><div class="big-place"><b>${ordinal(r.place)}</b><span>of ${r.size}</span></div>
+      <div class="rev-grid"><div class="big-place ${zone}"><b>${ordinal(r.place)}</b><span>of ${r.size}</span></div>
       <div class="stat-tiles"><div><b>${r.apps}</b><small>Apps</small></div><div><b>${r.goals}</b><small>Goals</small></div><div><b>${r.assists}</b><small>Assists</small></div><div><b>${r.avg ? r.avg.toFixed(2) : '–'}</b><small>Avg rating</small></div><div><b class="${r.d >= 0 ? 'up' : 'down'}">${r.d >= 0 ? '+' : ''}${r.d.toFixed(1)}</b><small>OVR → ${Math.round(r.ovr)}</small></div><div><b>${r.caps}</b><small>Caps</small></div></div></div>
       <div class="honours">${r.honours.map((h) => `<span class="trophy">${esc(h)}</span>`).join('')}${r.awards.map((h) => `<span class="trophy award">${esc(h)}</span>`).join('')}${!r.honours.length && !r.awards.length ? '<p class="note">No silverware this year.</p>' : ''}</div>
       ${r.moved ? `<p class="lead">${esc(r.moved)}</p>` : ''}${r.called ? `<p class="lead">${flag(S.p.nat, 22)} ${r.caps} caps for ${esc(nation(S.p.nat).name)} this season${r.ig ? `, ${r.ig} goal${r.ig > 1 ? 's' : ''}` : ''}.</p>` : ''}
@@ -979,7 +980,8 @@
   function renderWindow() {
     const W = S.window, cur = myClub(), mustMove = S.contract.years <= 0 && !W.offers.some((x) => x.kind === 'renew');
     show('s-window');
-    const row = (x, i) => { const c = club(x.id), role = roleFor(ovr(), c.q); return `<button class="offer" data-i="${i}">${badge(c, 46)}<div><small>${x.first ? 'First professional contract' : x.kind === 'renew' ? 'New contract' : x.kind === 'pre' ? 'Agreed in January' : x.kind === 'loan' ? 'Season-long loan' : 'Transfer offer'}</small><b>${esc(c.name)}</b><span>${esc(D.LEAGUES[c.league].name)} · squad ${c.q}</span></div><div class="o-terms"><b>${money(x.wage)}<small>/wk</small></b><span>${x.years} yr${x.years > 1 ? 's' : ''} · ${ROLES[role].name}</span></div></button>`; };
+    const row = (x, i) => { const c = club(x.id), role = roleFor(ovr(), c.q); const kind = x.kind === 'renew' ? 'stay' : x.kind, dW = x.wage - S.contract.wage;
+      return `<button class="offer k-${kind}" data-i="${i}">${badge(c, 52)}<div><small class="o-kind">${x.first ? 'First professional contract' : x.kind === 'renew' ? 'New contract' : x.kind === 'pre' ? 'Agreed in January' : x.kind === 'loan' ? 'Season-long loan' : 'Transfer offer'}</small><b>${esc(c.name)}</b><span>${esc(D.LEAGUES[c.league].name)} · squad ${c.q}</span></div><div class="o-terms"><b>${money(x.wage)}<small>/wk</small></b><em class="${dW >= 0 ? 'up' : 'down'}">${dW >= 0 ? '+' : '−'}${money(Math.abs(dW))} on now</em><span>${x.years} yr${x.years > 1 ? 's' : ''}</span><i class="role r-${role}">${ROLES[role].name}</i></div></button>`; };
     $('#window').innerHTML = `<div class="rev-head"><small>Summer ${S.year + 1}</small><h2>Transfer <em>window</em></h2></div>
       <p class="lead">${S.contract.years > 0 ? `You have ${S.contract.years} year${S.contract.years > 1 ? 's' : ''} left at ${esc(cur.name)} on ${money(S.contract.wage)} a week.` : mustMove ? `Your contract at ${esc(cur.name)} has run out and they haven't offered a new one.` : `Your contract at ${esc(cur.name)} has run out.`}</p>
       <div class="offers">${W.offers.map(row).join('') || '<p class="note">No offers this summer.</p>'}</div>
