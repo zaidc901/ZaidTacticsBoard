@@ -27,7 +27,10 @@
     CM: { name: 'Central mid', w: { comp: 0.3, power: 0.25, volley: 0.15, finish: 0.15, pace: 0.15 }, n: 1.7, a: 0.16, types: { volley: 3, snap: 2, freekick: 2, header: 1, oneonone: 0.6 } },
   };
   const ROLES = { starter: { name: 'First choice', start: 0.9, sub: 0.9 }, rotation: { name: 'Rotation', start: 0.55, sub: 0.75 }, bench: { name: 'Squad player', start: 0.18, sub: 0.5 }, youth: { name: 'Academy', start: 0.06, sub: 0.3 } };
-  const PACE = { full: { k: 1, name: 'Every match', note: 'You play every league match. A long, detailed career.' }, standard: { k: 2, name: 'Standard', note: 'You play every other match. The rest are simulated.' }, quick: { k: 4, name: 'Quick', note: 'One match in four is yours. A career in an evening.' } };
+  const PACE = { monthly: { name: 'Monthly', note: 'Eight blocks a season. Plan each month, play its big match and any late cup ties; the rest is simulated.' }, full: { name: 'Every match', note: 'You play every league match. A long, detailed career.' } };
+  // A season is played in blocks of fixtures. Monthly splits it into eight, weighted towards the busy winter.
+  const MONTHS = [['August', 4], ['September', 4], ['October', 5], ['November', 5], ['Christmas', 6], ['January', 4], ['February and March', 6], ['The run-in', 4]];
+  const CUP_ROUNDS = ['Third round', 'Fourth round', 'Fifth round', 'Quarter-final', 'Semi-final', 'Final'];
   const TRAINING = [
     { id: 'finish', name: 'Finishing drills', icon: 'FIN', skill: 'finish', cost: 12, text: 'Shots from every angle until dark.' },
     { id: 'volley', name: 'Volleys and headers', icon: 'VOL', skill: 'volley', cost: 12, text: 'Crosses, knock-downs and second balls.' },
@@ -158,16 +161,17 @@
 
   // ---------------- state ----------------
   let S = null, md = null, demoTimer = null;
-  const prefs = Object.assign({ pace: 'standard' }, JSON.parse(localStorage.getItem(PREFS) || '{}'));
+  const prefs = Object.assign({ pace: 'monthly' }, JSON.parse(localStorage.getItem(PREFS) || '{}'));
+  if (!PACE[prefs.pace]) prefs.pace = 'monthly';
   const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify(prefs));
   const save = () => { if (S) localStorage.setItem(KEY, JSON.stringify(S)); };
-  const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && s.v === 2 ? s : null; } catch { return null; } };
+  const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.v === 2 && !PACE[s.pace]) s.pace = 'monthly'; return s && s.v === 2 ? s : null; } catch { return null; } };
 
   const club = (id) => { const c = D.CLUBS.find((x) => x.id === id); return c ? { ...c, league: (S && S.leagues[id]) || c.league, q: (S && S.q[id] != null) ? S.q[id] : c.q } : null; };
   const clubsIn = (lg) => D.CLUBS.filter((c) => ((S && S.leagues[c.id]) || c.league) === lg).map((c) => club(c.id));
   const nation = (code) => D.NATIONS.find((n) => n.code === code) || { code, name: code, q: 65 };
   const myClub = () => club(S.club);
-  const pace = () => PACE[S.pace] || PACE.standard;
+  const pace = () => PACE[S.pace] || PACE.monthly;
   const ovrOf = (p) => { const w = POS[p.pos].w; return Object.keys(w).reduce((a, k) => a + p.skills[k] * w[k], 0); };
   const ovr = () => Math.round(ovrOf(S.p));
   function roleFor(o, q) { const d = o - q; return d >= 1 ? 'starter' : d >= -5 ? 'rotation' : d >= -10 ? 'bench' : 'youth'; }
@@ -403,6 +407,7 @@
       else if (k === 'flag') S.flags[v] = true;
       else if (k === 'boots') S.p.look.boots = pick(['#facc15', '#22d3ee', '#f472b6', '#a3e635']);
       else if (k === 'sponsor') S.sponsors.push(v);
+      else if (k === 'pre') S.preAgree = v;
       else if (k === 'partner') S.rel = { name: pick(PARTNERS), lvl: 55, stage: 'dating', weeks: 0 };
       else if (k === 'engage' && S.rel) S.rel.stage = 'engaged';
       else if (k === 'marry' && S.rel) { S.rel.stage = 'married'; S.rel.lvl = Math.max(S.rel.lvl, 85); }
@@ -410,7 +415,7 @@
     return out;
   }
   function sponsorPay(sp) { return Math.round((sp.weekly === 'fame2' ? 900 : 300) * (1 + S.fame / 8) / 50) * 50; }
-  function msg(from, title, text, ev) { S.inbox.unshift({ id: Date.now() + rnd(), from, title, text, ev: ev || null, read: false, wk: S.season ? S.season.r : 0, yr: S.year }); if (S.inbox.length > 60) S.inbox.pop(); }
+  function msg(from, title, text, ev, dyn) { S.inbox.unshift({ id: Date.now() + rnd(), from, title, text, ev: ev || null, dyn: dyn || null, read: false, wk: S.season ? S.season.r : 0, yr: S.year }); if (S.inbox.length > 60) S.inbox.pop(); }
   function newMessages() {
     if (rnd() < 0.45) {
       const pool = INBOX.filter((m) => (!m.when || m.when(S)) && !S.inbox.slice(0, 12).some((x) => x.ev === m.id));
@@ -427,64 +432,145 @@
     return g;
   }
 
-  function playWeek(mode) {
+  // ---------------- the season, block by block ----------------
+  function blocks() {
+    const n = S.season.rounds.length;
+    if (S.pace === 'full') return S.season.rounds.map((_, i) => ({ name: `Matchweek ${i + 1}`, from: i, to: i + 1 }));
+    const tot = MONTHS.reduce((a, m) => a + m[1], 0); let c = 0, prev = 0;
+    return MONTHS.map(([name, w]) => { c += w; const b = { name, from: prev, to: Math.round(n * c / tot) }; prev = b.to; return b; }).filter((b) => b.to > b.from);
+  }
+  const curBlock = () => blocks().find((b) => S.season.r >= b.from && S.season.r < b.to);
+  // How much a fixture matters: opening and final day, title clashes, relegation scraps, the big clubs.
+  function importance(r) {
+    const fx = myFixture(r); if (!fx) return -1;
+    const opp = fx[0] === S.club ? fx[1] : fx[0], order = standings(), me = order.indexOf(S.club), them = order.indexOf(opp), n = order.length, early = S.season.r < 3;
+    let s = Math.max(0, club(opp).q - myClub().q) / 4 + (fx[0] === S.club ? 0.3 : 0);
+    if (!early && me < 4 && them < 4) s += 3;
+    if (!early && me >= n - 5 && them >= n - 5) s += 2.5;
+    if (!early) s += Math.max(0, 3 - Math.abs(me - them)) * 0.5;
+    if (r === 0 || r === S.season.rounds.length - 1) s += 4;
+    return s;
+  }
+  // The block's fixtures, most important first. Worked out once per block so the hub and the match agree.
+  function bigOrder(B) {
+    const s = S.season;
+    if (s.bigFor !== B.from || !s.bigOrder) {
+      const sc = {}; for (let r = B.from; r < B.to; r++) sc[r] = importance(r) + rnd() * 0.8;
+      s.bigOrder = Object.keys(sc).map(Number).filter((r) => sc[r] >= 0).sort((x, y) => sc[y] - sc[x]); s.bigFor = B.from;
+    }
+    return s.bigOrder;
+  }
+  function scaleFx(e, f) { const o = {}; for (const [k, v] of Object.entries(e || {})) o[k] = typeof v === 'number' ? Math.round(v * f) : v; return o; }
+
+  function playBlock(mode) {
     if (pending().length) { toast('Answer your phone first.', 'warn'); setTab('phone'); return; }
-    const k = Math.min(pace().k, S.season.rounds.length - S.season.r);
-    if (k <= 0) return seasonEnd();
-    const rep = { lines: [], gains: {}, start: { ovr: ovrOf(S.p), money: S.money } };
-    // the plan
+    const B = curBlock(); if (!B) return seasonEnd();
+    const k = B.to - B.from, order = bigOrder(B);
+    const rep = { block: B.name, lines: [], results: [], featured: [], gains: {}, goals: 0, apps: 0, start: { ovr: ovrOf(S.p), money: S.money, pos: standings().indexOf(S.club) + 1 } };
     const tr = TRAINING.find((t) => t.id === S.plan.train), ev = EVENING.find((e) => e.id === S.plan.eve) || EVENING[0];
-    if (S.injury > 0) { S.energy = clamp(S.energy + 10, 0, 100); rep.lines.push('Rehab with the physios.'); }
-    else if (tr.skill) { S.energy = clamp(S.energy - tr.cost, 0, 100); rep.gains[tr.skill] = trainGain(tr.skill, Math.sqrt(k) * 1.4); }
-    else S.energy = clamp(S.energy - tr.cost, 0, 100);
+    // the plan for the block
+    if (S.injury > 0) rep.lines.push('Rehab with the physios.');
+    else if (tr.skill) rep.gains[tr.skill] = trainGain(tr.skill, k);
     if (ev.need === 'partner' && !S.rel) S.plan.eve = 'home';
     else {
-      applyEffects(ev.e);
-      if (ev.skill) rep.gains[ev.skill] = (rep.gains[ev.skill] || 0) + trainGain(ev.skill, 0.5);
-      if (ev.pay) S.money += Math.round(200 + S.fame * 60);
+      applyEffects(scaleFx(ev.e, k / 2));
+      if (ev.skill) rep.gains[ev.skill] = (rep.gains[ev.skill] || 0) + trainGain(ev.skill, k / 4);
+      if (ev.pay) S.money += Math.round((200 + S.fame * 60) * k / 2);
       if (ev.risk) {
         const r = rnd();
         if (r < 0.15) { applyEffects({ fame: -3, mgr: -6 }); rep.lines.push('Photos of your night out are in the papers. The manager is not happy.'); }
         else if (r < 0.4 && !S.rel) { applyEffects({ partner: true }); rep.lines.push(`You met ${S.rel.name} on your night out.`); }
       }
     }
-    // the featured match
-    const r0 = S.season.r, fx = myFixture(r0);
-    const play = (cb) => {
-      if (!fx) return cb(null);
-      const [h, a] = fx, sel = selection();
-      const m = buildMatch({ home: teamOf(club(h)), away: teamOf(club(a)), us: h === S.club ? 'home' : 'away', comp: D.LEAGUES[S.season.lg].name, sel });
-      if (!sel) rep.lines.push(S.injury > 0 ? 'Injured: you watch from the stands.' : 'Not in the matchday squad.');
-      else if (mode === 'play' && sel === 'sub') toast('You start on the bench. Be ready.');
-      runMatch(m, mode, (res) => cb({ m, res }));
+    // the manager names his squads for the month; your big match is the most important one you're picked for
+    const sels = {}; for (let r = B.from; r < B.to; r++) sels[r] = myFixture(r) && S.injury <= 0 ? selection() : null;
+    const featR = order.find((r) => sels[r]);
+    const afterRound = (r) => {
+      simRoundOthers(r); upkeep(rep);
+      S.energy = clamp(S.energy - (S.injury > 0 ? -5 : tr.cost / 2), 0, 100);
     };
-    play((out) => {
-      if (out) finishOurMatch(out.m, out.res, rep, true);
-      simRoundOthers(r0);
-      upkeep(rep);
-      for (let i = 1; i < k; i++) {
-        const r = S.season.r + 1; S.season.r = r;
-        const f = myFixture(r);
-        if (f) { const [h, a] = f, sel = selection(); const m = buildMatch({ home: teamOf(club(h)), away: teamOf(club(a)), us: h === S.club ? 'home' : 'away', comp: D.LEAGUES[S.season.lg].name, sel }); runMatch(m, 'auto', (res) => finishOurMatch(m, res, rep, false)); }
-        simRoundOthers(r); upkeep(rep);
-      }
-      S.season.r++;
-      cupTie(rep);
-      newMessages();
-      rep.end = { ovr: ovrOf(S.p), money: S.money };
-      save();
-      weekReport(rep);
+    const step = (r) => {
+      if (r >= B.to) return finish();
+      S.season.r = r;
+      const fx = myFixture(r);
+      if (!fx) { afterRound(r); return step(r + 1); }
+      const [h, a] = fx, sel = S.injury > 0 ? null : sels[r], feat = r === featR && !!sel;
+      const m = buildMatch({ home: teamOf(club(h)), away: teamOf(club(a)), us: h === S.club ? 'home' : 'away', comp: D.LEAGUES[S.season.lg].name, sel });
+      if (feat && mode === 'play' && sel === 'sub') toast('You start on the bench. Be ready.');
+      runMatch(m, feat ? mode : 'auto', (res) => { finishOurMatch(m, res, rep, feat); afterRound(r); step(r + 1); });
+    };
+    const finish = () => {
+      S.season.r = B.to;
+      if (!rep.apps && S.injury <= 0) rep.lines.push('Not picked once this month. Time to impress in training.');
+      cupTies(rep, mode, () => {
+        newMessages(); newMessages(); groupChat(rep); januaryAgent(B);
+        rep.end = { ovr: ovrOf(S.p), money: S.money, pos: standings().indexOf(S.club) + 1 };
+        save(); weekReport(rep);
+      });
+    };
+    step(B.from);
+  }
+
+  // Cup ties due by this point of the season. Early rounds are simulated; from the quarter-finals they're yours to play.
+  function cupOpponent() {
+    const cup = S.season.cup, cc = D.LEAGUES[S.season.lg].c, mine = clubsIn(S.season.lg);
+    const lgQ = mine.reduce((a, c) => a + c.q, 0) / mine.length, target = lgQ - 6 + cup.round * 3 + gauss() * 6;
+    let pool = D.CLUBS.map((c) => club(c.id)).filter((c) => c.id !== S.club && D.LEAGUES[c.league].c === cc);
+    if (pool.length < 4) pool = D.CLUBS.map((c) => club(c.id)).filter((c) => c.id !== S.club);
+    return pick(pool.sort((x, y) => Math.abs(x.q - target) - Math.abs(y.q - target)).slice(0, 4));
+  }
+  function cupTies(rep, mode, done) {
+    const cup = S.season.cup, due = Math.floor((S.season.r / S.season.rounds.length) * 6);
+    const next = () => {
+      if (cup.out || cup.won || cup.round >= due) return done();
+      const opp = cupOpponent(), home = rnd() < 0.5, sel = S.injury > 0 ? null : selection(), name = CUP_ROUNDS[cup.round];
+      const m = buildMatch({ home: teamOf(home ? myClub() : opp), away: teamOf(home ? opp : myClub()), us: home ? 'home' : 'away', comp: `${cup.name} · ${name}`, sel });
+      const playIt = mode === 'play' && !!sel && cup.round >= 3;
+      runMatch(m, playIt ? 'play' : 'auto', (res) => {
+        const side = home ? 0 : 1, gf = res.score[side], ga = res.score[1 - side];
+        let through = gf > ga, how = '';
+        if (gf === ga) { through = rnd() < clamp(0.5 + (myClub().q - opp.q) / 40, 0.2, 0.8); how = through ? ', won on penalties' : ', lost on penalties'; }
+        finishOurMatch(m, res, rep, playIt, true);
+        if (through) { cup.round++; rep.lines.push(`${cup.name} ${name.toLowerCase()}: ${gf}–${ga} against ${opp.name}${how}. Through.`); if (cup.round >= 6) { cup.won = true; rep.lines.push(`${cup.name} winners!`); rep.cupWon = true; } }
+        else { cup.out = true; rep.lines.push(`Out of the ${cup.name}: ${gf}–${ga} against ${opp.name} in the ${name.toLowerCase()}${how}.`); }
+        next();
+      });
+    };
+    next();
+  }
+
+  // The squad group chat reacts to your month.
+  function groupChat(rep) {
+    if (rnd() > 0.6 || !S.mates) return;
+    const mate = pick(S.mates), first = S.p.first, f = rep.featured[0];
+    const lines = rep.goals >= 2 ? [`${first} on fire. Drinks on you this weekend.`, `Someone stop ${first}. Actually don't.`]
+      : rep.goals === 1 ? ['Lovely finish mate. Knew you had it in you.', 'Gaffer was buzzing with that goal.']
+      : f && f.res.chances.length >= 2 ? ['You owe me a fiver for that miss.', 'Extra finishing on Monday? I\'ll feed you.']
+      : !rep.apps ? ['Keep your head up. Your chance is coming.', 'Gaffer will come round. Keep going in training.']
+      : ['Big month lads. Keep it going.', 'Who\'s up for golf on Wednesday?'];
+    msg('Squad group chat', mate, pick(lines));
+  }
+  // In January your agent may bring a pre-agreement for a summer move.
+  function januaryAgent(B) {
+    if (B.name !== 'January' || S.preAgree) return;
+    const o = ovr(), cur = myClub();
+    const pool = D.CLUBS.map((c) => club(c.id)).filter((c) => c.id !== cur.id && c.q > cur.q + 2 && c.q <= o + 4 + S.fame / 12);
+    if (!pool.length || rnd() > 0.18 + S.fame / 300 + (S.flags.agent ? 0.15 : 0)) return;
+    const c = pick(pool), wage = Math.round(wageFor(o, c.q) * (1.1 + S.fame / 150) / 50) * 50, years = 3 + ((rnd() * 2) | 0), pre = { id: c.id, wage, years };
+    msg('Your agent', `${c.name} want you`, `${c.name} (${D.LEAGUES[c.league].name}) have been in touch. They'll sign you in the summer on ${money(wage)} a week for ${years} years. Shall I agree it now?`, 'dyn', {
+      a: { label: 'Agree the summer move', outs: [{ p: 0.75, e: { pre, mgr: -3 }, t: 'Done. You join them in the summer' }, { p: 0.25, e: { pre, mgr: -10, fame: 2 }, t: 'It leaks to the press. The manager is furious' }] },
+      b: { label: 'Stay focused here', outs: [{ p: 1, e: { mgr: 4, morale: 2 }, t: 'The manager hears you turned them down' }] },
     });
   }
   function simRoundOthers(r) { for (const [h, a] of S.season.rounds[r]) { if (h === S.club || a === S.club) continue; const [x, y] = simGame(h, a); record(h, a, x, y); } }
-  function finishOurMatch(m, res, rep, featured) {
+  function finishOurMatch(m, res, rep, featured, cup) {
     const side = m.us === 'home' ? 0 : 1, [h, a] = [m.home.id, m.away.id];
-    record(h, a, res.score[0], res.score[1]);
+    if (!cup) record(h, a, res.score[0], res.score[1]);
     const st = S.season.st, opp = m.us === 'home' ? m.away : m.home;
-    const line = { r: S.season.r, opp: opp.id, home: m.us === 'home', gf: res.score[side], ga: res.score[1 - side], sel: m.sel, rating: null, goals: 0 };
+    const line = { r: S.season.r, opp: opp.id, home: m.us === 'home', gf: res.score[side], ga: res.score[1 - side], sel: m.sel, rating: null, goals: 0, cup: cup ? m.comp : null };
     if (m.sel) {
       const rt = rateMatch(m, res);
-      st.apps++; if (m.sel === 'start') st.starts++; st.goals += rt.goals; st.assists += m.assists; st.ratings.push(rt.rating); st.chances += res.chances.length;
+      st.apps++; if (m.sel === 'start') st.starts++; if (cup) st.cupGoals += rt.goals; else st.goals += rt.goals; rep.goals += rt.goals; rep.apps++; st.assists += m.assists; st.ratings.push(rt.rating); st.chances += res.chances.length;
       line.rating = rt.rating; line.goals = rt.goals; line.assists = m.assists;
       S.form.push(rt.rating); if (S.form.length > 6) S.form.shift();
       S.mgr = clamp(S.mgr + (rt.rating - 6.6) * 4, 0, 100);
@@ -495,11 +581,11 @@
       // match experience
       for (const s of Object.keys(SKILLS)) trainGain(s, 0.12);
       // injury risk
-      if (rnd() < 0.015 + (S.energy < 30 ? 0.08 : 0)) { S.injury = 1 + ((rnd() * 6) | 0); rep.lines.push(`Injured in the ${opp.name} game: out for ${S.injury} week${S.injury > 1 ? 's' : ''}.`); }
+      if (rnd() < 0.015 + (S.energy < 30 ? 0.08 : 0)) { S.injury = 1 + ((rnd() * 6) | 0); rep.lines.push(`Injured in the ${opp.name} game: out for ${S.injury} week${S.injury > 1 ? 's' : ''}.`); rep.injured = true; }
     }
     S.season.results.push(line);
-    if (featured) rep.featured = { m, res, line };
-    else rep.lines.push(`${line.gf > line.ga ? 'W' : line.gf < line.ga ? 'L' : 'D'} · ${line.home ? 'vs' : 'at'} ${club(line.opp).name} ${line.gf}–${line.ga}${line.rating ? ` · you: ${line.rating.toFixed(1)}${line.goals ? ` · ${''.repeat(line.goals)}` : ''}` : ' · didn\'t play'}`);
+    if (featured) rep.featured.push({ m, res, line });
+    else rep.results.push(line);
   }
   function upkeep(rep) {
     S.money += S.contract.wage;
@@ -529,23 +615,42 @@
     }
   }
 
+  // The month's back page: a headline, your big match, the other results and the news.
+  function headline(rep) {
+    const L = S.p.last.toUpperCase(), C = myClub().short.toUpperCase(), d = rep.start.pos - rep.end.pos;
+    if (rep.cupWon) return `${C} LIFT THE CUP`;
+    if (rep.injured) return `BLOW FOR ${L}: INJURED`;
+    if (rep.goals >= 4) return `${L} CAN'T STOP SCORING`;
+    if (rep.goals >= 2) return pick([`${L} STRIKES AGAIN`, `DOUBLE TROUBLE FROM ${L}`, `${L} THE HERO`]);
+    if (rep.goals === 1) return pick([`${L} ON TARGET`, `${L} DELIVERS`, `ONE FOR ${L}`]);
+    if (!rep.apps) return `${L} LEFT OUT IN THE COLD`;
+    if (d >= 3) return `${C} ON THE MARCH`;
+    if (d <= -3) return `CRISIS AT ${C}`;
+    return pick([`QUIET MONTH FOR ${L}`, `${L} STILL WAITING`, `NO JOY FOR ${L}`]);
+  }
+  function matchBox(f) {
+    const L = f.line, res = L.gf > L.ga ? 'win' : L.gf < L.ga ? 'loss' : 'draw';
+    const homeId = L.home ? S.club : L.opp, awayId = L.home ? L.opp : S.club;
+    return `<div class="rep-match ${res}"><small class="rm-comp">${esc(f.m.comp)}</small><div class="rm-teams">${badge(club(homeId), 40)}<b>${L.home ? `${L.gf} – ${L.ga}` : `${L.ga} – ${L.gf}`}</b>${badge(club(awayId), 40)}</div><p>${L.home ? 'vs' : 'at'} ${esc(club(L.opp).name)}</p>
+      ${L.rating ? `<div class="rm-rating"><span>Your rating</span><b>${L.rating.toFixed(1)}</b></div>` : '<p class="note">You didn\'t play.</p>'}
+      <div class="rm-chances">${f.res.chances.map((c) => `<span class="ch ${c.goal ? 'g' : ''}" title="${esc(M.TYPES[c.type].name)}"><i>${c.goal ? 'Goal' : c.outcome === 'save' ? 'Saved' : c.outcome === 'post' ? 'Post' : 'Missed'}</i> <small>${esc(M.TYPES[c.type].name)}</small></span>`).join('') || (L.rating ? '<span class="note">No chances fell your way.</span>' : '')}${L.assists ? `<span class="ch a"><i>Assist</i> <small>${L.assists > 1 ? '×' + L.assists : ''}</small></span>` : ''}</div></div>`;
+  }
   function weekReport(rep) {
-    const f = rep.featured, dO = rep.end.ovr - rep.start.ovr, dM = rep.end.money - rep.start.money;
-    let head = '';
-    if (f && f.line.sel) {
-      const L = f.line, res = L.gf > L.ga ? 'win' : L.gf < L.ga ? 'loss' : 'draw';
-      head = `<div class="rep-match ${res}"><div class="rm-teams">${badge(club(L.home ? S.club : L.opp), 40)}<b>${L.home ? `${L.gf} – ${L.ga}` : `${L.ga} – ${L.gf}`}</b>${badge(club(L.home ? L.opp : S.club), 40)}</div><p>${L.home ? 'vs' : 'at'} ${esc(club(L.opp).name)}</p>
-        <div class="rm-rating"><span>Your rating</span><b>${L.rating.toFixed(1)}</b></div>
-        <div class="rm-chances">${f.res.chances.map((c) => `<span class="ch ${c.goal ? 'g' : ''}" title="${esc(M.TYPES[c.type].name)}"><i>${c.goal ? 'Goal' : c.outcome === 'save' ? 'Saved' : c.outcome === 'post' ? 'Post' : 'Missed'}</i> <small>${esc(M.TYPES[c.type].name)}</small></span>`).join('') || '<span class="note">No chances fell your way.</span>'}${L.assists ? `<span class="ch a"><i>Assist</i> <small>Assist${L.assists > 1 ? ' ×' + L.assists : ''}</small></span>` : ''}</div></div>`;
-    } else if (f) head = `<div class="rep-match"><p>${f.line.home ? 'vs' : 'at'} ${esc(club(f.line.opp).name)}: ${f.line.gf}–${f.line.ga}</p><p class="note">You didn't play.</p></div>`;
+    const dO = rep.end.ovr - rep.start.ovr, dM = rep.end.money - rep.start.money, pos = rep.end.pos, was = rep.start.pos;
     const gains = Object.entries(rep.gains).filter(([, v]) => v > 0.05).map(([k, v]) => `<span class="pill">+${v.toFixed(1)} ${SK_SHORT[k]}</span>`).join('');
-    $('#modal-body').innerHTML = `<h2>${pace().k > 1 ? 'Weeks' : 'Week'} ${Math.max(1, S.season.r - pace().k + 1)}${pace().k > 1 ? '–' + S.season.r : ''} report</h2>${head}
+    const res = rep.results.map((l) => `<li class="${l.gf > l.ga ? 'w' : l.gf < l.ga ? 'l' : 'd'}"><span>${l.gf > l.ga ? 'W' : l.gf < l.ga ? 'L' : 'D'}</span><div>${badge(club(l.opp), 18)} ${l.home ? '' : '@ '}${esc(club(l.opp).short)}${l.cup ? ' <em>cup</em>' : ''}</div><b>${l.gf}–${l.ga}</b><i>${l.rating ? l.rating.toFixed(1) + (l.goals ? ` · ${l.goals}g` : '') : '–'}</i></li>`).join('');
+    const end = S.season.r >= S.season.rounds.length;
+    $('#modal-body').innerHTML = `<div class="paper-mast"><b>The Back Page</b><span>${esc(rep.block)} · ${S.year}/${String((S.year + 1) % 100).padStart(2, '0')}</span></div>
+      <h2 class="headline">${esc(headline(rep))}</h2>
+      ${rep.featured.map(matchBox).join('')}
+      ${res ? `<h4 class="rep-sub">The rest of the month</h4><ul class="rep-results">${res}</ul>` : ''}
+      <p class="rep-table">${esc(D.LEAGUES[S.season.lg].name)}: <b>${ordinal(pos)}</b>${pos !== was ? ` <span class="${pos < was ? 'up' : 'down'}">${pos < was ? 'up' : 'down'} from ${ordinal(was)}</span>` : ''}</p>
       <div class="rep-row">${gains}<span class="pill ${dO >= 0 ? 'up' : 'down'}">OVR ${dO >= 0 ? '+' : ''}${dO.toFixed(1)}</span><span class="pill">${dM >= 0 ? '+' : ''}${money(dM)}</span></div>
       ${rep.lines.length ? `<ul class="rep-lines">${rep.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
-      ${pending().length ? `<p class="lead">You have ${pending().length} new message${pending().length > 1 ? 's' : ''}.</p>` : ''}
-      <div class="actions"><button class="btn" id="rep-ok">${S.season.r >= S.season.rounds.length ? 'Season review' : 'Continue'}</button></div>`;
-    openModal();
-    $('#rep-ok').onclick = () => { closeModal(); if (S.season.r >= S.season.rounds.length) seasonEnd(); else { renderHub(); if (pending().length) setTab('phone'); } };
+      ${pending().length ? `<p class="lead">Your phone: ${pending().length} message${pending().length > 1 ? 's' : ''} waiting for an answer.</p>` : ''}
+      <div class="actions"><button class="btn" id="rep-ok">${end ? 'Season review' : pending().length ? 'Check your phone' : 'Continue'}</button></div>`;
+    openModal(); $('#modal-body').scrollTop = 0;
+    $('#rep-ok').onclick = () => { closeModal(); if (end) seasonEnd(); else { renderHub(); if (pending().length) setTab('phone'); } };
   }
   function openModal() { $('#modal').hidden = false; }
   function closeModal() { $('#modal').hidden = true; }
@@ -651,12 +756,13 @@
     const want = 2 + (S.fame > 30 ? 1 : 0) + (S.flags.agent ? 1 : 0);
     for (const c of pool.slice(0, want)) offers.push({ id: c.id, kind: 'transfer', years: 2 + ((rnd() * 4) | 0), wage: Math.round(wageFor(o, c.q) * (1 + S.fame / 150) * (0.9 + rnd() * 0.3) / 50) * 50 });
     if (S.p.age <= 21 && S.role !== 'starter') { const lo = D.CLUBS.map((c) => club(c.id)).filter((c) => c.q <= o + 2 && c.q >= o - 8 && c.id !== cur.id).sort(() => rnd() - 0.5)[0]; if (lo) offers.push({ id: lo.id, kind: 'loan', years: 1, wage: S.contract.wage }); }
+    if (S.preAgree) { offers.unshift({ ...S.preAgree, kind: 'pre' }); S.preAgree = null; }
     S.window = { offers }; S.phase = 'window'; save(); renderWindow();
   }
   function renderWindow() {
     const W = S.window, cur = myClub(), mustMove = S.contract.years <= 0 && !W.offers.some((x) => x.kind === 'renew');
     show('s-window');
-    const row = (x, i) => { const c = club(x.id), role = roleFor(ovr(), c.q); return `<button class="offer" data-i="${i}">${badge(c, 46)}<div><small>${x.kind === 'renew' ? 'New contract' : x.kind === 'loan' ? 'Season-long loan' : 'Transfer offer'}</small><b>${esc(c.name)}</b><span>${esc(D.LEAGUES[c.league].name)} · squad ${c.q}</span></div><div class="o-terms"><b>${money(x.wage)}<small>/wk</small></b><span>${x.years} yr${x.years > 1 ? 's' : ''} · ${ROLES[role].name}</span></div></button>`; };
+    const row = (x, i) => { const c = club(x.id), role = roleFor(ovr(), c.q); return `<button class="offer" data-i="${i}">${badge(c, 46)}<div><small>${x.kind === 'renew' ? 'New contract' : x.kind === 'pre' ? 'Agreed in January' : x.kind === 'loan' ? 'Season-long loan' : 'Transfer offer'}</small><b>${esc(c.name)}</b><span>${esc(D.LEAGUES[c.league].name)} · squad ${c.q}</span></div><div class="o-terms"><b>${money(x.wage)}<small>/wk</small></b><span>${x.years} yr${x.years > 1 ? 's' : ''} · ${ROLES[role].name}</span></div></button>`; };
     $('#window').innerHTML = `<div class="rev-head"><small>Summer ${S.year + 1}</small><h2>Transfer <em>window</em></h2></div>
       <p class="lead">${S.contract.years > 0 ? `You have ${S.contract.years} year${S.contract.years > 1 ? 's' : ''} left at ${esc(cur.name)} on ${money(S.contract.wage)} a week.` : mustMove ? `Your contract at ${esc(cur.name)} has run out and they haven't offered a new one.` : `Your contract at ${esc(cur.name)} has run out.`}</p>
       <div class="offers">${W.offers.map(row).join('') || '<p class="note">No offers this summer.</p>'}</div>
@@ -713,38 +819,44 @@
   function setTab(t) { tab = t; renderHub(); }
   function renderHub() {
     if (!S) return;
-    const c = myClub(), o = ovr(), sea = S.season, n = sea.rounds.length, wk = Math.min(sea.r + 1, n);
+    const c = myClub(), o = ovr(), sea = S.season, n = sea.rounds.length, wk = Math.min(sea.r + 1, n), cb = curBlock();
     $('#hud').innerHTML = `<div class="hud-id">${avatar(S.p.look, kitOf(c), S.p.num, 54)}<div><b>${esc(S.p.first)} ${esc(S.p.last)}</b><span>${badge(c, 18)} ${esc(c.name)} · ${POS[S.p.pos].name} · ${S.p.age}</span></div></div>
       <div class="hud-ovr"><b>${o}</b><span>OVR</span></div>
       <div class="hud-bars"><div class="bar" title="Energy"><span>Energy</span><i style="--v:${S.energy}%" class="${S.energy < 35 ? 'low' : ''}"></i></div><div class="bar" title="Morale"><span>Morale</span><i style="--v:${S.morale}%"></i></div><div class="bar" title="Manager rating"><span>Manager</span><i style="--v:${S.mgr}%"></i></div></div>
       <div class="hud-money"><b>${money(S.money)}</b><span>${money(S.contract.wage)}/wk</span></div>
-      <div class="hud-week"><b>${S.year}/${String((S.year + 1) % 100).padStart(2, '0')}</b><span>Week ${wk} of ${n}</span></div>`;
+      <div class="hud-week"><b>${S.year}/${String((S.year + 1) % 100).padStart(2, '0')}</b><span>${cb ? esc(cb.name) : 'Season over'}</span></div>`;
     const unread = pending().length;
-    $('#tabs').innerHTML = [['week', 'This week'], ['table', 'League'], ['life', 'Life'], ['phone', `Phone${unread ? ` <em>${unread}</em>` : ''}`], ['career', 'Career']].map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
+    $('#tabs').innerHTML = [['week', S.pace === 'full' ? 'This week' : 'This month'], ['table', 'League'], ['life', 'Life'], ['phone', `Phone${unread ? ` <em>${unread}</em>` : ''}`], ['career', 'Career']].map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
     $$('#tabs [data-tab]').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
     ({ week: viewWeek, table: viewTable, life: viewLife, phone: viewPhone, career: viewCareer })[tab]();
   }
 
   function viewWeek() {
-    const sea = S.season, fx = myFixture(sea.r), c = myClub();
-    let next = '<p class="note">Season complete.</p>';
-    if (fx) {
-      const home = fx[0] === S.club, opp = club(home ? fx[1] : fx[0]), T = sea.table, order = standings();
-      next = `<div class="next"><div class="stub"><b>Admit one</b><span>Round ${sea.r + 1}</span><span>${home ? 'Home' : 'Away'}</span><em>No. ${String(1000 + sea.r * 37 % 900).padStart(4, '0')}</em></div><small>Next match · ${esc(D.LEAGUES[sea.lg].name)}</small><div class="nx-teams"><div>${badge(home ? c : opp, 58)}<b>${esc(home ? c.name : opp.name)}</b><span>${ordinal(order.indexOf(home ? c.id : opp.id) + 1)}</span></div><em>v</em><div>${badge(home ? opp : c, 58)}<b>${esc(home ? opp.name : c.name)}</b><span>${ordinal(order.indexOf(home ? opp.id : c.id) + 1)}</span></div></div>
-        <p class="sel">${S.injury > 0 ? `Injured: ${S.injury} more week${S.injury > 1 ? 's' : ''}` : `Status: <b>${ROLES[S.role].name}</b>${S.energy < 35 ? ' · you look tired' : ''}`}</p>${void T || ''}</div>`;
+    const sea = S.season, c = myClub(), B = curBlock();
+    let next = '<p class="note">Season complete.</p>', fixtures = '';
+    if (B) {
+      const order = standings(), bigR = bigOrder(B)[0], fx = bigR != null ? myFixture(bigR) : null;
+      if (fx) {
+        const home = fx[0] === S.club, opp = club(home ? fx[1] : fx[0]);
+        next = `<div class="next"><div class="stub"><b>Admit one</b><span>${esc(B.name)}</span><span>${home ? 'Home' : 'Away'}</span><em>No. ${String(1000 + bigR * 37 % 900).padStart(4, '0')}</em></div><small>Big match · ${esc(D.LEAGUES[sea.lg].name)}</small><div class="nx-teams"><div>${badge(home ? c : opp, 58)}<b>${esc(home ? c.name : opp.name)}</b><span>${ordinal(order.indexOf(home ? c.id : opp.id) + 1)}</span></div><em>v</em><div>${badge(home ? opp : c, 58)}<b>${esc(home ? opp.name : c.name)}</b><span>${ordinal(order.indexOf(home ? opp.id : c.id) + 1)}</span></div></div>
+          <p class="sel">${S.injury > 0 ? `Injured: ${S.injury} more week${S.injury > 1 ? 's' : ''}` : `Status: <b>${ROLES[S.role].name}</b>${S.energy < 35 ? ' · you look tired' : ''}`}</p></div>`;
+      }
+      const rows = []; for (let r = B.from; r < B.to; r++) { const f = myFixture(r); if (f) { const home = f[0] === S.club, o = club(home ? f[1] : f[0]); rows.push(`<li class="${r === bigR ? 'big' : ''}"><span>${home ? 'H' : 'A'}</span>${badge(o, 18)} ${esc(o.name)}<em>${ordinal(order.indexOf(o.id) + 1)}</em></li>`); } }
+      const cupNext = !sea.cup.out && !sea.cup.won && sea.cup.round < Math.floor((B.to / sea.rounds.length) * 6) ? `<li class="cup"><span>Cup</span>${esc(sea.cup.name)} ${CUP_ROUNDS[sea.cup.round].toLowerCase()}<em>${sea.cup.round >= 3 ? 'yours to play' : 'simulated'}</em></li>` : '';
+      if (S.pace !== 'full') fixtures = `<section class="panel"><h3>${esc(B.name)}: fixtures</h3><ul class="fixtures">${rows.join('')}${cupNext}</ul><p class="note">You play the biggest match you're picked for${cupNext && sea.cup.round >= 3 ? ', and the cup tie' : ''}. The rest are simulated.</p></section>`;
     }
     const tiles = (list, key, cur) => list.map((x) => { const off = (x.need === 'partner' && !S.rel) || (key === 'train' && S.injury > 0 && x.id !== 'rest'); return `<button class="tile ${cur === x.id ? 'on' : ''}" data-${key}="${x.id}" ${off ? 'disabled' : ''}><span class="ti-i">${x.icon}</span><b>${x.name}</b><small>${x.text}</small>${key === 'train' ? `<em>${x.skill ? `+${SK_SHORT[x.skill]} · −${x.cost} energy` : `+${-x.cost} energy`}</em>` : ''}</button>`; }).join('');
     const st = sea.st, avg = st.ratings.length ? (st.ratings.reduce((a, b) => a + b, 0) / st.ratings.length).toFixed(2) : '–';
-    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main">${next}
-      <section class="panel"><h3>Training focus</h3><div class="tiles">${tiles(TRAINING, 'train', S.plan.train)}</div></section>
+    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main">${next}${fixtures}
+      <section class="panel"><h3>Training focus${B && S.pace !== 'full' ? ' for the month' : ''}</h3><div class="tiles">${tiles(TRAINING, 'train', S.plan.train)}</div></section>
       <section class="panel"><h3>Evenings</h3><div class="tiles">${tiles(EVENING, 'eve', S.plan.eve)}</div></section>
-      <div class="cta"><button class="btn big" id="go-play">▶ Play ${pace().k > 1 ? `the next ${Math.min(pace().k, sea.rounds.length - sea.r)} weeks` : 'the week'}</button><button class="btn ghost" id="go-sim">Simulate</button></div></div>
+      <div class="cta"><button class="btn big" id="go-play">▶ Play ${B ? esc(B.name) : 'on'}</button><button class="btn ghost" id="go-sim">Simulate</button></div></div>
       <aside class="col-side"><section class="panel"><h3>Form</h3><div class="form">${S.form.map((r) => `<span class="${r >= 7.5 ? 'hi' : r < 6.2 ? 'lo' : ''}">${r.toFixed(1)}</span>`).join('') || '<p class="note">No games yet.</p>'}</div>
         <div class="mini-stats"><div><b>${st.apps}</b><small>Apps</small></div><div><b>${st.goals + st.cupGoals}</b><small>Goals</small></div><div><b>${st.assists}</b><small>Assists</small></div><div><b>${avg}</b><small>Avg</small></div></div></section>
         <section class="panel"><h3>${esc(D.LEAGUES[sea.lg].name)}</h3>${tableHtml(true)}</section></aside></div>`;
     $$('#view [data-train]').forEach((b) => b.onclick = () => { S.plan.train = b.dataset.train; save(); renderHub(); });
     $$('#view [data-eve]').forEach((b) => b.onclick = () => { S.plan.eve = b.dataset.eve; save(); renderHub(); });
-    $('#go-play').onclick = () => playWeek('play'); $('#go-sim').onclick = () => playWeek('auto');
+    $('#go-play').onclick = () => playBlock('play'); $('#go-sim').onclick = () => playBlock('auto');
   }
   function tableHtml(mini) {
     const T = S.season.table, order = standings(), me = order.indexOf(S.club), L = D.LEAGUES[S.season.lg];
@@ -755,7 +867,7 @@
   function viewTable() {
     const res = S.season.results.slice().reverse();
     $('#view').innerHTML = `<div class="hub-grid"><div class="col-main"><section class="panel"><h3>${esc(D.LEAGUES[S.season.lg].name)}</h3>${tableHtml(false)}</section></div>
-      <aside class="col-side"><section class="panel"><h3>Your results</h3><ul class="results">${res.map((l) => `<li class="${l.gf > l.ga ? 'w' : l.gf < l.ga ? 'l' : 'd'}"><span>${l.home ? 'H' : 'A'}</span>${badge(club(l.opp), 18)} ${esc(club(l.opp).short)} <b>${l.gf}–${l.ga}</b><em>${l.rating ? l.rating.toFixed(1) + (l.goals ? ` · ${l.goals}g` : '') : '–'}</em></li>`).join('') || '<li class="note">No results yet.</li>'}</ul></section>
+      <aside class="col-side"><section class="panel"><h3>Your results</h3><ul class="results">${res.map((l) => `<li class="${l.gf > l.ga ? 'w' : l.gf < l.ga ? 'l' : 'd'}"><span>${l.home ? 'H' : 'A'}</span>${badge(club(l.opp), 18)} ${esc(club(l.opp).short)}${l.cup ? ' (cup)' : ''} <b>${l.gf}–${l.ga}</b><em>${l.rating ? l.rating.toFixed(1) + (l.goals ? ` · ${l.goals}g` : '') : '–'}</em></li>`).join('') || '<li class="note">No results yet.</li>'}</ul></section>
       <section class="panel"><h3>${esc(S.season.cup.name)}</h3><p class="note">${S.season.cup.won ? 'Winners!' : S.season.cup.out ? `Knocked out after round ${S.season.cup.round}.` : `Still in it: ${S.season.cup.round} round${S.season.cup.round === 1 ? '' : 's'} won.`}</p></section></aside></div>`;
   }
   function viewLife() {
@@ -770,14 +882,14 @@
   function viewPhone() {
     const list = S.inbox;
     $('#view').innerHTML = `<div class="phone"><div class="ph-top"><span class="sig"><i></i><i></i><i></i><i></i></span><b>Messages</b><span class="batt"><i></i></span></div><div class="ph-list">${list.map((m, i) => {
-      const ev = m.ev && INBOX.find((x) => x.id === m.ev);
+      const ev = m.ev && (m.dyn || INBOX.find((x) => x.id === m.ev));
       const odds = (o) => o.outs.map((x) => `<li><b>${Math.round(x.p * 100)}%</b> ${esc(x.t)}</li>`).join('');
       return `<article class="sms ${m.ev && !m.answered ? 'new' : ''}"><header><b>${esc(m.from)}</b><small>${m.yr} · wk ${m.wk + 1}</small></header><h4>${esc(m.title)}</h4><p>${esc(m.text)}</p>
         ${ev && !m.answered ? `<div class="choices"><button class="choice" data-m="${i}" data-c="a"><b>${esc(ev.a.label)}</b><ul>${odds(ev.a)}</ul></button><button class="choice" data-m="${i}" data-c="b"><b>${esc(ev.b.label)}</b><ul>${odds(ev.b)}</ul></button></div>` : ''}
         ${m.answered ? `<p class="reply">You: ${esc(m.answered)} · <em>${esc(m.result)}</em></p>` : ''}</article>`;
     }).join('') || '<p class="note">No messages.</p>'}</div></div>`;
     $$('#view .choice').forEach((b) => b.onclick = () => {
-      const m = S.inbox[+b.dataset.m], ev = INBOX.find((x) => x.id === m.ev), opt = ev[b.dataset.c];
+      const m = S.inbox[+b.dataset.m], ev = m.dyn || INBOX.find((x) => x.id === m.ev), opt = ev[b.dataset.c];
       let r = rnd(), out = opt.outs[opt.outs.length - 1];
       for (const o of opt.outs) { if (r < o.p) { out = o; break; } r -= o.p; }
       applyEffects(out.e); m.answered = opt.label; m.result = out.t; save();
