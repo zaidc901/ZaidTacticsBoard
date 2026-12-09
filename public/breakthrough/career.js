@@ -922,7 +922,7 @@
     const c = myClub();
     return { cp: c.p, cs: c.s, club: c.name, short: c.short, kit: kitOf(c), look: S.p.look, num: S.p.num, last: S.p.last, partner: S.rel && S.rel.name, natKit: natKitOf(S.p.nat), seed: hashStr(S.p.last + S.year + sceneQ.length), ...extra };
   }
-  function scene(kind, title, sub, extra) { if (SC && S) sceneQ.push({ kind, title, sub, ctx: sceneCtx(extra) }); }
+  function scene(kind, title, sub, extra) { if (SC && S && SC.kinds.includes(kind)) sceneQ.push({ kind, title, sub, ctx: sceneCtx(extra) }); }
   function rivalCtx() { const rv = rival(); return rv ? { first: rv.first, kit: kitOf(club(rv.club)), look: rv.look, num: rv.num } : null; }
   function playScenes() { sceneRun = sceneRun.then(async () => { while (sceneQ.length) await showScene(sceneQ.shift()); }); return sceneRun; }
   function showScene(sc) {
