@@ -6,7 +6,8 @@
   const D = window.DUGOUT_DATA, M = window.Moments;
   M.retro = true; // the gritty look: soft low-res, inked players, weather by fixture
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const rnd = Math.random, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  let rndSrc = Math.random;
+  const rnd = () => rndSrc(), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const pick = (a) => a[(rnd() * a.length) | 0];
   const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -162,11 +163,17 @@
 
   // ---------------- state ----------------
   let S = null, md = null, demoTimer = null;
+  // Online careers share one world: anything both players must agree on (fixtures, other results, squads)
+  // is drawn from a generator seeded by the room and a key for that one thing.
+  const hashStr = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const seededRng = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  function world(key, fn) { if (!S || !S.online) return fn(); const prev = rndSrc; rndSrc = seededRng(hashStr(S.online.seed + ':' + key)); try { return fn(); } finally { rndSrc = prev; } }
+  let slot = KEY;
   const prefs = Object.assign({ pace: 'monthly' }, JSON.parse(localStorage.getItem(PREFS) || '{}'));
   if (!PACE[prefs.pace]) prefs.pace = 'monthly';
   const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify(prefs));
-  const save = () => { if (S) localStorage.setItem(KEY, JSON.stringify(S)); };
-  const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.v === 2 && !PACE[s.pace]) s.pace = 'monthly'; return s && s.v === 2 ? s : null; } catch { return null; } };
+  const save = () => { if (S) localStorage.setItem(slot, JSON.stringify(S)); };
+  const load = () => { try { const s = JSON.parse(localStorage.getItem(slot) || 'null'); if (s && s.v === 2 && !PACE[s.pace]) s.pace = 'monthly'; return s && s.v === 2 ? s : null; } catch { return null; } };
 
   const club = (id) => { const c = D.CLUBS.find((x) => x.id === id); return c ? { ...c, league: (S && S.leagues[id]) || c.league, q: (S && S.q[id] != null) ? S.q[id] : c.q } : null; };
   const clubsIn = (lg) => D.CLUBS.filter((c) => ((S && S.leagues[c.id]) || c.league) === lg).map((c) => club(c.id));
@@ -217,11 +224,12 @@
 
   // ---------- title ----------
   function initTitle() {
+    disconnect(); slot = KEY; pendingRoom = null;
     S = load();
     const r = $('#continue');
     if (S) { r.hidden = false; $('#continue-desc').textContent = `${S.p.first} ${S.p.last} · ${myClub().name} · age ${S.p.age} · ${S.year}/${String((S.year + 1) % 100).padStart(2, '0')}`; }
     else r.hidden = true;
-    renderHof();
+    renderHof(); renderOnlineBox();
     $('#pace-seg').innerHTML = Object.entries(PACE).map(([k, v]) => `<button class="seg-b ${prefs.pace === k ? 'on' : ''}" data-pace="${k}">${v.name}</button>`).join('');
     $('#pace-note').textContent = PACE[prefs.pace].note;
     $$('#pace-seg [data-pace]').forEach((b) => b.onclick = () => { prefs.pace = b.dataset.pace; savePrefs(); initTitle(); });
@@ -288,9 +296,10 @@
       career: { seasons: [], trophies: [], awards: [], caps: 0, intGoals: 0, apps: 0, goals: 0, assists: 0, peak: 0, clubs: [c.id] },
     };
     S.role = roleFor(ovr(), c.q); S.contract.wage = wageFor(ovr(), c.q);
+    if (pendingRoom) { S.online = { ...pendingRoom, done: 0, seen: 0, moves: [], h2h: { w: 0, d: 0, l: 0 } }; S.pace = 'monthly'; slot = onSlot(S.online.code, S.online.role); pendingRoom = null; }
     startSeason();
     msg('The manager', `Welcome to ${c.name}`, `Welcome to the club, ${p.first}. Work hard in training, take your chances when they come, and you'll get your opportunity.`);
-    save(); enterHub();
+    save(); if (S.online) connect(); enterHub();
   }
 
   // ---------------- the league ----------------
@@ -308,16 +317,23 @@
     const c = myClub(), lg = c.league, ids = clubsIn(lg).map((x) => x.id);
     const table = {}; ids.forEach((id) => table[id] = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 });
     // squads drift a little every summer
-    ids.forEach((id) => { if (id !== S.club) S.q[id] = clamp(Math.round(club(id).q + gauss() * 1.5), 35, 94); });
-    S.season = { lg, rounds: schedule(ids), r: 0, table, st: { apps: 0, starts: 0, goals: 0, assists: 0, ratings: [], cupGoals: 0, chances: 0 }, results: [], cup: { round: 0, out: false, name: CUPS[D.LEAGUES[lg].c] || 'National Cup' } };
+    if (S.online) D.CLUBS.forEach((c) => world(`q:${S.year}:${c.id}`, () => { S.q[c.id] = clamp(Math.round(club(c.id).q + gauss() * 1.5), 35, 94); }));
+    else ids.forEach((id) => { if (id !== S.club) S.q[id] = clamp(Math.round(club(id).q + gauss() * 1.5), 35, 94); });
+    S.season = { lg, rounds: world(`sch:${S.year}:${lg}`, () => schedule(ids)), r: 0, table, rec: {}, applied: {}, st: { apps: 0, starts: 0, goals: 0, assists: 0, ratings: [], cupGoals: 0, chances: 0 }, results: [], cup: { round: 0, out: false, name: CUPS[D.LEAGUES[lg].c] || 'National Cup' } };
     S.form = [];
   }
   const lam = (a, b, home) => clamp(1.3 + (a - b) / 20 + (home ? 0.22 : 0), 0.25, 3.6);
   function simGame(h, a) { const H = club(h), A = club(a); return [poisson(lam(H.q, A.q, true)), poisson(lam(A.q, H.q, false) * 0.9)]; }
-  function record(h, a, gh, ga) {
+  function record(h, a, gh, ga, r = S.season.r) {
     const T = S.season.table, x = T[h], y = T[a]; if (!x || !y) return;
+    if (S.season.rec) S.season.rec[`${r}:${h}:${a}`] = [gh, ga];
     x.p++; y.p++; x.gf += gh; x.ga += ga; y.gf += ga; y.ga += gh;
     if (gh > ga) { x.w++; y.l++; } else if (gh < ga) { y.w++; x.l++; } else { x.d++; y.d++; }
+  }
+  function unrecord(h, a, gh, ga) {
+    const T = S.season.table, x = T[h], y = T[a]; if (!x || !y) return;
+    x.p--; y.p--; x.gf -= gh; x.ga -= ga; y.gf -= ga; y.ga -= gh;
+    if (gh > ga) { x.w--; y.l--; } else if (gh < ga) { y.w--; x.l--; } else { x.d--; y.d--; }
   }
   const pts = (r) => r.w * 3 + r.d;
   function standings() { const T = S.season.table; return Object.keys(T).sort((a, b) => pts(T[b]) - pts(T[a]) || (T[b].gf - T[b].ga) - (T[a].gf - T[a].ga) || T[b].gf - T[a].gf); }
@@ -458,6 +474,7 @@
     const fx = myFixture(r); if (!fx) return -1;
     const opp = fx[0] === S.club ? fx[1] : fx[0], order = standings(), me = order.indexOf(S.club), them = order.indexOf(opp), n = order.length, early = S.season.r < 3;
     let s = Math.max(0, club(opp).q - myClub().q) / 4 + (fx[0] === S.club ? 0.3 : 0);
+    if (rivalClub() === opp) s += 8;
     if (!early && me < 4 && them < 4) s += 3;
     if (!early && me >= n - 5 && them >= n - 5) s += 2.5;
     if (!early) s += Math.max(0, 3 - Math.abs(me - them)) * 0.5;
@@ -477,6 +494,8 @@
 
   function playBlock(mode) {
     if (pending().length) { toast('Answer your phone first.', 'warn'); setTab('phone'); return; }
+    if (!canGo()) { toast(waitText(), 'warn'); return; }
+    syncRival();
     const B = curBlock(); if (!B) return seasonEnd();
     const k = B.to - B.from, order = bigOrder(B);
     const rep = { block: B.name, lines: [], results: [], featured: [], gains: {}, goals: 0, apps: 0, start: { ovr: ovrOf(S.p), money: S.money, pos: standings().indexOf(S.club) + 1 } };
@@ -518,7 +537,13 @@
       cupTies(rep, mode, () => {
         newMessages(); newMessages(); groupChat(rep); januaryAgent(B);
         rep.end = { ovr: ovrOf(S.p), money: S.money, pos: standings().indexOf(S.club) + 1 };
-        save(); weekReport(rep);
+        if (S.online) {
+          const rc = rivalClub(), h2 = rc && rep.featured.concat(rep.results).find((l) => (l.line || l).opp === rc && !(l.line || l).cup);
+          if (h2) rep.lines.push(`Head-to-head with ${rivalName()}: the full-time score is confirmed once they finish the month too.`);
+          const ra = rep.featured.map((f) => f.line.rating).filter(Boolean);
+          S.online.done++; S.online.last = { n: S.online.done, block: B.name, goals: rep.goals, apps: rep.apps, avg: ra.length ? ra.reduce((a, b) => a + b, 0) / ra.length : 0, pos: rep.end.pos };
+        }
+        save(); publish(); weekReport(rep);
       });
     };
     step(B.from);
@@ -575,12 +600,12 @@
       b: { label: 'Stay focused here', outs: [{ p: 1, e: { mgr: 4, morale: 2 }, t: 'The manager hears you turned them down' }] },
     });
   }
-  function simRoundOthers(r) { for (const [h, a] of S.season.rounds[r]) { if (h === S.club || a === S.club) continue; const [x, y] = simGame(h, a); record(h, a, x, y); } }
+  function simRoundOthers(r) { for (const [h, a] of S.season.rounds[r]) { if (h === S.club || a === S.club) continue; const [x, y] = world(`g:${S.year}:${r}:${h}:${a}`, () => simGame(h, a)); record(h, a, x, y); } }
   function finishOurMatch(m, res, rep, featured, cup) {
     const side = m.us === 'home' ? 0 : 1, [h, a] = [m.home.id, m.away.id];
     if (!cup) record(h, a, res.score[0], res.score[1]);
     const st = S.season.st, opp = m.us === 'home' ? m.away : m.home;
-    const line = { r: S.season.r, opp: opp.id, home: m.us === 'home', gf: res.score[side], ga: res.score[1 - side], sel: m.sel, rating: null, goals: 0, cup: cup ? m.comp : null };
+    const line = { r: S.season.r, c: S.club, opp: opp.id, home: m.us === 'home', gf: res.score[side], ga: res.score[1 - side], sel: m.sel, rating: null, goals: 0, cup: cup ? m.comp : null };
     if (m.sel) {
       const rt = rateMatch(m, res);
       st.apps++; if (m.sel === 'start') st.starts++; if (cup) st.cupGoals += rt.goals; else st.goals += rt.goals; rep.goals += rt.goals; rep.apps++; st.assists += m.assists; st.ratings.push(rt.rating); st.chances += res.chances.length;
@@ -683,9 +708,9 @@
     const o = ovr();
     if (L.top && o >= 87 && st.goals + st.cupGoals >= 25 && rnd() < 0.25 + (o - 87) * 0.08 + honours.length * 0.1) awards.push('World Player of the Year');
     // promotion and relegation for your club
-    let moved = '';
-    if (place <= 2 && L.up) { const up = D.LEAGUES[L.up]; const bottom = clubsIn(L.up).sort((a, b) => a.q - b.q)[0]; S.leagues[S.club] = L.up; if (bottom) S.leagues[bottom.id] = sea.lg; S.q[S.club] = Math.max(myClub().q, up.lo + 2); moved = `Promoted to the ${up.name}!`; honours.push(`Promotion to the ${up.name}`); }
-    else if (place > order.length - 3 && L.down) { const dn = D.LEAGUES[L.down]; const best = clubsIn(L.down).sort((a, b) => b.q - a.q)[0]; S.leagues[S.club] = L.down; if (best) S.leagues[best.id] = sea.lg; moved = `Relegated to the ${dn.name}.`; }
+    let moved = '', moveRec = null;
+    if (place <= 2 && L.up) { const up = D.LEAGUES[L.up]; const bottom = clubsIn(L.up).sort((a, b) => a.q - b.q)[0]; S.leagues[S.club] = L.up; if (bottom) S.leagues[bottom.id] = sea.lg; S.q[S.club] = Math.max(myClub().q, up.lo + 2); moveRec = { y: S.year, club: S.club, to: L.up, swap: bottom && bottom.id, swapTo: sea.lg, q: S.q[S.club] }; moved = `Promoted to the ${up.name}!`; honours.push(`Promotion to the ${up.name}`); }
+    else if (place > order.length - 3 && L.down) { const dn = D.LEAGUES[L.down]; const best = clubsIn(L.down).sort((a, b) => b.q - a.q)[0]; S.leagues[S.club] = L.down; if (best) S.leagues[best.id] = sea.lg; moveRec = { y: S.year, club: S.club, to: L.down, swap: best && best.id, swapTo: sea.lg }; moved = `Relegated to the ${dn.name}.`; }
     // development
     const before = ovrOf(S.p), age = S.p.age, mins = st.apps / Math.max(1, sea.rounds.length);
     for (const k of Object.keys(SKILLS)) {
@@ -705,8 +730,9 @@
     C.seasons.push({ year: S.year, club: S.club, lg: sea.lg, place, apps: st.apps, goals: st.goals + st.cupGoals, assists: st.assists, rating: Math.round(avg * 100) / 100, ovr: Math.round(after), honours: [...honours, ...awards] });
     S.fame = clamp(S.fame + honours.length * 4 + awards.length * 6 + (called ? 3 : 0), 0, 100);
     S.review = { place, size: order.length, lg: L.name, apps: st.apps, goals: st.goals + st.cupGoals, assists: st.assists, avg, d: after - before, ovr: after, honours, awards, moved, called, caps, ig, cup: sea.cup };
+    if (S.online) { S.online.done++; S.online.moves = (S.online.moves || []).filter((m) => m.y >= S.year - 1); if (moveRec) S.online.moves.push(moveRec); }
     S.p.age++; S.contract.years--;
-    S.phase = 'review'; save(); renderReview();
+    S.phase = 'review'; save(); publish(); renderReview();
   }
   function renderReview() {
     const r = S.review;
@@ -793,6 +819,13 @@
     nextSeason();
   }
   function nextSeason() {
+    if (S.online) {
+      if (!canGo()) { S.online.waitNext = true; save(); const b = $('#w-stay'); if (b) { b.disabled = true; b.textContent = `Waiting for ${rivalName()} · 1/2 ready`; } else toast(waitText(), 'warn'); return; }
+      S.online.waitNext = false;
+      const rv = rival();
+      if (rv) for (const m of (rv.moves || []).filter((x) => x.y === S.year)) { S.leagues[m.club] = m.to; if (m.swap) S.leagues[m.swap] = m.swapTo; if (m.q) S.q[m.club] = m.q; }
+      if (S.career.seasons.length >= S.online.len) { return retire('The final whistle on your careers'); }
+    }
     if (S.loanBack) { S.club = S.loanBack.id; S.contract = { years: S.loanBack.years, wage: S.loanBack.wage }; S.loanBack = null; }
     if (S.loanFrom) { S.loanBack = S.loanFrom; S.loanFrom = null; }
     S.year++; S.energy = 92; S.injury = 0; S.window = null; S.review = null; S.tour = null; S.phase = null;
@@ -806,6 +839,14 @@
   function legacyScore() { const C = S.career; return Math.round(C.goals * 1.2 + C.apps * 0.15 + C.assists * 0.5 + C.trophies.length * 14 + C.awards.length * 18 + C.caps * 0.7 + C.intGoals * 1.6 + Math.max(0, C.peak - 70) * 3); }
   function retire(why) {
     const score = legacyScore(), C = S.career;
+    if (S.online && !S.online.final) {
+      S.online.final = { why, score, age: S.p.age, apps: C.apps, goals: C.goals, assists: C.assists, caps: C.caps, trophies: C.trophies.map((t) => t.name), awards: C.awards.length, peak: C.peak, clubs: [...new Set(C.clubs)] };
+      const h = JSON.parse(localStorage.getItem(HOF) || '[]');
+      h.push({ name: `${S.p.first} ${S.p.last}`, line: `${C.goals} goals · ${C.trophies.length} trophies · online v ${rivalName()}`, score });
+      h.sort((a, b) => b.score - a.score); localStorage.setItem(HOF, JSON.stringify(h.slice(0, 20)));
+      S.phase = 'final'; save(); publish(); return renderFinal();
+    }
+    if (S.online) return renderFinal();
     const h = JSON.parse(localStorage.getItem(HOF) || '[]');
     h.push({ name: `${S.p.first} ${S.p.last}`, line: `${C.goals} goals · ${C.trophies.length} trophies · peak ${C.peak}`, score });
     h.sort((a, b) => b.score - a.score); localStorage.setItem(HOF, JSON.stringify(h.slice(0, 20)));
@@ -817,13 +858,152 @@
       <div class="honours">${C.trophies.map((t) => `<span class="trophy">${esc(t.name)} <small>${t.year}</small></span>`).join('')}${C.awards.map((t) => `<span class="trophy award">${esc(t.name)} <small>${t.year}</small></span>`).join('')}</div>
       <h3>Clubs</h3><div class="club-trail">${[...new Set(C.clubs)].map((id) => badge(club(id), 40)).join('<span>→</span>')}</div>
       <div class="actions"><button class="btn" id="leg-new">Start a new career</button><button class="btn ghost" id="leg-home">Back to the title screen</button></div>`;
-    localStorage.removeItem(KEY); S = null;
+    localStorage.removeItem(slot); S = null;
     $('#leg-new').onclick = openBuilder; $('#leg-home').onclick = initTitle;
   }
+
+  // ---------------- online 1v1 ----------------
+  // Two careers, one world. The room holds each player's published state; every month waits for both,
+  // results between the two clubs are settled from both sides, and the other's results land in your table.
+  const NET = window.DUGOUT_NET, LENS = { short: { name: 'Short', n: 6, note: 'Six seasons, 16 to 21.' }, standard: { name: 'Standard', n: 10, note: 'Ten seasons, 16 to 25.' }, full: { name: 'Full', n: 99, note: 'All the way to retirement.' } };
+  let conn = null, room = null, pendingRoom = null, onLen = 'standard';
+  const onSlot = (code, role) => `bt2:online:${code}:${role}`;
+  const parseJ = (v) => { try { return typeof v === 'string' ? JSON.parse(v) : v || null; } catch { return null; } };
+  function rival() { if (!S || !S.online || !room) return null; const side = room[S.online.role === 'host' ? 'guest' : 'host']; return side ? parseJ(side.s) : null; }
+  const rivalName = () => (rival() && rival().first) || S.online.rivalName || 'your rival';
+  const rivalClub = () => { const rv = S && S.online && rival(); return rv && !rv.final && rv.club !== S.club ? rv.club : null; };
+  function canGo() { if (!S || !S.online) return true; const rv = rival(); return !!rv && (!!rv.final || rv.done >= S.online.done); }
+  function waitText() {
+    const rv = rival();
+    if (!rv) return `Waiting for your mate to join. Send them the room code ${S.online.code}.`;
+    return `You're ready. Waiting for ${rv.first} to catch up (1/2 ready).`;
+  }
+  function connect() {
+    if (!S || !S.online || !NET) return;
+    if (conn && conn.code === S.online.code) { publish(); return; }
+    disconnect();
+    const c = NET.open(S.online.code, (r) => { room = r; onRoom(); });
+    conn = { write: c.write, close: c.close, code: S.online.code };
+    publish();
+  }
+  function disconnect() { if (conn) conn.close(); conn = null; room = null; }
+  function publish() {
+    if (!conn || !S || !S.online) return;
+    const C = S.career, st = S.season.st, o = S.online;
+    const avg = st.ratings.length ? st.ratings.reduce((a, b) => a + b, 0) / st.ratings.length : 0;
+    const out = { v: 1, first: S.p.first, name: `${S.p.first} ${S.p.last}`, look: S.p.look, num: S.p.num, pos: S.p.pos, nat: S.p.nat, club: S.club, lg: S.season.lg, year: S.year, age: S.p.age, ovr: ovr(),
+      done: o.done, legacy: legacyScore(), pos2: standings().indexOf(S.club) + 1,
+      car: { apps: C.apps + st.apps, goals: C.goals + st.goals + st.cupGoals, trophies: C.trophies.length, awards: C.awards.length, caps: C.caps },
+      sea: { apps: st.apps, goals: st.goals + st.cupGoals, avg: Math.round(avg * 100) / 100 },
+      lines: S.season.results.filter((l) => !l.cup).map((l) => [l.r, l.c, l.opp, l.home ? 1 : 0, l.gf, l.ga]),
+      last: o.last || null, moves: o.moves || [], final: o.final || null };
+    conn.write(`${o.role}/s`, JSON.stringify(out)).catch(() => toast('Could not reach the game server. It will try again next month.', 'warn'));
+  }
+  // Puts the rival's real results into your table and settles your head-to-heads.
+  function syncRival() {
+    const rv = rival(); if (!S || !S.online || !rv || rv.year !== S.year || rv.club === S.club) return false;
+    const sea = S.season; let changed = false;
+    sea.rec = sea.rec || {}; sea.applied = sea.applied || {};
+    for (const [r, c, opp, home, gf, ga] of rv.lines || []) {
+      if (r >= sea.r && !(sea.r === sea.rounds.length)) continue;
+      if (c === S.club) continue;
+      const h = home ? c : opp, a = home ? opp : c, key = `${r}:${h}:${a}`;
+      if (sea.applied[key] || !sea.rec[key]) continue;
+      let fin = home ? [gf, ga] : [ga, gf];
+      if (opp === S.club) {
+        // head-to-head: each side's goals come from the player on that side
+        const mine = sea.results.find((l) => !l.cup && l.r === r && l.opp === c); if (!mine) continue;
+        fin = home ? [gf, mine.gf] : [mine.gf, gf]; mine.ga = gf;
+        const res = mine.gf > mine.ga ? 'w' : mine.gf < mine.ga ? 'l' : 'd'; S.online.h2h[res]++;
+        msg(rv.first, `Full time: ${club(h).short} ${fin[0]}–${fin[1]} ${club(a).short}`, res === 'w' ? `Fair play. You got that one. Rematch is coming.` : res === 'l' ? `Have that! ${fin[0]}–${fin[1]}. Frame it.` : `${fin[0]}–${fin[1]}. Neither of us is letting that go.`);
+      }
+      unrecord(h, a, ...sea.rec[key]); record(h, a, fin[0], fin[1], r); sea.applied[key] = true; changed = true;
+    }
+    return changed;
+  }
+  function onRoom() {
+    if (!S || !S.online) return;
+    const rv = rival();
+    if (rv) {
+      S.online.rivalName = rv.first;
+      if (rv.last && rv.last.n > (S.online.seen || 0)) {
+        S.online.seen = rv.last.n; const L = rv.last;
+        const t = L.goals >= 2 ? `${L.goals} goals this month. Your move.` : L.goals === 1 ? `Got one this month. Bet you didn't.` : L.apps ? `Quiet month. Don't say anything.` : `Didn't get a game all month. Gaffer's got it in for me.`;
+        msg(rv.first, `${L.block}: ${club(rv.club).short}, ${ordinal(L.pos || 1)}`, t);
+      }
+      if (rv.final && !S.online.sawFinal) { S.online.sawFinal = true; msg(rv.first, 'That\'s me done', `Career over. Legacy ${rv.final.score}. Beat that.`); }
+    }
+    syncRival(); save();
+    if (S.online.waitNext && canGo() && S.phase !== 'final') { nextSeason(); return; }
+    const hub = $('#s-hub'); if (hub && hub.classList.contains('on') && $('#match').hidden && $('#modal').hidden) renderHub();
+    if (S.phase === 'final') renderFinal();
+  }
+  function viewRival() {
+    const rv = rival(), me = { first: S.p.first, name: `${S.p.first} ${S.p.last}`, club: S.club, ovr: ovr(), age: S.p.age, pos2: standings().indexOf(S.club) + 1, legacy: legacyScore(),
+      car: { apps: S.career.apps + S.season.st.apps, goals: S.career.goals + S.season.st.goals + S.season.st.cupGoals, trophies: S.career.trophies.length, caps: S.career.caps }, sea: { apps: S.season.st.apps, goals: S.season.st.goals + S.season.st.cupGoals } };
+    const col = (x) => x ? `<div class="vs-col">${badge(club(x.club), 46)}<b>${esc(x.name)}</b><span>${esc(club(x.club).name)} · ${ordinal(x.pos2 || 1)}</span></div>` : '<div class="vs-col"><b>Not joined yet</b><span>Room code ' + esc(S.online.code) + '</span></div>';
+    const row = (label, a, b) => `<tr><td>${a ?? '–'}</td><th>${label}</th><td>${b ?? '–'}</td></tr>`;
+    const H = S.online.h2h;
+    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main"><section class="panel"><h3>You v ${esc(rivalName())} · ${LENS[S.online.lenKey]?.name || ''} career</h3>
+      <div class="vs">${col(me)}<em>v</em>${col(rv)}</div>
+      <table class="tbl vs-tbl"><tbody>${row('Overall', me.ovr, rv?.ovr)}${row('Age', me.age, rv?.age)}${row('Apps this season', me.sea.apps, rv?.sea.apps)}${row('Goals this season', me.sea.goals, rv?.sea.goals)}${row('Career goals', me.car.goals, rv?.car.goals)}${row('Trophies', me.car.trophies, rv?.car.trophies)}${row('Caps', me.car.caps, rv?.car.caps)}${row('Legacy so far', me.legacy, rv?.legacy)}</tbody></table>
+      <p class="note">Head to head: won ${H.w}, drawn ${H.d}, lost ${H.l}. Season ${S.career.seasons.length + 1} of ${S.online.len >= 99 ? 'a full career' : S.online.len}.</p></section></div>
+      <aside class="col-side"><section class="panel"><h3>The room</h3><p class="code-big">${esc(S.online.code)}</p><p class="note">Give your mate this code. Each month waits for both of you, results between your clubs are settled from both sides, and your rival's results show in your table.</p></section></aside></div>`;
+  }
+  function renderFinal() {
+    const me = S.online.final, rv = rival(), rf = rv && rv.final;
+    const card = (name, f, clubId, still) => `<div class="fin-col ${f && rf && me && f.score === Math.max(me.score, rf.score) ? 'win' : ''}"><small>${f ? esc(f.why) : 'Still playing'}</small><h3>${esc(name)}</h3>${badge(club(clubId), 44)}
+      ${f ? `<div class="leg-score"><b>${f.score}</b><span>Legacy</span></div><ul><li><b>${f.goals}</b> goals</li><li><b>${f.apps}</b> apps</li><li><b>${f.trophies.length}</b> trophies</li><li><b>${f.caps}</b> caps</li><li>peak <b>${f.peak}</b></li></ul><p>${f.trophies.slice(0, 6).map(esc).join(' · ')}</p>` : `<p class="note">${esc(still)}</p>`}</div>`;
+    const verdict = rf ? (me.score > rf.score ? 'You win the careers.' : me.score < rf.score ? `${rv.first} wins the careers.` : 'Dead level. Nothing between you.') : `Waiting for ${rivalName()} to finish.`;
+    show('s-legacy');
+    $('#legacy').innerHTML = `<div class="rev-head"><small>Online · room ${esc(S.online.code)}</small><h2>Final <em>whistle</em></h2><p class="tier">${esc(verdict)}</p></div>
+      <div class="fin">${card(`${S.p.first} ${S.p.last}`, me, S.club)}<em>v</em>${rv ? card(rv.name, rf, rv.club, `${rv.year}/${String((rv.year + 1) % 100).padStart(2, '0')} season, age ${rv.age}. The result comes in when they're done.`) : ''}</div>
+      <p class="note">Head to head: won ${S.online.h2h.w}, drawn ${S.online.h2h.d}, lost ${S.online.h2h.l}.</p>
+      <div class="actions"><button class="btn" id="leg-home">Back to the title screen</button><button class="btn ghost" id="leg-del">Delete this save</button></div>`;
+    $('#leg-home').onclick = initTitle;
+    $('#leg-del').onclick = () => { if (confirm('Delete this online career from this device?')) { localStorage.removeItem(slot); S = null; initTitle(); } };
+  }
+  // title page: create, join, resume
+  function onlineSaves() { const out = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('bt2:online:')) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && s.v === 2) out.push({ k, s }); } catch { /* skip */ } } } return out; }
+  function renderOnlineBox() {
+    const box = $('#online-box'); if (!box) return;
+    if (!NET) { box.hidden = true; return; }
+    const saves = onlineSaves();
+    box.innerHTML = `<h3>Online 1v1</h3><p>Start careers together with a mate. Same world, same fixtures: every month waits for both of you, and when your clubs meet it's head to head.</p>
+      <div class="on-row"><div class="seg" id="len-seg">${Object.entries(LENS).map(([k, v]) => `<button class="seg-b ${onLen === k ? 'on' : ''}" data-len="${k}">${v.name}</button>`).join('')}</div><span class="note">${LENS[onLen].note}</span></div>
+      <div class="on-row"><button class="btn" id="on-create">Create a room</button><span class="or">or</span><input id="on-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="btn ghost" id="on-join">Join</button></div>
+      ${saves.length ? `<ul class="on-saves">${saves.map(({ k, s }) => `<li><div><b>Room ${esc(s.online.code)} · ${esc(s.p.first)} ${esc(s.p.last)}</b><span>${esc(club(s.club).name)} · ${s.year}/${String((s.year + 1) % 100).padStart(2, '0')}${s.online.rivalName ? ` · v ${esc(s.online.rivalName)}` : ''}</span></div><button class="btn sm" data-resume="${esc(k)}">${s.phase === 'final' ? 'Result' : 'Resume'}</button></li>`).join('')}</ul>` : ''}`;
+    $$('#len-seg [data-len]').forEach((b) => b.onclick = () => { onLen = b.dataset.len; renderOnlineBox(); });
+    $('#on-create').onclick = async () => {
+      const btn = $('#on-create'); btn.disabled = true; btn.textContent = 'Creating…';
+      try {
+        const seed = (Math.random() * 1e9) | 0, code = await NET.create({ game: 'bt', seed, len: LENS[onLen].n, lenKey: onLen });
+        pendingRoom = { code, role: 'host', seed, len: LENS[onLen].n, lenKey: onLen };
+        toast(`Room <b>${code}</b> made. Build your player, then send your mate the code.`); openBuilder();
+      } catch (e) { toast(esc(e.message || 'Could not create a room'), 'warn'); btn.disabled = false; btn.textContent = 'Create a room'; }
+    };
+    $('#on-code').oninput = (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); };
+    $('#on-join').onclick = async () => {
+      const code = $('#on-code').value.trim().toUpperCase();
+      if (!NET.valid(code)) return toast('Room codes are four letters.', 'warn');
+      const have = saves.find((x) => x.s.online.code === code); if (have) return resumeOnline(have.k);
+      try {
+        const r = await NET.get(code);
+        if (!r || r.game !== 'bt') return toast('No Breakthrough room with that code.', 'warn');
+        if (r.guest && r.guest.s) return toast('That room already has two players.', 'warn');
+        pendingRoom = { code, role: 'guest', seed: r.seed, len: r.len, lenKey: r.lenKey || 'standard' };
+        toast(`Joined room <b>${code}</b>. Build your player.`); openBuilder();
+      } catch (e) { toast(esc(e.message || 'Could not reach the game server'), 'warn'); }
+    };
+    $$('#online-box [data-resume]').forEach((b) => b.onclick = () => resumeOnline(b.dataset.resume));
+  }
+  function resumeOnline(k) { slot = k; S = load(); if (!S) { slot = KEY; return; } connect(); enterHub(); }
 
   // ---------------- the hub ----------------
   let tab = 'week';
   function enterHub() {
+    if (S.online) publish();
+    if (S.phase === 'final') return renderFinal();
     if (S.phase === 'review') return renderReview();
     if (S.phase === 'tour') return renderTourney();
     if (S.phase === 'window') return renderWindow();
@@ -839,9 +1019,9 @@
       <div class="hud-money"><b>${money(S.money)}</b><span>${money(S.contract.wage)}/wk</span></div>
       <div class="hud-week"><b>${S.year}/${String((S.year + 1) % 100).padStart(2, '0')}</b><span>${cb ? esc(cb.name) : 'Season over'}</span></div>`;
     const unread = pending().length;
-    $('#tabs').innerHTML = [['week', S.pace === 'full' ? 'This week' : 'This month'], ['table', 'League'], ['life', 'Life'], ['phone', `Phone${unread ? ` <em>${unread}</em>` : ''}`], ['career', 'Career']].map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
+    $('#tabs').innerHTML = [['week', S.pace === 'full' ? 'This week' : 'This month'], ['table', 'League'], ['life', 'Life'], ['phone', `Phone${unread ? ` <em>${unread}</em>` : ''}`], ['career', 'Career'], ...(S.online ? [['rival', 'Rival']] : [])].map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
     $$('#tabs [data-tab]').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
-    ({ week: viewWeek, table: viewTable, life: viewLife, phone: viewPhone, career: viewCareer })[tab]();
+    (({ week: viewWeek, table: viewTable, life: viewLife, phone: viewPhone, career: viewCareer, rival: viewRival })[tab] || viewWeek)();
   }
 
   function viewWeek() {
@@ -860,7 +1040,9 @@
     }
     const tiles = (list, key, cur) => list.map((x) => { const off = (x.need === 'partner' && !S.rel) || (key === 'train' && S.injury > 0 && x.id !== 'rest'); return `<button class="tile ${cur === x.id ? 'on' : ''}" data-${key}="${x.id}" ${off ? 'disabled' : ''}><span class="ti-i">${x.icon}</span><b>${x.name}</b><small>${x.text}</small>${key === 'train' ? `<em>${x.skill ? `+${SK_SHORT[x.skill]} · −${x.cost} energy` : `+${-x.cost} energy`}</em>` : ''}</button>`; }).join('');
     const st = sea.st, avg = st.ratings.length ? (st.ratings.reduce((a, b) => a + b, 0) / st.ratings.length).toFixed(2) : '–';
-    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main">${next}${fixtures}
+    const wait = S.online && !canGo();
+    const onl = S.online ? `<section class="panel net ${wait ? 'wait' : ''}"><h3>Online · room ${esc(S.online.code)}</h3><p>${wait ? esc(waitText()) : `${esc(rivalName())} is ready. Play your month.`}</p><div class="ready"><span class="on">You</span><span class="${rival() && (rival().done >= S.online.done) ? 'on' : ''}">${esc(rivalName())}</span><em>${wait ? '1/2 ready' : '2/2 ready'}</em></div></section>` : '';
+    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main">${onl}${next}${fixtures}
       <section class="panel"><h3>Training focus${B && S.pace !== 'full' ? ' for the month' : ''}</h3><div class="tiles">${tiles(TRAINING, 'train', S.plan.train)}</div></section>
       <section class="panel"><h3>Evenings</h3><div class="tiles">${tiles(EVENING, 'eve', S.plan.eve)}</div></section>
       <div class="cta"><button class="btn big" id="go-play">▶ Play ${B ? esc(B.name) : 'on'}</button><button class="btn ghost" id="go-sim">Simulate</button></div></div>
@@ -870,6 +1052,7 @@
     $$('#view [data-train]').forEach((b) => b.onclick = () => { S.plan.train = b.dataset.train; save(); renderHub(); });
     $$('#view [data-eve]').forEach((b) => b.onclick = () => { S.plan.eve = b.dataset.eve; save(); renderHub(); });
     $('#go-play').onclick = () => playBlock('play'); $('#go-sim').onclick = () => playBlock('auto');
+    if (S.online && !canGo()) { $('#go-play').disabled = true; $('#go-sim').disabled = true; }
   }
   function tableHtml(mini) {
     const T = S.season.table, order = standings(), me = order.indexOf(S.club), L = D.LEAGUES[S.season.lg];
@@ -934,7 +1117,7 @@
   function boot() {
     $('#new').onclick = openBuilder;
     $('#cont').onclick = () => { S = load(); if (S) enterHub(); };
-    $('#drop').onclick = () => { if (confirm('Abandon this career? It can\'t be undone.')) { localStorage.removeItem(KEY); S = null; initTitle(); } };
+    $('#drop').onclick = () => { if (confirm('Abandon this career? It can\'t be undone.')) { localStorage.removeItem(KEY); slot = KEY; S = null; initTitle(); } };
     $('#b-back').onclick = initTitle;
     $('#b-go').onclick = () => { if (!B.first || !B.last) return; showAcademies(); };
     $('#b-rand').onclick = () => { B = { ...B, first: pick(FIRST), last: pick(LAST), skin: pick(SKIN), hair: pick(HAIR), boots: pick(BOOTS), pos: pick(Object.keys(POS)), nat: pick(D.NATIONS).code, num: 1 + ((rnd() * 30) | 0) }; renderBuilder(); };

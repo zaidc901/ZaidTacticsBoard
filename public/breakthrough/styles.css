@@ -405,3 +405,41 @@ dialog li b { font-family: var(--cond); text-transform: uppercase; letter-spacin
   .paper-mast b { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { .screen, .modal-card, .toast, .md-card { animation: none; } }
+
+/* ---------- online 1v1 ---------- */
+.online-box { margin-top: 18px; padding: 14px 16px 12px; background: var(--card); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); position: relative; }
+.online-box::before { content: 'New'; position: absolute; top: -12px; right: 12px; font: 400 16px var(--pen); color: #fff; background: var(--red); padding: 1px 9px; transform: rotate(3deg); }
+.online-box h3 { margin: 0 0 4px; font: 400 24px/1 var(--head); text-transform: uppercase; letter-spacing: .01em; }
+.online-box > p { margin: 0 0 10px; font-size: 14px; color: var(--ink2); }
+.on-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 10px; }
+.on-row .note { margin: 0; font-size: 13px; }
+.on-row .or { font: 400 16px var(--pen); color: var(--mute); }
+#on-code { width: 92px; padding: 10px 8px 9px; border: 2px solid var(--ink); border-radius: 2px; background: #fffaf0; font: 400 22px/1 var(--head); letter-spacing: .18em; text-align: center; text-transform: uppercase; color: var(--ink); }
+#on-code::placeholder { color: #c4baa3; }
+.on-saves { list-style: none; margin: 4px 0 0; padding: 0; border-top: var(--hair); }
+.on-saves li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: var(--hair); }
+.on-saves b { display: block; font: 600 14px var(--cond); text-transform: uppercase; letter-spacing: .06em; } .on-saves span { font-size: 13px; color: var(--ink2); }
+.panel.net { border-color: var(--green); } .panel.net h3 { color: var(--green); }
+.panel.net.wait { background: repeating-linear-gradient(-45deg, #f6f0e1 0 12px, #efe5cd 12px 24px); }
+.panel.net p { margin: 0 0 8px; }
+.ready { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ready span { font: 600 13px var(--cond); text-transform: uppercase; letter-spacing: .08em; padding: 4px 10px 3px; border: 2px solid var(--ink); background: var(--paper2); color: var(--mute); }
+.ready span.on { background: var(--green); color: #fff; }
+.ready span.on::before { content: '✓ '; }
+.ready em { font: 400 18px var(--pen); color: var(--red); font-style: normal; margin-left: 4px; }
+.vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin: 6px 0 12px; }
+.vs > em { font: 400 36px var(--pen); color: var(--red); font-style: normal; }
+.vs-col { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
+.vs-col b { font: 400 22px/1.05 var(--head); text-transform: uppercase; } .vs-col span { font-size: 13px; color: var(--ink2); }
+.vs-tbl td { text-align: center; font: 600 18px var(--cond); width: 38%; } .vs-tbl th { text-align: center; font: 500 12px var(--cond); text-transform: uppercase; letter-spacing: .1em; color: var(--ink2); }
+.code-big { margin: 4px 0 8px; font: 400 54px/1 var(--head); letter-spacing: .14em; color: var(--ink); }
+.fin { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: stretch; margin: 16px 0; }
+.fin > em { align-self: center; font: 400 40px var(--pen); color: var(--red); font-style: normal; }
+.fin-col { background: var(--card); border: 2px solid var(--ink); padding: 14px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.fin-col.win { box-shadow: 5px 5px 0 var(--mustard); border-color: var(--ink); }
+.fin-col.win::after { content: 'Winner'; font: 400 18px var(--pen); color: var(--red); transform: rotate(-4deg); }
+.fin-col small { font: 500 12px var(--cond); text-transform: uppercase; letter-spacing: .1em; color: var(--ink2); }
+.fin-col h3 { margin: 0; font: 400 26px/1 var(--head); text-transform: uppercase; }
+.fin-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; font-size: 14px; }
+.fin-col p { margin: 0; font-size: 13px; color: var(--ink2); }
+@media (max-width: 640px) { .fin { grid-template-columns: 1fr; } .fin > em { justify-self: center; } .code-big { font-size: 42px; } }
