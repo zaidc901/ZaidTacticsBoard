@@ -12,7 +12,7 @@ function simulateUnitedMatch(ev,team,formation,managerName,opponent,random=Math.
  const cult=squad.map(p=>(typeof CULT!=='undefined'&&CULT[p?.name])||null);
  const weights={GK:[0,trait==='Keeper test'?2.6:1.3],CB:[.1,1.2],RB:[.25,.9],LB:[.25,.9],DM:[.4,.9],CM:[.7,.5],AM:[1,.15],RM:[.9,.4],LM:[.9,.4],RW:[1,.1],LW:[1,.1],ST:[1.2,.05]};
  const line=side=>{let sum=0,n=0;slots.forEach((s,i)=>{let w=weights[s[0]][side];sum+=(ev.per[i]?.value||40)*w;n+=w});return sum/n};
- const rate=gap=>1.45/90*Math.exp(gap>0?.085*12*Math.tanh(gap/12):.085*gap);
+ const rate=gap=>1.05/90*Math.exp(gap>0?.075*12*Math.tanh(gap/12):.075*gap);
  const attack=line(0),defence=line(1),press=cult.reduce((n,c)=>n*(c?.press||1),1);
  let us=0,them=0,twoDown=false;const events=[],scorers=[],ourGoals=[];
  const emit=(minute,text,kind='',label=null)=>events.push({minute,text,kind,score:[us,them],...(label?{label}:{})});
