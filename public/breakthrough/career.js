@@ -51,18 +51,18 @@
     { id: 'film', name: 'Study opponents', icon: 'TAPE', text: 'Watch the next keeper\'s tendencies.', e: { mgr: 1, energy: -2 }, skill: 'comp' },
   ];
   const SHOP = [
-    { id: 'car1', cat: 'Cars', name: 'Used hatchback', price: 9000, perk: { morale: 0.3 }, note: 'Gets you to training.' },
-    { id: 'car2', cat: 'Cars', name: 'German saloon', price: 65000, perk: { morale: 0.6, fame: 0.05 }, note: 'Respectable.' },
-    { id: 'car3', cat: 'Cars', name: 'Italian supercar', price: 320000, perk: { morale: 1, fame: 0.15 }, note: 'Turns heads in the car park.' },
-    { id: 'car4', cat: 'Cars', name: 'Hypercar', price: 2400000, perk: { morale: 1.4, fame: 0.3 }, note: 'There are only 300 in the world.' },
-    { id: 'home1', cat: 'Homes', name: 'City flat', price: 240000, perk: { energy: 1 }, note: 'Your own place at last.' },
-    { id: 'home2', cat: 'Homes', name: 'Family house', price: 900000, perk: { energy: 2, morale: 0.5, rel: 0.5 }, note: 'Room for a family.' },
-    { id: 'home3', cat: 'Homes', name: 'Countryside mansion', price: 6500000, perk: { energy: 3, morale: 1, rel: 1 }, note: 'Gates, a lake and peace and quiet.' },
-    { id: 'chef', cat: 'Lifestyle', name: 'Personal chef', price: 120000, perk: { energy: 2 }, note: 'Better recovery every week.' },
-    { id: 'gym', cat: 'Lifestyle', name: 'Home gym', price: 80000, perk: { train: 0.12 }, note: '+12% from training.' },
-    { id: 'watch', cat: 'Lifestyle', name: 'Swiss watch', price: 45000, perk: { fame: 0.08 }, note: 'Noticed by the press.' },
-    { id: 'dog', cat: 'Lifestyle', name: 'A dog', price: 1500, perk: { morale: 0.8 }, note: 'Always happy to see you.' },
-    { id: 'jet', cat: 'Lifestyle', name: 'Private jet', price: 18000000, perk: { energy: 2, fame: 0.4 }, note: 'Away days in comfort.' },
+    { id: 'car1', run: 25, cat: 'Cars', name: 'Used hatchback', price: 9000, perk: { morale: 0.3 }, note: 'Gets you to training.' },
+    { id: 'car2', run: 150, cat: 'Cars', name: 'German saloon', price: 65000, perk: { morale: 0.6, fame: 0.05 }, note: 'Respectable.' },
+    { id: 'car3', run: 900, cat: 'Cars', name: 'Italian supercar', price: 320000, perk: { morale: 1, fame: 0.15 }, note: 'Turns heads in the car park.' },
+    { id: 'car4', run: 5000, cat: 'Cars', name: 'Hypercar', price: 2400000, perk: { morale: 1.4, fame: 0.3 }, note: 'There are only 300 in the world.' },
+    { id: 'home1', run: 150, cat: 'Homes', name: 'City flat', price: 240000, perk: { energy: 1 }, note: 'Your own place at last.' },
+    { id: 'home2', run: 600, cat: 'Homes', name: 'Family house', price: 900000, perk: { energy: 2, morale: 0.5, rel: 0.5 }, note: 'Room for a family.' },
+    { id: 'home3', run: 4000, cat: 'Homes', name: 'Countryside mansion', price: 6500000, perk: { energy: 3, morale: 1, rel: 1 }, note: 'Gates, a lake and peace and quiet.' },
+    { id: 'chef', run: 1500, cat: 'Lifestyle', name: 'Personal chef', price: 10000, perk: { energy: 2 }, note: 'Better recovery every week.' },
+    { id: 'gym', run: 40, cat: 'Lifestyle', name: 'Home gym', price: 80000, perk: { train: 0.12 }, note: '+12% from training.' },
+    { id: 'watch', run: 0, cat: 'Lifestyle', name: 'Swiss watch', price: 45000, perk: { fame: 0.08 }, note: 'Noticed by the press.' },
+    { id: 'dog', run: 30, cat: 'Lifestyle', name: 'A dog', price: 1500, perk: { morale: 0.8 }, note: 'Always happy to see you.' },
+    { id: 'jet', run: 30000, cat: 'Lifestyle', name: 'Private jet', price: 18000000, perk: { energy: 2, fame: 0.4 }, note: 'Away days in comfort.' },
   ];
   const PARTNERS = ['Ellie', 'Sophie', 'Amira', 'Chloe', 'Maya', 'Jess', 'Lara', 'Nadia', 'Isla', 'Zara', 'Grace', 'Leila'];
   const FIRST = ['Leo', 'Mason', 'Kai', 'Theo', 'Rafa', 'Nico', 'Jude', 'Ollie', 'Mateo', 'Luca', 'Ruben', 'Zaid', 'Omar', 'Elijah', 'Finn', 'Isaac', 'Alfie', 'Dani', 'Tomas', 'Yusuf', 'Ade', 'Callum', 'Jamal', 'Sami'];
@@ -158,7 +158,48 @@
       b: { label: 'Decline', outs: [{ p: 1, e: {}, t: 'No change' }] } },
     { id: 'charitymatch', from: 'Your agent', when: (s) => s.fame >= 30, title: 'Celebrity charity match', text: 'A charity match at a big stadium with celebrities and old legends. It\'s on your day off.',
       a: { label: 'Play in it', outs: [{ p: 0.85, e: { fame: 5, energy: -10 }, t: 'You score a worldie on live TV' }, { p: 0.15, e: { inj: 3 }, t: 'A celebrity takes you out: 3 weeks out' }] },
-      b: { label: 'Rest instead', outs: [{ p: 1, e: { energy: 8 }, t: 'Fresh' }] } },
+      b: { label: 'Rest instead', outs: [{ p: 1, e: { energy: 8 }, t: 'Fresh' }] } },    { id: 'boots', from: 'The kit man', title: 'Your boots have gone missing', text: 'Two hours to kick-off and your boots aren\'t in the skip. The kit man swears he packed them.',
+      a: { label: 'Borrow a pair half a size small', outs: [{ p: 0.6, e: { morale: -2 }, t: 'Blisters, but you get through it' }, { p: 0.4, e: { morale: 4 }, t: 'You play a blinder in them. Lucky boots now' }] },
+      b: { label: 'Send a runner to the shop', outs: [{ p: 1, e: { money: -250, mgr: -1 }, t: 'New boots, stiff as cardboard' }] } },
+    { id: 'school', from: 'Your old school', title: 'Prize-giving at your old school', text: 'Your old PE teacher wants you to hand out the sports day medals on Friday.',
+      a: { label: 'Go along', outs: [{ p: 1, e: { fame: 2, morale: 5, energy: -4 }, t: 'Your PE teacher tells everyone he always knew' }] },
+      b: { label: 'Send a signed shirt', outs: [{ p: 1, e: { morale: 1 }, t: 'It goes in the trophy cabinet' }] } },
+    { id: 'fiveaside', from: 'Mates from home', title: 'Sunday five-a-side?', text: 'The lads from home are a man short for five-a-side on the astro. Just like old times.',
+      a: { label: 'Lace up', outs: [{ p: 0.8, e: { morale: 7 }, t: 'Nutmegged your best mate. Still talking about it' }, { p: 0.2, e: { inj: 2, mgr: -6 }, t: 'Turned your ankle on the astro. The physio is not impressed' }] },
+      b: { label: 'Can\'t risk it', outs: [{ p: 1, e: { morale: -2 }, t: '"Too good for us now?"' }] } },
+    { id: 'phonein', from: 'Local radio', title: 'Slated on the phone-in', text: 'A caller on the local football phone-in says you\'re "not fit to lace the boots" of the old number nine.',
+      a: { label: 'Ring in yourself', outs: [{ p: 0.5, e: { fame: 4, morale: 4 }, t: 'Live on air, you win the whole city over' }, { p: 0.5, e: { mgr: -4, fame: -2 }, t: 'It turns into a row. The club are not happy' }] },
+      b: { label: 'Turn the radio off', outs: [{ p: 1, e: { morale: 1 }, t: 'Out of sight, out of mind' }] } },
+    { id: 'tight', from: 'The physio', title: 'A tight hamstring', text: 'The physio thinks your hamstring is tight. He wants you to sit out training today.',
+      a: { label: 'Listen to him', outs: [{ p: 1, e: { energy: 12, mgr: -2 }, t: 'Fresh legs, but the gaffer noticed' }] },
+      b: { label: 'Push through it', outs: [{ p: 0.7, e: { mgr: 3, skill: { pace: 0.4 } }, t: 'No problem. Good session' }, { p: 0.3, e: { inj: 3 }, t: 'It goes. Three weeks out' }] } },
+    { id: 'carpark', from: 'Training ground', title: 'Kids in the car park', text: 'A dozen kids have waited in the rain by the gates with shirts to sign. You\'re already late for the dentist.',
+      a: { label: 'Sign every one', outs: [{ p: 1, e: { fame: 2, morale: 3, energy: -2 }, t: 'Someone filmed it. Lovely clip' }] },
+      b: { label: 'Wave and drive off', outs: [{ p: 1, e: { fame: -2 }, t: 'A dad puts it on social media' }] } },
+    { id: 'halftime', from: 'The manager', when: (s) => s.role !== 'youth', title: 'Hooked at half-time', text: 'The gaffer took you off at half-time and told the press you "went missing".',
+      a: { label: 'Have it out with him', outs: [{ p: 0.5, e: { mgr: 6 }, t: 'Cleared the air. He respects that' }, { p: 0.5, e: { mgr: -10, morale: -4 }, t: 'Shouting match. You\'re training with the kids' }] },
+      b: { label: 'Say nothing, train harder', outs: [{ p: 1, e: { mgr: 3, skill: { comp: 0.6 } }, t: 'You let your football answer him' }] } },
+    { id: 'snow', from: 'Your car', title: 'Stuck in the snow', text: 'Your car is stuck in snow two miles from the training ground. Training starts in forty minutes.',
+      a: { label: 'Run the rest of the way', outs: [{ p: 1, e: { energy: -8, mgr: 4 }, t: 'You arrive red-faced but on time' }] },
+      b: { label: 'Ring in late', outs: [{ p: 1, e: { mgr: -4, money: -500 }, t: 'Fined by the captain\'s kitty' }] } },
+    { id: 'tattoo', from: 'Squad group chat', title: 'The club crest tattoo', text: 'The lads have dared you to get the club crest tattooed if you score this weekend. You scored.',
+      a: { label: 'A promise is a promise', outs: [{ p: 0.7, e: { fame: 3, morale: 4 }, t: 'The fans love it' }, { p: 0.3, e: { morale: -3 }, t: 'It looks more like a teapot' }] },
+      b: { label: 'Bottle it', outs: [{ p: 1, e: { morale: -1 }, t: 'You\'ll never hear the end of it' }] } },
+    { id: 'nan', from: 'Mum', title: 'Nan\'s 90th', text: 'It\'s your nan\'s 90th on Saturday night. It\'s a three-hour drive and you\'ve got a game Sunday.',
+      a: { label: 'Drive up for it', outs: [{ p: 1, e: { morale: 9, energy: -8, mgr: -1 }, t: 'She cried. So did you' }] },
+      b: { label: 'Flowers and a video call', outs: [{ p: 1, e: { money: -150, morale: -2 }, t: 'She says she understands' }] } },
+    { id: 'brother', from: 'Your little brother', when: (s) => s.money >= 8000, title: 'Released by his academy', text: 'Your little brother has been let go by his academy. He wants to try trials abroad but can\'t afford it.',
+      a: { label: 'Pay for the trials (£6k)', outs: [{ p: 0.4, e: { money: -6000, morale: 10 }, t: 'He gets a contract in Belgium!' }, { p: 0.6, e: { money: -6000, morale: 3 }, t: 'No luck, but he\'s grateful' }] },
+      b: { label: 'Tell him to keep going', outs: [{ p: 1, e: { morale: -2 }, t: 'He goes quiet for a while' }] } },
+    { id: 'away', from: 'Supporters\' club', title: 'Away fans in the snow', text: '200 fans travelled five hours to watch you lose. They\'re still singing by the coaches.',
+      a: { label: 'Go over and thank them', outs: [{ p: 1, e: { fame: 2, morale: 4 }, t: 'They sing your name all the way home' }] },
+      b: { label: 'Head straight for the bus', outs: [{ p: 1, e: { fame: -1 }, t: 'Nobody notices. Probably' }] } },
+    { id: 'derbyticket', from: 'Your cousin', title: 'Tickets for the whole family', text: 'Your cousin wants twelve tickets for Saturday. "You can get them free, can\'t you?" You can\'t.',
+      a: { label: 'Pay for all twelve', outs: [{ p: 1, e: { money: -600, morale: 3 }, t: 'The whole family in the stand' }] },
+      b: { label: 'Two tickets, that\'s it', outs: [{ p: 1, e: { morale: -1 }, t: 'Family WhatsApp goes frosty' }] } },
+    { id: 'pundit', from: 'TV company', when: (s) => s.fame >= 25 && s.injury > 0, title: 'Sofa for the night?', text: 'You\'re injured, so the telly want you as a studio guest for the big match.',
+      a: { label: 'Do it', outs: [{ p: 0.7, e: { fame: 4, money: 2000 }, t: 'Sharp, funny and smart. They want you back' }, { p: 0.3, e: { fame: -2 }, t: 'You froze on live TV' }] },
+      b: { label: 'Rehab comes first', outs: [{ p: 1, e: { mgr: 2 }, t: 'The physio approves' }] } },
   ];
 
   // ---------------- state ----------------
@@ -183,7 +224,28 @@
   const ovrOf = (p) => { const w = POS[p.pos].w; return Object.keys(w).reduce((a, k) => a + p.skills[k] * w[k], 0); };
   const ovr = () => Math.round(ovrOf(S.p));
   function roleFor(o, q) { const d = o - q; return d >= 1 ? 'starter' : d >= -5 ? 'rotation' : d >= -10 ? 'bench' : 'youth'; }
-  function wageFor(o, q) { return Math.max(250, Math.round(450 * Math.pow(1.125, o - 50) * (0.5 + q / 100) / 50) * 50); }
+  // What a regular starter earns a week (before tax) at a club of quality q, roughly English football in the late 2020s:
+  // League Two about £1k, League One £2k, Championship £9k, a mid-table top-flight side £55k, the elite up to £250k.
+  const WAGE_Q = [[35, 500], [41, 1000], [47, 2200], [53, 4500], [59, 9000], [66, 22000], [75, 55000], [83, 100000], [91, 180000], [96, 250000]];
+  function clubWage(q) {
+    if (q <= WAGE_Q[0][0]) return WAGE_Q[0][1];
+    for (let i = 1; i < WAGE_Q.length; i++) if (q <= WAGE_Q[i][0]) { const [a, x] = WAGE_Q[i - 1], [b, y] = WAGE_Q[i]; return Math.exp(Math.log(x) + (Math.log(y) - Math.log(x)) * (q - a) / (b - a)); }
+    return WAGE_Q[WAGE_Q.length - 1][1];
+  }
+  // Under-18s are on a scholarship. After that you're paid by the club's level and where you sit in its squad.
+  function wageFor(o, q, age = S ? S.p.age : 18) {
+    if (age < 18) return Math.round((80 + q * 2.5) / 10) * 10;
+    const young = age <= 18 ? 0.45 : age === 19 ? 0.6 : age === 20 ? 0.75 : age === 21 ? 0.9 : 1; // first pro deals are small
+    return Math.max(400, Math.round(clubWage(q) * Math.pow(1.09, clamp(o - q, -30, 10)) * young / 50) * 50);
+  }
+  // A week's money: wage and sponsors, less tax, the agent's cut, rent until you own a home, and running costs.
+  function weekly() {
+    const spons = S.sponsors.reduce((a, sp) => a + sponsorPay(sp), 0), gross = S.contract.wage + spons;
+    const tax = Math.round(Math.max(0, gross - 240) * 0.45), agent = S.flags.agent ? Math.round(gross * 0.05) : 0;
+    const home = S.owned.some((id) => id.startsWith('home')), rent = home || S.p.age < 18 ? 0 : Math.round(clamp(S.contract.wage * 0.08, 120, 4000) / 10) * 10;
+    const run = S.owned.reduce((a, id) => a + ((SHOP.find((x) => x.id === id) || {}).run || 0), 0);
+    return { wage: S.contract.wage, spons, gross, tax, agent, rent, run, net: gross - tax - agent - rent - run };
+  }
   const owned = (id) => S.owned.includes(id);
   const perk = (k) => S.owned.reduce((a, id) => a + ((SHOP.find((x) => x.id === id) || {}).perk?.[k] || 0), 0);
 
@@ -199,23 +261,93 @@
 
   // A portrait for menus, drawn to match the in-game players
   let avatarN = 0;
-  function avatar(look, kit, num, size = 120) {
-    const skin = look.skin, hair = look.hair, sd = shadeHex(skin, -0.2), k = kit || { shirt: '#c6ff3d', trim: '#0b1220' }, u = 'av' + (avatarN++);
-    return `<svg class="avatar" viewBox="0 0 120 130" width="${size}" height="${size * 1.08}" aria-hidden="true">
-      <defs><linearGradient id="${u}s" x1="0" x2="1"><stop offset="0" stop-color="${shadeHex(k.shirt, 0.12)}"/><stop offset=".5" stop-color="${k.shirt}"/><stop offset="1" stop-color="${shadeHex(k.shirt, -0.35)}"/></linearGradient>
-      <linearGradient id="${u}f" x1="0" x2="1"><stop offset="0" stop-color="${shadeHex(skin, 0.1)}"/><stop offset=".55" stop-color="${skin}"/><stop offset="1" stop-color="${sd}"/></linearGradient></defs>
-      <path d="M14 130c2-26 16-36 46-38 30 2 44 12 46 38z" fill="url(#${u}s)"/>
-      <path d="M46 92l14 14 14-14" fill="none" stroke="${k.trim}" stroke-width="5"/>
-      <text x="60" y="124" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="14" fill="${k.trim}">${esc(num ?? '')}</text>
-      <rect x="51" y="74" width="18" height="18" fill="${sd}"/>
-      <ellipse cx="60" cy="52" rx="22" ry="27" fill="url(#${u}f)"/>
-      <ellipse cx="38" cy="54" rx="4" ry="7" fill="${sd}"/><ellipse cx="82" cy="54" rx="4" ry="7" fill="${sd}"/>
-      <path d="M37 48c-2-20 10-28 23-28s26 8 23 28c-4-9-12-13-23-13s-19 4-23 13z" fill="${hair}"/>
-      <rect x="47" y="47" width="9" height="2.6" fill="rgba(30,20,15,.85)"/><rect x="64" y="47" width="9" height="2.6" fill="rgba(30,20,15,.85)"/>
-      <ellipse cx="51.5" cy="53" rx="2.4" ry="1.7" fill="#1c140f"/><ellipse cx="68.5" cy="53" rx="2.4" ry="1.7" fill="#1c140f"/>
-      <path d="M60 54l3 9h-5z" fill="rgba(80,40,25,.35)"/><path d="M53 68q7 3 14 0" stroke="rgba(90,40,30,.7)" stroke-width="1.6" fill="none"/>
+  // Simple flag layouts, drawn on a 12 x 8 grid so they come out chunky and low-res behind the portrait.
+  const FLAGS = {
+    ENG: ['cross', '#f4f1ea', '#c8202f'], SCO: ['saltire', '#1d4f9c', '#f4f1ea'], WAL: ['h2', '#f4f1ea', '#1f8a3b', '#c8202f'], IRL: ['v3', '#1f8a3b', '#f4f1ea', '#e8822a'],
+    FRA: ['v3', '#1e3a8a', '#f4f1ea', '#c8202f'], ITA: ['v3', '#1f8a3b', '#f4f1ea', '#c8202f'], BEL: ['v3', '#15110b', '#f2c21b', '#c8202f'], MEX: ['v3', '#1f6b3b', '#f4f1ea', '#c8202f'],
+    NGA: ['v3', '#1f8a3b', '#f4f1ea', '#1f8a3b'], CAN: ['v3', '#c8202f', '#f4f1ea', '#c8202f', 'leaf'], ESP: ['h3w', '#c60b1e', '#f2c21b', '#c60b1e'], GER: ['h3', '#15110b', '#c8202f', '#f2c21b'],
+    NED: ['h3', '#ae1c28', '#f4f1ea', '#21468b'], CRO: ['h3', '#c8202f', '#f4f1ea', '#1e3a8a'], COL: ['h3w', '#f2c21b', '#1e3a8a', '#c8202f'], IRQ: ['h3', '#c8202f', '#f4f1ea', '#15110b'],
+    POL: ['h2', '#f4f1ea', '#c8202f'], ARG: ['h3', '#75aadb', '#f4f1ea', '#75aadb', 'sun'], URU: ['stripes', '#f4f1ea', '#5aa3d8'], USA: ['stripes', '#f4f1ea', '#c8202f', 'canton'],
+    DEN: ['nordic', '#c8202f', '#f4f1ea'], SWE: ['nordic', '#1d5aa6', '#f2c21b'], SUI: ['swiss', '#c8202f', '#f4f1ea'], TUR: ['disc', '#c8202f', '#f4f1ea'], JPN: ['disc', '#f4f1ea', '#c8202f'],
+    KOR: ['disc', '#f4f1ea', '#c8202f'], BRA: ['diamond', '#1f8a3b', '#f2c21b', '#1e3a8a'], POR: ['v2', '#1f6b3b', '#c8202f'], SEN: ['v3', '#1f8a3b', '#f2c21b', '#c8202f'], MAR: ['disc', '#c1272d', '#1f6b3b'],
+  };
+  function flagCell(f, x, y) {
+    const [t, a, b, c] = f, cx = x - 5.5, cy = y - 3.5;
+    if (t === 'cross') return Math.abs(cx) < 1 || Math.abs(cy) < 1 ? b : a;
+    if (t === 'nordic') return Math.abs(x - 3.5) < 1 || Math.abs(cy) < 1 ? b : a;
+    if (t === 'saltire') return Math.abs(cx * 0.66 - cy) < 0.9 || Math.abs(cx * 0.66 + cy) < 0.9 ? b : a;
+    if (t === 'swiss') return (Math.abs(cx) < 0.9 && Math.abs(cy) < 2.6) || (Math.abs(cy) < 0.9 && Math.abs(cx) < 2.6) ? b : a;
+    if (t === 'disc') return cx * cx + cy * cy < 7 ? b : a;
+    if (t === 'diamond') return cx * cx + cy * cy < 3.5 ? c : Math.abs(cx) / 6 + Math.abs(cy) / 4 < 0.95 ? b : a;
+    if (t === 'v3') return f[4] === 'leaf' && Math.abs(cx) < 1.2 && Math.abs(cy) < 1.5 ? a : x < 4 ? a : x < 8 ? b : c;
+    if (t === 'v2') return x < 5 ? a : b;
+    if (t === 'h2') return c && x < 12 && Math.abs(cx) < 2 && Math.abs(cy) < 1.5 ? c : y < 4 ? a : b;
+    if (t === 'h3w') return y < 2 || y > 5 ? a : b;
+    if (t === 'h3') return f[4] === 'sun' && Math.abs(cx) < 1 && Math.abs(cy) < 1 ? '#f2c21b' : y < 3 ? a : y < 5 ? b : c;
+    if (t === 'stripes') return f[3] === 'canton' && x < 5 && y < 4 ? '#1e3a8a' : y % 2 ? b : a;
+    return a;
+  }
+  // The national flag behind the portrait: blocky, faded and speckled like a photocopied sticker.
+  function flagBack(code, u) {
+    const f = FLAGS[code] || (NAT_KIT[code] ? ['v2', NAT_KIT[code][0], NAT_KIT[code][1]] : null);
+    if (!f) return '';
+    let cells = '', h = hashStr(code);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 12; x++) {
+      h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+      cells += `<rect x="${x * 10}" y="${y * 10}" width="10.4" height="10.4" fill="${shadeHex(flagCell(f, x, y), ((h % 100) / 100 - 0.5) * 0.18)}"/>`;
+    }
+    return `<g transform="translate(0 14) scale(1 1.2)" opacity=".62">${cells}</g><rect width="120" height="130" fill="#e9dfc4" opacity=".28"/><rect width="120" height="130" fill="url(#${u}d)"/><rect width="120" height="130" fill="url(#${u}v)"/>`;
+  }
+  // A sticker-album portrait in the same inked cartoon style as the cutscenes: thick outlines, flat colour, one shade.
+  // The haircut comes from the look (or a hash of it), and age adds stubble, a fuller face and grey at the temples.
+  function avatar(look, kit, num, size = 120, age = S && S.p && look === S.p.look ? S.p.age : 18, nat = S && S.p && look === S.p.look ? S.p.nat : look.nat) {
+    const INK = '#15110b', skin = look.skin || '#d7a27c', k = kit || { shirt: '#c8202f', trim: '#f2f2ee' }, u = 'av' + (avatarN++);
+    const sd = shadeHex(skin, -0.22), hl = shadeHex(skin, 0.12);
+    const style = look.style ?? hashStr((look.skin || '') + (look.hair || '') + (num ?? '')) % 6;
+    const grey = age >= 33 ? Math.min(0.6, (age - 32) * 0.1) : 0;
+    const hair = grey ? mixHex(look.hair || '#2b2018', '#a7a29a', grey) : (look.hair || '#2b2018'), hd = shadeHex(hair, -0.3);
+    const jaw = age >= 24 ? 2 : 0, stub = age >= 21 && style % 2 === 0;
+    const hairs = [
+      // short crop
+      `<path d="M36 50 C33 26 46 16 60 16 C75 16 88 26 84 50 C82 40 77 33 70 31 C62 35 50 35 42 32 C39 36 37 42 36 50z" fill="${hair}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`,
+      // skin fade with a flat top
+      `<path d="M37 46 C36 30 44 19 60 19 C76 19 84 30 83 46 C80 37 74 34 60 34 C47 34 40 37 37 46z" fill="${hair}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M38 46 C38 52 39 56 40 58 M82 46 C82 52 81 56 80 58" stroke="${hair}" stroke-width="3" opacity=".55"/>`,
+      // curls
+      `<g fill="${hair}" stroke="${INK}" stroke-width="2.6">${[[40, 38, 9], [48, 27, 10], [60, 23, 11], [72, 27, 10], [80, 38, 9], [54, 31, 9], [67, 31, 9]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g><path d="M40 42 C48 36 72 36 80 42" stroke="${hair}" stroke-width="8"/>`,
+      // floppy fringe
+      `<path d="M35 52 C30 24 48 14 62 15 C78 16 90 28 85 50 C82 42 80 38 76 36 C70 42 56 44 44 40 C40 44 37 48 35 52z" fill="${hair}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M50 22 C58 30 68 32 78 30" stroke="${hd}" stroke-width="2" fill="none"/>`,
+      // shaved
+      `<path d="M37 46 C36 28 46 20 60 20 C74 20 84 28 83 46 C80 38 72 33 60 33 C48 33 40 38 37 46z" fill="${hair}" opacity=".55" stroke="${INK}" stroke-width="2.5"/>`,
+      // swept quiff
+      `<path d="M36 50 C33 30 40 14 62 12 C80 12 92 22 84 48 C82 38 78 32 72 30 C60 32 48 30 40 36 C38 40 37 45 36 50z" fill="${hair}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M44 24 C54 16 70 14 82 22" stroke="${shadeHex(hair, 0.25)}" stroke-width="2.5" fill="none"/>`,
+    ];
+    return `<svg class="avatar" viewBox="6 8 108 117" width="${size}" height="${size * 1.08}" aria-hidden="true">
+      <defs><radialGradient id="${u}b" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#efe7d2"/><stop offset="1" stop-color="#c9bd9e"/></radialGradient>
+      <pattern id="${u}d" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#2a2216" opacity=".22"/></pattern>
+      <radialGradient id="${u}v" cx=".5" cy=".42" r=".72"><stop offset=".55" stop-color="#15110b" stop-opacity="0"/><stop offset="1" stop-color="#15110b" stop-opacity=".45"/></radialGradient></defs>
+      <rect width="120" height="130" fill="url(#${u}b)"/>${nat ? flagBack(nat, u) : `<rect width="120" height="130" fill="url(#${u}d)"/><path d="M0 104 L120 84 L120 130 L0 130z" fill="${k.shirt}" opacity=".22"/>`}
+      <path d="M10 131 C11 106 26 96 60 94 C94 96 109 106 110 131z" fill="${k.shirt}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M84 98 C100 103 108 112 110 131 L88 131z" fill="${INK}" opacity=".18"/>
+      <path d="M28 104 L36 131 M92 104 L84 131" stroke="${k.trim}" stroke-width="4" opacity=".9"/>
+      <path d="M48 95 L60 110 L72 95" fill="${skin}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M46 94 L60 111 L74 94" fill="none" stroke="${k.trim}" stroke-width="4.5"/><path d="M44 93 L60 113 L76 93" fill="none" stroke="${INK}" stroke-width="1.6"/>
+      <path d="M80 110 h12 v6 c0 6 -4 9 -6 10 c-2 -1 -6 -4 -6 -10z" fill="${k.trim}" stroke="${INK}" stroke-width="1.8"/><text x="86" y="120" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="6.5" fill="${k.shirt}">${esc(String(num ?? '').slice(0, 2))}</text>
+      <path d="M50 70 L50 96 C56 100 64 100 70 96 L70 70z" fill="${sd}" stroke="${INK}" stroke-width="2.5"/>
+      <circle cx="36" cy="55" r="6.5" fill="${skin}" stroke="${INK}" stroke-width="2.5"/><circle cx="84" cy="55" r="6.5" fill="${skin}" stroke="${INK}" stroke-width="2.5"/>
+      <path d="M37 50 C36 28 46 19 60 19 C74 19 84 28 83 50 C83 ${66 + jaw} 76 ${80 + jaw} 60 ${82 + jaw} C44 ${80 + jaw} 37 ${66 + jaw} 37 50z" fill="${skin}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M72 24 C80 30 84 40 83 50 C83 ${66 + jaw} 76 ${80 + jaw} 62 ${82 + jaw} C72 ${74 + jaw} 78 62 76 44z" fill="${sd}" opacity=".55"/>
+      <ellipse cx="47" cy="40" rx="6" ry="3" fill="${hl}" opacity=".6"/>
+      ${stub ? `<path d="M41 64 C44 ${78 + jaw} 52 ${82 + jaw} 60 ${82 + jaw} C68 ${82 + jaw} 76 ${78 + jaw} 79 64 C72 72 48 72 41 64z" fill="${INK}" opacity=".13"/>` : ''}
+      ${hairs[style]}
+      <path d="M44 ${45 - (style === 3 ? 0 : 1)} L55 43.5 M65 43.5 L76 ${45 - (style === 3 ? 0 : 1)}" stroke="${grey ? hair : INK}" stroke-width="3.2" stroke-linecap="round"/>
+      <ellipse cx="50" cy="51.5" rx="4.2" ry="3.1" fill="#fbf7ee" stroke="${INK}" stroke-width="1.6"/><ellipse cx="70" cy="51.5" rx="4.2" ry="3.1" fill="#fbf7ee" stroke="${INK}" stroke-width="1.6"/>
+      <circle cx="51" cy="52" r="1.9" fill="${INK}"/><circle cx="71" cy="52" r="1.9" fill="${INK}"/>
+      <path d="M60 52 C59 58 57 61 57 63 C58 65 62 65 64 63.5" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>
+      <path d="M52 71 C56 74 64 74 68 71" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>
+      ${age >= 30 ? `<path d="M41 47 l3 2 M79 47 l-3 2 M54 77 C57 78 63 78 66 77" stroke="${INK}" stroke-width="1.2" opacity=".5"/>` : ''}
     </svg>`;
   }
+  function mixHex(a, b, t) { const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16); const m = (s) => Math.round(((x >> s) & 255) * (1 - t) + ((y >> s) & 255) * t); return '#' + ((m(16) << 16) | (m(8) << 8) | m(0)).toString(16).padStart(6, '0'); }
   function shadeHex(hex, amt) { const n = parseInt(hex.slice(1), 16); const f = (c) => clamp(Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt), 0, 255); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
 
   // ---------------- screens ----------------
@@ -268,7 +400,7 @@
   }
   function preview() {
     const kit = natKitOf(B.nat);
-    $('#create-card').innerHTML = `<div class="pcard"><div class="pc-top"><b class="pc-ovr">??</b><span>${B.pos}</span>${flag(B.nat, 26)}</div>${avatar({ skin: B.skin, hair: B.hair }, kit, B.num, 150)}<h3>${esc(B.first)} <em>${esc(B.last)}</em></h3><p class="note">Age 16 · ${esc(nation(B.nat).name)} · ${POS[B.pos].name}</p><p class="scout">Scouts say: <b>${B.scout ||= pick(['raw but exciting', 'a natural finisher', 'one to watch', 'quick feet, quicker mind'])}</b></p></div>`;
+    $('#create-card').innerHTML = `<div class="pcard"><div class="pc-top"><b class="pc-ovr">??</b><span>${B.pos}</span></div>${avatar({ skin: B.skin, hair: B.hair, style: B.style ??= (rnd() * 6) | 0, nat: B.nat }, kit, B.num, 150, 16)}<h3>${esc(B.first)} <em>${esc(B.last)}</em></h3><p class="note">Age 16 · ${esc(nation(B.nat).name)} · ${POS[B.pos].name}</p><p class="scout">Scouts say: <b>${B.scout ||= pick(['raw but exciting', 'a natural finisher', 'one to watch', 'quick feet, quicker mind'])}</b></p></div>`;
   }
   function academies() {
     const tops = D.CLUBS.filter((c) => D.LEAGUES[c.league].top);
@@ -289,7 +421,7 @@
   function newCareer(c) {
     const base = 47 + rnd() * 5, sk = {};
     for (const k of Object.keys(SKILLS)) sk[k] = clamp(base + gauss() * 4 + (POS[B.pos].w[k] > 0.2 ? 3 : 0), 38, 62);
-    const p = { first: B.first, last: B.last, nat: B.nat, pos: B.pos, num: B.num, look: { skin: B.skin, hair: B.hair, boots: B.boots }, age: 16, skills: sk, pot: clamp(Math.round(74 + gauss() * 7 + rnd() * 6), 66, 96) };
+    const p = { first: B.first, last: B.last, nat: B.nat, pos: B.pos, num: B.num, look: { skin: B.skin, hair: B.hair, boots: B.boots, style: B.style ?? ((rnd() * 6) | 0) }, age: 16, skills: sk, pot: clamp(Math.round(74 + gauss() * 7 + rnd() * 6), 66, 96) };
     S = {
       v: 2, p, club: c.id, pace: prefs.pace, year: START_YEAR, money: 1500, energy: 85, morale: 65, mgr: 50, fame: 2, rel: null, owned: [], sponsors: [], flags: {}, injury: 0,
       contract: { years: 3, wage: 0 }, role: 'youth', leagues: {}, q: {}, inbox: [], log: [], plan: { train: 'finish', eve: 'home' }, form: [],
@@ -437,7 +569,7 @@
       else if (k === 'inj') S.injury = Math.max(S.injury, v);
       else if (k === 'flag') { S.flags[v] = true; if (v === 'captain') scene('captain', 'Club captain', 'The armband goes on in the dressing room. The lads bang on the lockers.'); }
       else if (k === 'boots') S.p.look.boots = pick(['#facc15', '#22d3ee', '#f472b6', '#a3e635']);
-      else if (k === 'sponsor') { S.sponsors.push(v); scene('sponsor', S.flags.boots ? 'A new boot deal' : 'Your first boot deal', 'Your name stitched on the tongue. The photographer wants one more.'); S.flags.boots = true; }
+      else if (k === 'sponsor') { S.sponsors = S.sponsors.filter((x) => x.id !== v.id); S.sponsors.push(v); scene('sponsor', S.flags.boots ? 'A new boot deal' : 'Your first boot deal', 'Your name stitched on the tongue. The photographer wants one more.'); S.flags.boots = true; }
       else if (k === 'pre') S.preAgree = v;
       else if (k === 'partner') { S.rel = { name: pick(PARTNERS), lvl: 55, stage: 'dating', weeks: 0 }; scene('partner', `You met ${S.rel.name}`, 'One drink turned into talking until the lights came on.', { venue: pick(['PALACE', 'RIALTO', 'ROXY', 'EMPIRE']) }); }
       else if (k === 'engage' && S.rel) S.rel.stage = 'engaged';
@@ -445,20 +577,23 @@
     }
     return out;
   }
-  function sponsorPay(sp) { return Math.round((sp.weekly === 'fame2' ? 900 : 300) * (1 + S.fame / 8) / 50) * 50; }
+  // Deals follow fame steeply: a few hundred a week for an unknown, tens of thousands for a household name.
+  function sponsorPay(sp) { return Math.max(100, Math.round(Math.pow(S.fame / 100, 2.2) * 60000 * (sp.weekly === 'fame2' ? 0.6 : 1) / 50) * 50); }
   function msg(from, title, text, ev, dyn) { S.inbox.unshift({ id: Date.now() + rnd(), from, title, text, ev: ev || null, dyn: dyn || null, read: false, wk: S.season ? S.season.r : 0, yr: S.year }); if (S.inbox.length > 60) S.inbox.pop(); }
-  function newMessages() {
-    if (rnd() < 0.45) {
-      const pool = INBOX.filter((m) => (!m.when || m.when(S)) && !S.inbox.slice(0, 12).some((x) => x.ev === m.id));
-      if (pool.length) { const m = pick(pool); msg(m.from, m.title, m.text, m.id); }
-    }
+  // Something always lands on your phone each month: one decision for sure, sometimes two.
+  function newMessages(chance = 1) {
+    if (rnd() > chance) return;
+    const ok = INBOX.filter((m) => !m.when || m.when(S)), recent = new Set(S.inbox.slice(0, 24).map((x) => x.ev));
+    const pool = ok.filter((m) => !recent.has(m.id));
+    const m = pick(pool.length ? pool : ok.filter((x) => !S.inbox.slice(0, 3).some((y) => y.ev === x.id)));
+    if (m) msg(m.from, m.title, m.text, m.id);
   }
   const pending = () => S.inbox.filter((m) => m.ev && !m.answered);
 
   function trainGain(skill, mult = 1) {
     const age = S.p.age, aF = age <= 19 ? 1.3 : age <= 22 ? 1.1 : age <= 26 ? 0.8 : age <= 30 ? 0.5 : 0.3;
     const pF = ovr() < S.p.pot ? 1 : 0.15, coach = 0.65 + myClub().q / 220, eF = S.energy > 30 ? 1 : 0.5;
-    const g = 0.2 * mult * aF * pF * coach * eF * (1 + perk('train'));
+    const g = 0.14 * mult * aF * pF * coach * eF * (1 + perk('train'));
     S.p.skills[skill] = clamp(S.p.skills[skill] + g, 20, 99);
     return g;
   }
@@ -512,7 +647,7 @@
     else {
       applyEffects(scaleFx(ev.e, k / 2));
       if (ev.skill) rep.gains[ev.skill] = (rep.gains[ev.skill] || 0) + trainGain(ev.skill, k / 4);
-      if (ev.pay) S.money += Math.round((200 + S.fame * 60) * k / 2);
+      if (ev.pay) S.money += Math.round((100 + S.fame * S.fame * 4) * k / 2 * 0.55);
       if (ev.risk) {
         const r = rnd();
         if (r < 0.15) { applyEffects({ fame: -3, mgr: -6 }); scene('tabloid', 'You made the Sunday papers', 'Not the back page. The gaffer has seen it.'); rep.lines.push('Photos of your night out are in the papers. The manager is not happy.'); }
@@ -540,7 +675,7 @@
       S.season.r = B.to;
       if (!rep.apps && S.injury <= 0) rep.lines.push('Not picked once this month. Time to impress in training.');
       cupTies(rep, mode, () => {
-        newMessages(); newMessages(); groupChat(rep); januaryAgent(B);
+        newMessages(1); newMessages(0.35); groupChat(rep); januaryAgent(B);
         rep.end = { ovr: ovrOf(S.p), money: S.money, pos: standings().indexOf(S.club) + 1 };
         if (S.online) {
           const rc = rivalClub(), h2 = rc && rep.featured.concat(rep.results).find((l) => (l.line || l).opp === rc && !(l.line || l).cup);
@@ -638,7 +773,7 @@
       S.form.push(rt.rating); if (S.form.length > 6) S.form.shift();
       S.mgr = clamp(S.mgr + (rt.rating - 6.6) * 4, 0, 100);
       S.morale = clamp(S.morale + (rt.rating - 6.5) * 3 + (line.gf > line.ga ? 2 : line.gf < line.ga ? -2 : 0), 0, 100);
-      S.fame = clamp(S.fame + rt.goals * 0.6 * (0.5 + myClub().q / 100), 0, 100);
+      S.fame = clamp(S.fame + rt.goals * 0.18 * (0.5 + myClub().q / 100) * (1 - S.fame / 105), 0, 100);
       S.energy = clamp(S.energy - (m.sel === 'start' ? 20 : 9), 0, 100);
       S.money += rt.goals * Math.round(S.contract.wage * 0.25);
       // match experience
@@ -654,11 +789,11 @@
     else rep.results.push(line);
   }
   function upkeep(rep) {
-    S.money += S.contract.wage;
-    for (const sp of S.sponsors) S.money += sponsorPay(sp);
+    S.money += weekly().net;
     S.energy = clamp(S.energy + 13 + perk('energy'), 0, 100);
     S.morale = clamp(S.morale + perk('morale') + (S.rel && S.rel.stage === 'married' ? 0.5 : 0) + (50 - S.morale) * 0.03, 0, 100);
-    S.fame = clamp(S.fame + perk('fame') - 0.08, 0, 100);
+    const C = S.career, fT = clamp((ovr() - 50) * 1.5 + (myClub().q - 50) * 0.5 + Math.min(C.caps, 60) * 0.35 + (C.trophies.length + C.awards.length) * 1.5, 0, 100);
+    S.fame = clamp(S.fame + (fT - S.fame) * 0.02 + perk('fame') * 0.4, 0, 100);
     if (S.injury > 0) S.injury--;
     if (S.rel) {
       S.rel.weeks++;
@@ -699,7 +834,7 @@
     const homeId = L.home ? S.club : L.opp, awayId = L.home ? L.opp : S.club;
     return `<div class="rep-match ${res}"><small class="rm-comp">${esc(f.m.comp)}</small><div class="rm-teams">${badge(club(homeId), 40)}<b>${L.home ? `${L.gf} – ${L.ga}` : `${L.ga} – ${L.gf}`}</b>${badge(club(awayId), 40)}</div><p>${L.home ? 'vs' : 'at'} ${esc(club(L.opp).name)}</p>
       ${L.rating ? `<div class="rm-rating"><span>Your rating</span><b>${L.rating.toFixed(1)}</b></div>` : '<p class="note">You didn\'t play.</p>'}
-      <div class="rm-chances">${f.res.chances.map((c) => `<span class="ch ${c.goal ? 'g' : ''}" title="${esc(M.TYPES[c.type].name)}"><i>${c.goal ? 'Goal' : c.outcome === 'save' ? 'Saved' : c.outcome === 'post' ? 'Post' : 'Missed'}</i> <small>${esc(M.TYPES[c.type].name)}</small></span>`).join('') || (L.rating ? '<span class="note">No chances fell your way.</span>' : '')}${L.assists ? `<span class="ch a"><i>Assist</i> <small>${L.assists > 1 ? '×' + L.assists : ''}</small></span>` : ''}</div></div>`;
+      <div class="rm-chances">${f.res.chances.map((c) => `<span class="ch ${c.goal ? 'g' : ''}" title="${esc(M.TYPES[c.type].name)}"><i>${c.goal ? 'Goal' : c.outcome === 'save' ? 'Saved' : c.outcome === 'post' ? 'Post' : c.outcome === 'blocked' ? 'Blocked' : 'Missed'}</i> <small>${esc(M.TYPES[c.type].name)}</small></span>`).join('') || (L.rating ? '<span class="note">No chances fell your way.</span>' : '')}${L.assists ? `<span class="ch a"><i>Assist</i> <small>${L.assists > 1 ? '×' + L.assists : ''}</small></span>` : ''}</div></div>`;
   }
   function weekReport(rep) {
     const dO = rep.end.ovr - rep.start.ovr, dM = rep.end.money - rep.start.money, pos = rep.end.pos, was = rep.start.pos;
@@ -743,7 +878,7 @@
     const before = ovrOf(S.p), age = S.p.age, mins = st.apps / Math.max(1, sea.rounds.length);
     for (const k of Object.keys(SKILLS)) {
       let d = 0;
-      if (age <= 23) d = Math.max(0, S.p.pot - before) * (age <= 19 ? 0.16 : 0.11) * (0.6 + mins * 0.6);
+      if (age <= 26) d = Math.max(0, S.p.pot - before) * (age <= 19 ? 0.11 : age <= 23 ? 0.08 : 0.04) * (0.6 + mins * 0.6);
       else if (age >= 30) d = -(age - 29) * (k === 'pace' ? 1.1 : 0.55) * (S.flags.diet ? 0.6 : 1) * (0.7 + rnd() * 0.6);
       S.p.skills[k] = clamp(S.p.skills[k] + d + gauss() * 0.4, 20, 99);
     }
@@ -821,16 +956,19 @@
 
   // ---------------- transfer window ----------------
   function openWindow() {
-    const o = ovr(), cur = myClub(), offers = [];
-    if (S.contract.years <= 0 || rnd() < 0.5) {
-      if (S.mgr >= 35 || o >= cur.q - 3) offers.push({ id: cur.id, kind: 'renew', years: 2 + ((rnd() * 3) | 0), wage: Math.max(S.contract.wage, wageFor(o, cur.q) * (1 + S.fame / 200)) });
+    const o = ovr(), cur = myClub(), offers = [], age = S.p.age + 1;
+    // turning 18 on a scholarship: the club either offers your first pro deal or lets you go
+    const firstPro = S.p.age < 18 && age >= 18;
+    if (firstPro) { S.contract.years = 0; if (S.mgr >= 30 || o >= cur.q - 20) offers.push({ id: cur.id, kind: 'renew', first: true, years: 2 + ((rnd() * 2) | 0), wage: wageFor(o, cur.q, age) }); }
+    else if (S.contract.years <= 0 || rnd() < 0.5) {
+      if (S.mgr >= 35 || o >= cur.q - 3) offers.push({ id: cur.id, kind: 'renew', years: 2 + ((rnd() * 3) | 0), wage: Math.max(S.contract.wage, Math.round(wageFor(o, cur.q, age) * (1 + S.fame / 200) / 50) * 50) });
     }
     const pool = D.CLUBS.map((c) => club(c.id)).filter((c) => c.id !== cur.id && c.q >= o - 11 && c.q <= o + 3 + S.fame / 12);
     const homeC = D.LEAGUES[cur.league].c, big = ['ENG', 'ESP', 'ITA', 'GER', 'FRA'];
     const appeal = (c) => c.q + (D.LEAGUES[c.league].c === homeC ? 6 : 0) + (big.includes(D.LEAGUES[c.league].c) ? 5 : 0) + (D.LEAGUES[c.league].top ? 3 : 0) + rnd() * 10;
     pool.forEach((c) => c._a = appeal(c)); pool.sort((a, b) => b._a - a._a);
     const want = 2 + (S.fame > 30 ? 1 : 0) + (S.flags.agent ? 1 : 0);
-    for (const c of pool.slice(0, want)) offers.push({ id: c.id, kind: 'transfer', years: 2 + ((rnd() * 4) | 0), wage: Math.round(wageFor(o, c.q) * (1 + S.fame / 150) * (0.9 + rnd() * 0.3) / 50) * 50 });
+    for (const c of pool.slice(0, want)) offers.push({ id: c.id, kind: 'transfer', years: 2 + ((rnd() * 4) | 0), wage: Math.round(wageFor(o, c.q, age) * (1 + S.fame / 220) * (0.9 + rnd() * 0.3) / 50) * 50 });
     if (S.p.age <= 21 && S.role !== 'starter') { const lo = D.CLUBS.map((c) => club(c.id)).filter((c) => c.q <= o + 2 && c.q >= o - 8 && c.id !== cur.id).sort(() => rnd() - 0.5)[0]; if (lo) offers.push({ id: lo.id, kind: 'loan', years: 1, wage: S.contract.wage }); }
     if (S.preAgree) { offers.unshift({ ...S.preAgree, kind: 'pre' }); S.preAgree = null; }
     S.window = { offers }; S.phase = 'window'; save();
@@ -841,13 +979,13 @@
   function renderWindow() {
     const W = S.window, cur = myClub(), mustMove = S.contract.years <= 0 && !W.offers.some((x) => x.kind === 'renew');
     show('s-window');
-    const row = (x, i) => { const c = club(x.id), role = roleFor(ovr(), c.q); return `<button class="offer" data-i="${i}">${badge(c, 46)}<div><small>${x.kind === 'renew' ? 'New contract' : x.kind === 'pre' ? 'Agreed in January' : x.kind === 'loan' ? 'Season-long loan' : 'Transfer offer'}</small><b>${esc(c.name)}</b><span>${esc(D.LEAGUES[c.league].name)} · squad ${c.q}</span></div><div class="o-terms"><b>${money(x.wage)}<small>/wk</small></b><span>${x.years} yr${x.years > 1 ? 's' : ''} · ${ROLES[role].name}</span></div></button>`; };
+    const row = (x, i) => { const c = club(x.id), role = roleFor(ovr(), c.q); return `<button class="offer" data-i="${i}">${badge(c, 46)}<div><small>${x.first ? 'First professional contract' : x.kind === 'renew' ? 'New contract' : x.kind === 'pre' ? 'Agreed in January' : x.kind === 'loan' ? 'Season-long loan' : 'Transfer offer'}</small><b>${esc(c.name)}</b><span>${esc(D.LEAGUES[c.league].name)} · squad ${c.q}</span></div><div class="o-terms"><b>${money(x.wage)}<small>/wk</small></b><span>${x.years} yr${x.years > 1 ? 's' : ''} · ${ROLES[role].name}</span></div></button>`; };
     $('#window').innerHTML = `<div class="rev-head"><small>Summer ${S.year + 1}</small><h2>Transfer <em>window</em></h2></div>
       <p class="lead">${S.contract.years > 0 ? `You have ${S.contract.years} year${S.contract.years > 1 ? 's' : ''} left at ${esc(cur.name)} on ${money(S.contract.wage)} a week.` : mustMove ? `Your contract at ${esc(cur.name)} has run out and they haven't offered a new one.` : `Your contract at ${esc(cur.name)} has run out.`}</p>
       <div class="offers">${W.offers.map(row).join('') || '<p class="note">No offers this summer.</p>'}</div>
-      <div class="actions">${!mustMove ? `<button class="btn ghost" id="w-stay">${S.contract.years > 0 ? 'Stay where you are' : 'Leave it'}</button>` : ''}${S.p.age >= 32 ? '<button class="btn ghost" id="w-retire">Retire</button>' : ''}</div>`;
+      <div class="actions">${!mustMove ? `<button class="btn ghost" id="w-stay">${S.contract.years > 0 ? 'Stay where you are' : 'Sign a one-year deal'}</button>` : ''}${S.p.age >= 32 ? '<button class="btn ghost" id="w-retire">Retire</button>' : ''}</div>`;
     $$('#window .offer').forEach((b) => b.onclick = () => takeOffer(W.offers[+b.dataset.i]));
-    const stay = $('#w-stay'); if (stay) stay.onclick = () => { if (S.contract.years <= 0) S.contract.years = 1; nextSeason(); };
+    const stay = $('#w-stay'); if (stay) stay.onclick = () => { if (S.contract.years <= 0) S.contract = { years: 1, wage: Math.round(wageFor(ovr(), cur.q, S.p.age + 1) * 0.85 / 50) * 50 }; nextSeason(); };
     const ret = $('#w-retire'); if (ret) ret.onclick = () => retire('You hung up your boots');
     if (mustMove && !W.offers.length) { $('#window .actions').innerHTML = '<button class="btn" id="w-retire2">Retire</button><button class="btn ghost" id="w-free">Sign for a lower-league club</button>'; $('#w-retire2').onclick = () => retire('No club came calling'); $('#w-free').onclick = () => { const c = D.CLUBS.map((x) => club(x.id)).filter((x) => x.q < ovr() - 6).sort(() => rnd() - 0.5)[0] || cur; takeOffer({ id: c.id, kind: 'transfer', years: 1, wage: wageFor(ovr(), c.q) }); }; }
   }
@@ -1149,10 +1287,12 @@
   }
   function viewLife() {
     const R = S.rel, cats = [...new Set(SHOP.map((x) => x.cat))];
-    const income = S.contract.wage + S.sponsors.reduce((a, sp) => a + sponsorPay(sp), 0);
-    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main">${cats.map((cat) => `<section class="panel"><h3>${cat}</h3><div class="shop">${SHOP.filter((x) => x.cat === cat).map((x) => `<div class="item ${owned(x.id) ? 'own' : ''}"><b>${x.name}</b><small>${x.note}</small><button class="btn sm ${owned(x.id) ? 'ghost' : ''}" data-buy="${x.id}" ${owned(x.id) || S.money < x.price ? 'disabled' : ''}>${owned(x.id) ? 'Owned' : money(x.price)}</button></div>`).join('')}</div></section>`).join('')}</div>
-      <aside class="col-side"><section class="panel"><h3>Bank</h3><div class="bank"><b>${money(S.money)}</b><span>Income ${money(income)} a week</span></div>
-        <ul class="kv"><li><span>Wage</span><b>${money(S.contract.wage)}/wk</b></li><li><span>Contract</span><b>${S.contract.years} yr${S.contract.years === 1 ? '' : 's'}</b></li>${S.sponsors.map((sp) => `<li><span>${esc(sp.name)}</span><b>${money(sponsorPay(sp))}/wk</b></li>`).join('')}<li><span>Fame</span><b>${Math.round(S.fame)}/100</b></li></ul></section>
+    const W = weekly();
+    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main">${cats.map((cat) => `<section class="panel"><h3>${cat}</h3><div class="shop">${SHOP.filter((x) => x.cat === cat).map((x) => `<div class="item ${owned(x.id) ? 'own' : ''}"><b>${x.name}</b><small>${x.note}${x.run ? ` <i class="run">${money(x.run)}/wk to run</i>` : ''}</small><button class="btn sm ${owned(x.id) ? 'ghost' : ''}" data-buy="${x.id}" ${owned(x.id) || S.money < x.price ? 'disabled' : ''}>${owned(x.id) ? 'Owned' : money(x.price)}</button></div>`).join('')}</div></section>`).join('')}</div>
+      <aside class="col-side"><section class="panel"><h3>Bank</h3><div class="bank"><b>${money(S.money)}</b><span>${W.net >= 0 ? '+' : '−'}${money(Math.abs(W.net))} a week, after everything</span></div>
+        <ul class="kv"><li><span>Wage${S.p.age < 18 ? ' (scholarship)' : ''}</span><b>${money(W.wage)}/wk</b></li>${S.sponsors.map((sp) => `<li><span>${esc(sp.name)}</span><b>${money(sponsorPay(sp))}/wk</b></li>`).join('')}
+          <li class="neg"><span>Tax</span><b>−${money(W.tax)}</b></li>${W.agent ? `<li class="neg"><span>Agent (5%)</span><b>−${money(W.agent)}</b></li>` : ''}${W.rent ? `<li class="neg"><span>Rent</span><b>−${money(W.rent)}</b></li>` : ''}${W.run ? `<li class="neg"><span>Running costs</span><b>−${money(W.run)}</b></li>` : ''}
+          <li><span>Contract</span><b>${S.contract.years} yr${S.contract.years === 1 ? '' : 's'}</b></li><li><span>Fame</span><b>${Math.round(S.fame)}/100</b></li></ul></section>
         <section class="panel"><h3>Relationship</h3>${R ? `<div class="rel"><b>${esc(R.name)}</b><span>${R.stage === 'married' ? 'Married' : R.stage === 'engaged' ? 'Engaged' : 'Dating'}</span><div class="bar"><span>Bond</span><i style="--v:${R.lvl}%" class="${R.lvl < 30 ? 'low' : ''}"></i></div><p class="note">Pick "Date night" some evenings, or they'll drift away.</p></div>` : '<p class="note">Single. You might meet someone on a night out.</p>'}</section></aside></div>`;
     $$('#view [data-buy]').forEach((b) => b.onclick = () => { const x = SHOP.find((y) => y.id === b.dataset.buy); if (S.money < x.price) return; S.money -= x.price; S.owned.push(x.id); M.Sound.coin && M.Sound.coin();
       if (x.cat === 'Cars') scene('car', `The ${x.name.toLowerCase()} is yours`, x.id === 'car1' ? 'Three previous owners and a cassette player. Still yours.' : x.id === 'car4' ? 'The training ground car park goes quiet.' : 'Keys in hand. Mind the speed bumps at the training ground.', { item: x.id });
@@ -1184,7 +1324,8 @@
     const C = S.career, p = S.p, c = myClub(), o = ovr();
     const bars = Object.entries(SKILLS).map(([k, n]) => `<div class="sk"><span>${n}</span><i style="--v:${p.skills[k]}%"></i><b>${Math.floor(p.skills[k])}</b></div>`).join('');
     const potHint = p.pot >= 90 ? 'World class' : p.pot >= 84 ? 'International level' : p.pot >= 77 ? 'Top-flight regular' : p.pot >= 70 ? 'Solid pro' : 'Lower league';
-    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main"><section class="panel pcard-wide"><div class="pcard"><div class="pc-top"><b class="pc-ovr">${o}</b><span>${p.pos}</span>${flag(p.nat, 26)}</div>${avatar(p.look, kitOf(c), p.num, 150)}<h3>${esc(p.first)} <em>${esc(p.last)}</em></h3><p class="note">Age ${p.age} · ${esc(nation(p.nat).name)} · ${POS[p.pos].name}</p><p class="scout">Potential: <b>${potHint}</b></p></div><div class="skills">${bars}</div></section>
+    const scout = p.age >= 31 ? ['Stage', o >= 82 ? 'Still a class act' : o >= 72 ? 'Wily old pro' : 'Winding down'] : p.age >= 24 && o >= p.pot - 2 ? ['Stage', 'At the peak'] : ['Potential', potHint];
+    $('#view').innerHTML = `<div class="hub-grid"><div class="col-main"><section class="panel pcard-wide"><div class="pcard"><div class="pc-top"><b class="pc-ovr">${o}</b><span>${p.pos}</span></div>${avatar(p.look, kitOf(c), p.num, 150)}<h3>${esc(p.first)} <em>${esc(p.last)}</em></h3><p class="note">Age ${p.age} · ${esc(nation(p.nat).name)} · ${POS[p.pos].name}</p><p class="scout">${scout[0]}: <b>${scout[1]}</b></p></div><div class="skills">${bars}</div></section>
       <section class="panel"><h3>History</h3><table class="tbl"><thead><tr><th>Season</th><th>Club</th><th>Pos</th><th>Apps</th><th>G</th><th>A</th><th>Avg</th><th>OVR</th></tr></thead><tbody>${C.seasons.slice().reverse().map((s) => `<tr><td>${s.year}/${String((s.year + 1) % 100).padStart(2, '0')}</td><td>${badge(club(s.club), 18)} ${esc(club(s.club).short)}</td><td>${ordinal(s.place)}</td><td>${s.apps}</td><td>${s.goals}</td><td>${s.assists}</td><td>${s.rating ? s.rating.toFixed(2) : '–'}</td><td>${s.ovr}</td></tr>`).join('') || '<tr><td colspan="8" class="note">Your first season is under way.</td></tr>'}</tbody></table></section></div>
       <aside class="col-side"><section class="panel"><h3>Career totals</h3><div class="mini-stats"><div><b>${C.apps}</b><small>Apps</small></div><div><b>${C.goals}</b><small>Goals</small></div><div><b>${C.caps}</b><small>Caps</small></div><div><b>${legacyScore()}</b><small>Legacy</small></div></div></section>
         <section class="panel"><h3>Trophy cabinet</h3><div class="honours">${C.trophies.map((t) => `<span class="trophy">${esc(t.name)} <small>${t.year}</small></span>`).join('')}${C.awards.map((t) => `<span class="trophy award">${esc(t.name)} <small>${t.year}</small></span>`).join('') || ''}${!C.trophies.length && !C.awards.length ? '<p class="note">Empty, for now.</p>' : ''}</div></section>

@@ -139,7 +139,7 @@ input:focus, select:focus { outline: none; background: #fff4c9; }
 .pcard h3 em { display: block; color: var(--red); }
 .scout { font-size: 14px; margin: 6px 0 0; } .scout b { font: 400 17px var(--pen); color: var(--navy); }
 .avatar { display: block; margin: 0 auto; }
-.flagchip { display: inline-grid; place-items: center; border-radius: 2px; aspect-ratio: 3 / 2; height: auto !important; background: linear-gradient(90deg, var(--a) 0 50%, var(--b) 50%); color: #fff; font: 600 9px var(--cond); letter-spacing: .04em; text-shadow: 0 0 2px #000, 0 0 2px #000; border: 1px solid var(--ink); }
+.flagchip { display: inline-grid; place-items: center; width: auto !important; min-width: 26px; height: auto !important; padding: 8px 4px 2px; box-sizing: border-box; background: linear-gradient(90deg, var(--a) 0 50%, var(--b) 50%) top / 100% 6px no-repeat, #f4efe2; color: var(--ink); font: 700 10px/1 var(--cond); letter-spacing: .06em; border: 1.5px solid var(--ink); box-shadow: 1px 1px 0 rgba(27,26,23,.35); }
 .badge { display: inline-block; vertical-align: middle; } .badge svg { width: 100%; height: 100%; display: block; }
 
 /* hub */
@@ -485,3 +485,7 @@ dialog li b { font-family: var(--cond); text-transform: uppercase; letter-spacin
 .cut-svg .pen { animation: pen .5s ease-in-out infinite alternate; } @keyframes pen { to { transform: translate(-14px, 3px); } }
 @media (prefers-reduced-motion: reduce) { .cut-svg *, .cut figure, .cut figcaption * { animation: none !important; } .cut-svg .flash { opacity: 0; } }
 @media (max-width: 640px) { .cut figcaption { grid-template-columns: 1fr; } .cut figcaption .bug { padding: 6px 12px 5px; font-size: 13px; } .cut .hold-go { top: auto; bottom: 10px; right: 10px; } }
+
+.item small .run { display: block; font-style: normal; font-size: 11px; color: var(--red); margin-top: 2px; }
+.kv li.neg b { color: var(--red); }
+.pcard .avatar, .hud-id .avatar, .leg-top .avatar { background: none; }

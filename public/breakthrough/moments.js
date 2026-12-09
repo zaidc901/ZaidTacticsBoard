@@ -150,6 +150,15 @@
         this.shooter.x = this.bx - 0.55; this.shooter.z = -0.9;
       }
       if (t === 'penalty') { this.keeper.x = 0; this.shooter.x = this.bx - 1.2; this.shooter.z = -2.6; }
+      // more bodies in the box: defenders between you and the goal who close the gaps and can block a shot
+      this.extra = [];
+      const line = (z) => lerp(this.bx, 0, clamp(z / this.G, 0, 1)), sgn = () => (rnd() < 0.5 ? -1 : 1);
+      const add = (z, off, o2 = {}) => this.extra.push({ x: line(z) + off, z, home: off, lift: 0, ...o2 });
+      if (t === 'volley') { add(3.2 + rnd() * 2, sgn() * (0.9 + rnd()), { rush: true }); add(this.G - 3.5, sgn() * (1.5 + rnd() * 1.2)); }
+      if (t === 'snap') add(this.G - 3, sgn() * (1.2 + rnd()));
+      if (t === 'header') { add(0.35, 0.6, { jump: true, noBlock: true }); const ps = Math.sign(this.bx || sgn()); this.extra.push({ x: ps * GW * 0.8, z: this.G - 0.45, home: 0, lift: 0, post: true }); }
+      if (t === 'oneonone') add(-3.6, 2.4, { chase: true, noBlock: true });
+      if (t === 'freekick') { add(this.G - 5, sgn() * (1 + rnd() * 1.4)); add(this.G - 3.6, sgn() * (2 + rnd())); }
     }
 
     // ---------- input ----------
@@ -314,6 +323,11 @@
         const dx = Math.abs(p.x - this.defenderXAt(this.t + f.T * s));
         if (dx < 0.9 && p.y < 1.4 && rnd() < 0.5 + late * 0.4) { out = 'blocked'; this.blockAt = s; }
       }
+      if (out === 'goal') for (const e of this.extra) {
+        if (e.noBlock || e.z <= f.from.z + 0.5) continue;
+        const s = (e.z - f.from.z) / (this.G - f.from.z), p = this.flightPos(s);
+        if (Math.abs(p.x - e.x) < (e.post ? 0.5 : 0.42) && p.y < (e.post ? 1.9 : 1.75) && rnd() < 0.8) { out = 'blocked'; this.blockAt = s; this.blocker = e; break; }
+      }
       const ax = Math.abs(f.tx);
       if (out === 'goal') {
         if (f.ty > GH + 0.12 || ax > GW + 0.12) out = 'miss';
@@ -429,6 +443,16 @@
         this.ball.spin += dt * 8;
         if (this.t > this.arrivalT() + this.window * 3) { this.missedBall = true; this.state = 'done'; this.outcome = 'whiff'; this.finishSoon('MISSED IT', 'The chance has gone.'); }
       }
+      if (this.extra.length && this.state !== 'done' && this.state !== 'flight') {
+        const bx = this.type === 'oneonone' ? this.ball.x : this.bx, bz = this.type === 'oneonone' ? this.ball.z : 0, lineAt = (z) => lerp(bx, 0, clamp((z - bz) / Math.max(1, this.G - bz), 0, 1));
+        for (const e of this.extra) {
+          if (e.post) continue;
+          if (e.chase && this.type === 'oneonone' && this.state === 'aim') { e.z += this.run.speed * 0.9 * dt; e.x = lerp(e.x, this.ball.x + 0.9, dt * 0.7); continue; }
+          if (e.rush) e.z = Math.max(2, e.z - dt * 1.2);
+          if (!e.jump) e.x = lerp(e.x, lineAt(e.z) + e.home * 0.55, dt * 0.6);
+        }
+      }
+      if (this.state === 'flight') for (const e of this.extra) if (e.jump || e.post) e.lift = Math.sin(Math.min(1, this.phaseT / 0.5) * Math.PI) * (e.jump ? 0.35 : 0.15);
       if (this.defender && this.state !== 'done') {
         const d = this.defender;
         if (this.type === 'snap') { const tx = this.ball.x + Math.sign(d.x - this.ball.x) * 0.4; d.x = lerp(d.x, tx, dt * 1.1); d.z = lerp(d.z, 1.2, dt * 0.6); }
@@ -500,7 +524,7 @@
         this.finishSoon(f.ty > GH - 0.2 ? 'OFF THE BAR!' : 'OFF THE POST!', 'So close.');
       } else if (out === 'blocked') {
         b.vx = gauss() * 4; b.vy = 2 + rnd() * 2; b.vz = -6 - rnd() * 4; Sound.kick(0.5); Sound.groan();
-        this.finishSoon('BLOCKED', this.wall ? 'Into the wall.' : 'The defender got a body on it.');
+        this.finishSoon('BLOCKED', this.wall && !this.blocker ? 'Into the wall.' : this.blocker && this.blocker.post ? 'Cleared off the line.' : 'The defender got a body on it.');
       } else {
         b.vx = (f.tx - f.from.x) / f.T; b.vy = (f.ty > GH ? 3 : 0.5); b.vz = f.speed * 0.8; Sound.groan();
         this.finishSoon(f.ty > GH + 0.12 ? 'OVER THE BAR' : 'WIDE', f.ty > 4 || Math.abs(f.tx) > 6 ? 'Way off target.' : 'Just off target.');
@@ -534,6 +558,7 @@
       const actors = [];
       actors.push({ z: this.keeper.z, f: (c) => this.drawKeeper(c) });
       if (this.wall) for (let i = 0; i < this.wall.n; i++) { const x = this.wall.x + (i - (this.wall.n - 1) / 2) * 0.55; actors.push({ z: this.wall.z, f: (c) => this.drawPerson(c, x, this.wall.jump, this.wall.z, this.o.oppKit, { arms: 'wall', seed: i }) }); }
+      this.extra.forEach((e, i) => actors.push({ z: e.z, f: (c) => this.drawPerson(c, e.x, e.lift, e.z, this.o.oppKit, { arms: e.post ? 'wall' : 'run', seed: 11 + i, lean: Math.sign(this.ball.x - e.x) * 0.15, back: !!e.chase }) }));
       if (this.defender) { const d = this.defender; actors.push({ z: d.z, f: (c) => this.drawPerson(c, d.x, 0, d.z, this.o.oppKit, { arms: 'run', seed: 7, lean: Math.sign(this.ball.x - d.x) * 0.2, back: this.type === 'oneonone' }) }); }
       actors.push({ z: this.ball.z, f: (c) => this.drawBall(c) });
       actors.push({ z: this.shooterZ(), f: (c) => this.drawShooter(c) });
@@ -1156,7 +1181,7 @@
     const base = ({ penalty: 0.62, volley: 0.2, snap: 0.24, oneonone: 0.36, freekick: 0.1, header: 0.22 })[type];
     const p = clamp(base * (0.3 + Math.pow(s, 1.6)) * (1 - (kq - 70) / 160) * (0.85 + energy * 0.15), 0.02, 0.92);
     const goal = rnd() < p;
-    const outcome = goal ? 'goal' : rnd() < 0.45 ? 'save' : rnd() < 0.15 ? 'post' : 'miss';
+    const outcome = goal ? 'goal' : type !== 'penalty' && rnd() < 0.2 ? 'blocked' : rnd() < 0.45 ? 'save' : rnd() < 0.15 ? 'post' : 'miss';
     return { goal, outcome, onTarget: goal || outcome === 'save', quality: goal ? 1 : 0.4, type, auto: true };
   }
 
