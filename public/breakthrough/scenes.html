@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Breakthrough: cutscenes</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600&family=Permanent+Marker&family=Source+Serif+4:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>body{padding:16px} .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px} .grid figure{margin:0;background:#0c0b09;border:3px solid #000} .grid figcaption{font:400 16px Anton,sans-serif;padding:6px 10px;color:#f4efe2;text-transform:uppercase;letter-spacing:.04em} .grid svg{display:block;width:100%;height:auto}</style>
+<script src="scenes.js"></script></head>
+<body><h1 style="font:400 34px Anton,sans-serif;margin:0 0 10px">Cutscenes</h1><div class="grid" id="g"></div>
+<script>
+const ctx = { cp: '#b3202a', cs: '#ffffff', club: 'Stretford Rovers', short: 'SRO', last: 'Ward', num: 9, kit: { shirt: '#b3202a', trim: '#ffffff', shorts: '#ffffff', socks: '#b3202a' }, look: { skin: '#d7a27c', hair: '#2b2018' },
+  opp: '#2a3d6b', partner: 'Ellie', natKit: { shirt: '#f2f2ee', trim: '#1d2b48', shorts: '#1d2b48', socks: '#f2f2ee' }, label: 'Golden Boot', rival: { first: 'Sami', kit: { shirt: '#2f6fb4', trim: '#fff', shorts: '#fff', socks: '#2f6fb4' }, look: { skin: '#f1c7a8', hair: '#c9a45a' }, num: 10 } };
+const extra = { car: ['car1', 'car2', 'car3', 'car4'], house: ['home1', 'home2', 'home3'] };
+const g = document.getElementById('g');
+for (const k of BTScenes.kinds) for (const item of extra[k] || [null]) g.insertAdjacentHTML('beforeend', `<figure class="cut-art">${BTScenes.svg(k, { ...ctx, item, seed: 3 })}<figcaption>${k}${item ? ' · ' + item : ''}</figcaption></figure>`);
+</script></body></html>

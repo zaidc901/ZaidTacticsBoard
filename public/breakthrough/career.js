@@ -300,6 +300,7 @@
     startSeason();
     msg('The manager', `Welcome to ${c.name}`, `Welcome to the club, ${p.first}. Work hard in training, take your chances when they come, and you'll get your opportunity.`);
     save(); if (S.online) connect(); enterHub();
+    scene('academy', `Day one at ${c.name}`, 'Boots in a carrier bag. Everyone else looks bigger than you.'); playScenes();
   }
 
   // ---------------- the league ----------------
@@ -435,11 +436,11 @@
       else if (k === 'inj') S.injury = Math.max(S.injury, v);
       else if (k === 'flag') S.flags[v] = true;
       else if (k === 'boots') S.p.look.boots = pick(['#facc15', '#22d3ee', '#f472b6', '#a3e635']);
-      else if (k === 'sponsor') S.sponsors.push(v);
+      else if (k === 'sponsor') { S.sponsors.push(v); scene('sponsor', S.flags.boots ? 'A new boot deal' : 'Your first boot deal', 'Your name stitched on the tongue. The photographer wants one more.'); S.flags.boots = true; }
       else if (k === 'pre') S.preAgree = v;
-      else if (k === 'partner') S.rel = { name: pick(PARTNERS), lvl: 55, stage: 'dating', weeks: 0 };
+      else if (k === 'partner') { S.rel = { name: pick(PARTNERS), lvl: 55, stage: 'dating', weeks: 0 }; scene('partner', `You met ${S.rel.name}`, 'One drink turned into talking until the lights came on.', { venue: pick(['PALACE', 'RIALTO', 'ROXY', 'EMPIRE']) }); }
       else if (k === 'engage' && S.rel) S.rel.stage = 'engaged';
-      else if (k === 'marry' && S.rel) { S.rel.stage = 'married'; S.rel.lvl = Math.max(S.rel.lvl, 85); }
+      else if (k === 'marry' && S.rel) { S.rel.stage = 'married'; S.rel.lvl = Math.max(S.rel.lvl, 85); scene('wedding', `${S.p.first} and ${S.rel.name}`, 'Half the squad in the pews. The gaffer did a speech. Nobody asked him to.', { partner: S.rel.name }); }
     }
     return out;
   }
@@ -498,6 +499,7 @@
     syncRival();
     const B = curBlock(); if (!B) return seasonEnd();
     const k = B.to - B.from, order = bigOrder(B);
+    const before = { apps: S.career.apps + S.season.st.apps, goals: S.career.goals + S.season.st.goals + S.season.st.cupGoals };
     const rep = { block: B.name, lines: [], results: [], featured: [], gains: {}, goals: 0, apps: 0, start: { ovr: ovrOf(S.p), money: S.money, pos: standings().indexOf(S.club) + 1 } };
     const tr = TRAINING.find((t) => t.id === S.plan.train), ev = EVENING.find((e) => e.id === S.plan.eve) || EVENING[0];
     // the plan for the block
@@ -510,7 +512,7 @@
       if (ev.pay) S.money += Math.round((200 + S.fame * 60) * k / 2);
       if (ev.risk) {
         const r = rnd();
-        if (r < 0.15) { applyEffects({ fame: -3, mgr: -6 }); rep.lines.push('Photos of your night out are in the papers. The manager is not happy.'); }
+        if (r < 0.15) { applyEffects({ fame: -3, mgr: -6 }); scene('tabloid', 'You made the Sunday papers', 'Not the back page. The gaffer has seen it.'); rep.lines.push('Photos of your night out are in the papers. The manager is not happy.'); }
         else if (r < 0.4 && !S.rel) { applyEffects({ partner: true }); rep.lines.push(`You met ${S.rel.name} on your night out.`); }
       }
     }
@@ -543,10 +545,26 @@
           const ra = rep.featured.map((f) => f.line.rating).filter(Boolean);
           S.online.done++; S.online.last = { n: S.online.done, block: B.name, goals: rep.goals, apps: rep.apps, avg: ra.length ? ra.reduce((a, b) => a + b, 0) / ra.length : 0, pos: rep.end.pos };
         }
-        save(); publish(); weekReport(rep);
+        save(); publish();
+        monthScenes(rep, before);
+        playScenes().then(() => weekReport(rep));
       });
     };
     step(B.from);
+  }
+
+  function monthScenes(rep, before) {
+    const lines = rep.featured.map((f) => f.line).concat(rep.results), st = S.season.st, c = myClub();
+    const goalsNow = S.career.goals + st.goals + st.cupGoals;
+    const scored = lines.find((l) => l.goals > 0), hat = lines.find((l) => l.goals >= 3);
+    if (before.apps === 0 && rep.apps > 0) scene('debut', `Your ${c.name} debut`, `${S.p.age} years old. The noise hits you halfway down the tunnel.`);
+    if (before.goals === 0 && goalsNow > 0 && scored) scene('firstgoal', 'Your first senior goal', `Against ${club(scored.opp).name}. You'll remember that slide for the rest of your life.`, { opp: club(scored.opp).p });
+    else if (hat) scene('hattrick', `Hat-trick against ${club(hat.opp).name}`, 'The match ball is yours. Get the lads to sign it.');
+    if (rep.cupWon) scene('cupwin', `${S.season.cup.name} winners!`, 'Up the steps, shake a hand, lift it. Nothing has ever felt this heavy.');
+    if (rep.injured && S.injury >= 3 && !S.season.injScene) S.season.injScene = true, scene('injury', 'Stretchered off', (rep.lines.find((l) => l.startsWith('Injured')) || '').replace(/^Injured in the /, 'In the '));
+    if (!rep.apps && S.injury <= 0 && !rep.injured && !S.season.benchScene && S.season.r > 6) { S.season.benchScene = true; scene('bench', 'Another month in the dugout', 'Coat zipped up, rain coming in sideways. Keep working.'); }
+    const rc = S.online && rivalClub(), h2 = rc && lines.find((l) => l.opp === rc && !l.cup);
+    if (h2) scene('derby', `You v ${rivalName()}`, `${club(rc).name}, and the one result you both care about.`, { rival: rivalCtx() });
   }
 
   // Cup ties due by this point of the season. Early rounds are simulated; from the quarter-finals they're yours to play.
@@ -732,7 +750,14 @@
     S.review = { place, size: order.length, lg: L.name, apps: st.apps, goals: st.goals + st.cupGoals, assists: st.assists, avg, d: after - before, ovr: after, honours, awards, moved, called, caps, ig, cup: sea.cup };
     if (S.online) { S.online.done++; S.online.moves = (S.online.moves || []).filter((m) => m.y >= S.year - 1); if (moveRec) S.online.moves.push(moveRec); }
     S.p.age++; S.contract.years--;
-    S.phase = 'review'; save(); publish(); renderReview();
+    S.phase = 'review'; save(); publish();
+    if (place === 1) scene('title', `${L.name} champions`, `${S.year}/${String((S.year + 1) % 100).padStart(2, '0')}. They'll print this one on a mug.`);
+    if (honours.includes('Champions Cup')) scene('cupwin', 'Champions Cup winners', 'The biggest night in club football, and you were there for all of it.');
+    if (moved.startsWith('Promoted')) scene('promotion', moved.replace('!', ''), 'Open-top bus, the whole town out, and a scarf that isn\'t coming off.');
+    if (moved.startsWith('Relegated')) scene('relegation', moved.replace('.', ''), 'Sat on the wet grass long after everyone else had gone in.');
+    awards.forEach((a) => scene('award', a, a === 'Golden Boot' ? `${st.goals} league goals. Nobody scored more.` : 'Black tie, a short speech, and your mum crying at table nine.', { label: a }));
+    if (called && C.caps === caps) scene('anthem', `Called up by ${nation(S.p.nat).name}`, 'Hand on your heart. You only mouth half the words.');
+    playScenes().then(renderReview);
   }
   function renderReview() {
     const r = S.review;
@@ -774,8 +799,8 @@
           let win = a > b;
           if (a === b) { win = rnd() < clamp(0.5 + (n.q - opp.q) / 40, 0.25, 0.75); line += win ? ', won on penalties' : ', lost on penalties'; }
           T.log.push(line);
-          if (!win) T.out = true; else if (T.stage === 3) { T.won = true; S.career.trophies.push({ name: tourneyName(S.year + 1), year: S.year + 1 }); S.fame = clamp(S.fame + 12, 0, 100); } else T.stage++;
-          save(); renderTourney();
+          if (!win) T.out = true; else if (T.stage === 3) { T.won = true; scene('intlwin', `${n.name} win the ${tourneyName(S.year + 1)}`, 'A whole country singing your name. Remember every second.'); S.career.trophies.push({ name: tourneyName(S.year + 1), year: S.year + 1 }); S.fame = clamp(S.fame + 12, 0, 100); } else T.stage++;
+          save(); playScenes().then(renderTourney);
         });
       };
       $('#t-play').onclick = () => go('play'); $('#t-sim').onclick = () => go('auto');
@@ -815,8 +840,13 @@
     if (x.kind === 'loan') { S.loanFrom = { id: S.club, years: S.contract.years, wage: S.contract.wage }; }
     else S.loanFrom = null;
     if (x.id !== S.club) { S.career.clubs.push(x.id); S.mates = null; S.flags.pens = false; S.flags.captain = false; S.mgr = 50; msg('New manager', `Welcome to ${club(x.id).name}`, 'Glad to have you. Show me what you can do in training this week.'); }
+    const was = S.club;
     S.club = x.id; S.contract = { years: x.years, wage: Math.round(x.wage) };
-    nextSeason();
+    const c = club(x.id);
+    if (x.kind === 'loan') scene('loan', `On loan at ${c.name}`, 'A season of proper football. Bring something back with you.');
+    else if (x.id !== was) scene('unveil', `${S.p.first} ${S.p.last} signs for ${c.name}`, `${x.years}-year deal. The scarf goes up, the cameras go off.`);
+    else scene('renew', `New ${x.years}-year deal at ${c.name}`, 'Pen on paper. The chairman insists on a photo with the handshake.');
+    playScenes().then(nextSeason);
   }
   function nextSeason() {
     if (S.online) {
@@ -837,7 +867,8 @@
 
   // ---------------- retirement and legacy ----------------
   function legacyScore() { const C = S.career; return Math.round(C.goals * 1.2 + C.apps * 0.15 + C.assists * 0.5 + C.trophies.length * 14 + C.awards.length * 18 + C.caps * 0.7 + C.intGoals * 1.6 + Math.max(0, C.peak - 70) * 3); }
-  function retire(why) {
+  function retire(why, shown) {
+    if (!shown && !(S.online && S.online.final)) { scene('retire', `Thank you, ${S.p.first}`, `${S.career.goals} goals, ${S.career.apps} games. One last lap.`); return playScenes().then(() => retire(why, true)); }
     const score = legacyScore(), C = S.career;
     if (S.online && !S.online.final) {
       S.online.final = { why, score, age: S.p.age, apps: C.apps, goals: C.goals, assists: C.assists, caps: C.caps, trophies: C.trophies.map((t) => t.name), awards: C.awards.length, peak: C.peak, clubs: [...new Set(C.clubs)] };
@@ -860,6 +891,39 @@
       <div class="actions"><button class="btn" id="leg-new">Start a new career</button><button class="btn ghost" id="leg-home">Back to the title screen</button></div>`;
     localStorage.removeItem(slot); S = null;
     $('#leg-new').onclick = openBuilder; $('#leg-home').onclick = initTitle;
+  }
+
+  // ---------------- cutscenes ----------------
+  // Big moments play as a cartoon frame with a caption. Small ones move on by themselves (tap to skip);
+  // trophies, awards, weddings and endings wait for Continue so there's time for a screenshot.
+  const SC = window.BTScenes, sceneQ = [];
+  let sceneRun = Promise.resolve();
+  const HOLD = new Set(['title', 'cupwin', 'promotion', 'award', 'intlwin', 'retire', 'final', 'wedding']);
+  const BUG = { academy: 'Day one', debut: 'Debut', firstgoal: 'Goal', hattrick: 'Hat-trick', bench: 'The dugout', injury: 'Injury news', derby: 'Head to head', unveil: 'Here we go', loan: 'Loan move', renew: 'New deal',
+    car: 'Treat yourself', house: 'Moving in', jet: 'Wheels up', dog: 'New arrival', partner: 'Night out', tabloid: 'Front page', wedding: 'Big day', sponsor: 'Boot deal', anthem: 'Call-up', intlwin: 'Champions',
+    title: 'Champions', cupwin: 'Cup final', promotion: 'Promoted', relegation: 'Relegated', award: 'Awards night', retire: 'Farewell', final: 'Full time' };
+  const CHEER = new Set(['firstgoal', 'hattrick', 'title', 'cupwin', 'promotion', 'intlwin', 'retire', 'debut', 'anthem']);
+  function sceneCtx(extra) {
+    const c = myClub();
+    return { cp: c.p, cs: c.s, club: c.name, short: c.short, kit: kitOf(c), look: S.p.look, num: S.p.num, last: S.p.last, partner: S.rel && S.rel.name, natKit: natKitOf(S.p.nat), seed: hashStr(S.p.last + S.year + sceneQ.length), ...extra };
+  }
+  function scene(kind, title, sub, extra) { if (SC && S) sceneQ.push({ kind, title, sub, ctx: sceneCtx(extra) }); }
+  function rivalCtx() { const rv = rival(); return rv ? { first: rv.first, kit: kitOf(club(rv.club)), look: rv.look, num: rv.num } : null; }
+  function playScenes() { sceneRun = sceneRun.then(async () => { while (sceneQ.length) await showScene(sceneQ.shift()); }); return sceneRun; }
+  function showScene(sc) {
+    return new Promise((done) => {
+      const hold = HOLD.has(sc.kind), dur = 4300;
+      const el = document.createElement('div'); el.className = 'cut'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', sc.title);
+      el.innerHTML = `<figure><div class="cut-art">${SC.svg(sc.kind, sc.ctx)}</div><figcaption><div class="bug">${esc(BUG[sc.kind] || 'Breakthrough')}</div><div class="cap"><b>${esc(sc.title)}</b>${sc.sub ? `<span>${esc(sc.sub)}</span>` : ''}</div></figcaption>${hold ? '<button class="btn hold-go">Continue ▸</button>' : `<div class="cut-bar" style="--dur:${dur}ms"></div>`}</figure>${hold ? '' : '<span class="tip">Tap to skip</span>'}`;
+      let t = 0; const end = () => { clearTimeout(t); document.removeEventListener('keydown', key); el.remove(); done(); };
+      const key = (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); end(); } };
+      if (hold) el.querySelector('.hold-go').onclick = (e) => { e.stopPropagation(); end(); };
+      else { el.onclick = end; t = setTimeout(end, dur); }
+      document.addEventListener('keydown', key);
+      document.body.append(el);
+      try { M.Sound.init(); if (CHEER.has(sc.kind)) M.Sound.roar(); else if (sc.kind === 'relegation' || sc.kind === 'injury') M.Sound.groan(); } catch { /* sound is optional */ }
+      if (hold) setTimeout(() => { const b = el.querySelector('.hold-go'); if (b) b.focus({ preventScroll: true }); }, 60);
+    });
   }
 
   // ---------------- online 1v1 ----------------
@@ -954,6 +1018,7 @@
     const me = S.online.final, rv = rival(), rf = rv && rv.final;
     const card = (name, f, clubId, still) => `<div class="fin-col ${f && rf && me && f.score === Math.max(me.score, rf.score) ? 'win' : ''}"><small>${f ? esc(f.why) : 'Still playing'}</small><h3>${esc(name)}</h3>${badge(club(clubId), 44)}
       ${f ? `<div class="leg-score"><b>${f.score}</b><span>Legacy</span></div><ul><li><b>${f.goals}</b> goals</li><li><b>${f.apps}</b> apps</li><li><b>${f.trophies.length}</b> trophies</li><li><b>${f.caps}</b> caps</li><li>peak <b>${f.peak}</b></li></ul><p>${f.trophies.slice(0, 6).map(esc).join(' · ')}</p>` : `<p class="note">${esc(still)}</p>`}</div>`;
+    if (rf && me && !S.online.finalScene) { S.online.finalScene = true; save(); scene('final', 'The final whistle', `${me.score} to ${rf.score}. ${me.score >= rf.score ? 'Bragging rights are yours.' : `${rv.first} will never let you forget it.`}`, { rival: rivalCtx() }); playScenes(); }
     const verdict = rf ? (me.score > rf.score ? 'You win the careers.' : me.score < rf.score ? `${rv.first} wins the careers.` : 'Dead level. Nothing between you.') : `Waiting for ${rivalName()} to finish.`;
     show('s-legacy');
     $('#legacy').innerHTML = `<div class="rev-head"><small>Online · room ${esc(S.online.code)}</small><h2>Final <em>whistle</em></h2><p class="tier">${esc(verdict)}</p></div>
@@ -1022,6 +1087,7 @@
     $('#tabs').innerHTML = [['week', S.pace === 'full' ? 'This week' : 'This month'], ['table', 'League'], ['life', 'Life'], ['phone', `Phone${unread ? ` <em>${unread}</em>` : ''}`], ['career', 'Career'], ...(S.online ? [['rival', 'Rival']] : [])].map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
     $$('#tabs [data-tab]').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
     (({ week: viewWeek, table: viewTable, life: viewLife, phone: viewPhone, career: viewCareer, rival: viewRival })[tab] || viewWeek)();
+    if (sceneQ.length && $('#modal').hidden && $('#match').hidden) playScenes();
   }
 
   function viewWeek() {
@@ -1073,7 +1139,13 @@
       <aside class="col-side"><section class="panel"><h3>Bank</h3><div class="bank"><b>${money(S.money)}</b><span>Income ${money(income)} a week</span></div>
         <ul class="kv"><li><span>Wage</span><b>${money(S.contract.wage)}/wk</b></li><li><span>Contract</span><b>${S.contract.years} yr${S.contract.years === 1 ? '' : 's'}</b></li>${S.sponsors.map((sp) => `<li><span>${esc(sp.name)}</span><b>${money(sponsorPay(sp))}/wk</b></li>`).join('')}<li><span>Fame</span><b>${Math.round(S.fame)}/100</b></li></ul></section>
         <section class="panel"><h3>Relationship</h3>${R ? `<div class="rel"><b>${esc(R.name)}</b><span>${R.stage === 'married' ? 'Married' : R.stage === 'engaged' ? 'Engaged' : 'Dating'}</span><div class="bar"><span>Bond</span><i style="--v:${R.lvl}%" class="${R.lvl < 30 ? 'low' : ''}"></i></div><p class="note">Pick "Date night" some evenings, or they'll drift away.</p></div>` : '<p class="note">Single. You might meet someone on a night out.</p>'}</section></aside></div>`;
-    $$('#view [data-buy]').forEach((b) => b.onclick = () => { const x = SHOP.find((y) => y.id === b.dataset.buy); if (S.money < x.price) return; S.money -= x.price; S.owned.push(x.id); M.Sound.coin && M.Sound.coin(); toast(`You bought the ${x.name.toLowerCase()}.`); save(); renderHub(); });
+    $$('#view [data-buy]').forEach((b) => b.onclick = () => { const x = SHOP.find((y) => y.id === b.dataset.buy); if (S.money < x.price) return; S.money -= x.price; S.owned.push(x.id); M.Sound.coin && M.Sound.coin();
+      if (x.cat === 'Cars') scene('car', `The ${x.name.toLowerCase()} is yours`, x.id === 'car1' ? 'Three previous owners and a cassette player. Still yours.' : x.id === 'car4' ? 'The training ground car park goes quiet.' : 'Keys in hand. Mind the speed bumps at the training ground.', { item: x.id });
+      else if (x.cat === 'Homes') scene('house', x.id === 'home1' ? 'Your own place at last' : x.id === 'home2' ? 'A house with a garden' : 'The countryside mansion', S.rel ? `${S.rel.name} has already picked the paint colours.` : 'First night in, a takeaway on the floor.', { item: x.id });
+      else if (x.id === 'jet') scene('jet', 'Wheels up', 'Away days will never be the same.');
+      else if (x.id === 'dog') scene('dog', 'Meet the new arrival', 'Always happy to see you, whatever the score.');
+      else toast(`You bought the ${x.name.toLowerCase()}.`);
+      save(); renderHub(); });
   }
   function viewPhone() {
     const list = S.inbox;

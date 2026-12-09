@@ -443,3 +443,45 @@ dialog li b { font-family: var(--cond); text-transform: uppercase; letter-spacin
 .fin-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; font-size: 14px; }
 .fin-col p { margin: 0; font-size: 13px; color: var(--ink2); }
 @media (max-width: 640px) { .fin { grid-template-columns: 1fr; } .fin > em { justify-self: center; } .code-big { font-size: 42px; } }
+
+/* ---------- cutscenes ---------- */
+.cut { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(12,10,8,.88); animation: cutin .35s ease both; cursor: pointer; }
+.cut figure { margin: 0; width: min(920px, 100%); background: #0c0b09; border: 3px solid #000; box-shadow: 0 20px 50px #000a, 6px 6px 0 var(--mustard); position: relative; animation: cutzoom 4.5s ease-out both; }
+.cut-art { position: relative; overflow: hidden; }
+.cut-svg { display: block; width: 100%; height: auto; filter: saturate(.86) contrast(1.06) sepia(.08); }
+.cut figcaption { display: grid; grid-template-columns: auto 1fr; align-items: stretch; background: #0c0b09; border-top: 3px solid #000; }
+.cut figcaption .bug { background: var(--red); color: #fff; font: 400 15px/1 var(--head); letter-spacing: .06em; text-transform: uppercase; padding: 12px 12px 10px; display: flex; align-items: center; }
+.cut figcaption .cap { padding: 9px 14px 10px; background: #f4efe2; }
+.cut figcaption b { display: block; font: 400 clamp(19px, 3.2vw, 28px)/1.05 var(--head); text-transform: uppercase; color: var(--ink); animation: typein .6s .25s steps(18) both; }
+.cut figcaption span { display: block; margin-top: 3px; font: italic 15px/1.3 var(--serif, Georgia, serif); color: var(--ink2); animation: fadeup .5s .7s ease both; }
+.cut-bar { position: absolute; left: 0; bottom: -3px; height: 3px; background: var(--mustard); animation: cutbar var(--dur, 4s) linear both; }
+.cut .hold-go { position: absolute; right: 12px; top: 12px; z-index: 2; }
+.cut .tip { position: absolute; left: 12px; top: 10px; font: 400 13px var(--pen); color: #fff; opacity: .75; text-shadow: 0 1px 2px #000; }
+@keyframes cutin { from { opacity: 0; } }
+@keyframes cutzoom { from { transform: scale(.94) rotate(-.6deg); } to { transform: scale(1) rotate(0); } }
+@keyframes cutbar { from { width: 0; } to { width: 100%; } }
+@keyframes typein { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes fadeup { from { opacity: 0; transform: translateY(6px); } }
+.cut-svg .flash { animation: camflash 1.3s ease-in-out infinite; opacity: 0; } .cut-svg .flash.f1 { animation-delay: .45s; } .cut-svg .flash.f2 { animation-delay: .85s; }
+@keyframes camflash { 0%, 70%, 100% { opacity: 0; } 76% { opacity: 1; } }
+.cut-svg .tick { animation: tickfall 3s linear infinite; } .cut-svg .tick.t1 { animation-duration: 3.6s; } .cut-svg .tick.t2 { animation-duration: 2.5s; } .cut-svg .tick.t3 { animation-duration: 4.2s; }
+@keyframes tickfall { to { transform: translateY(360px) rotate(200deg); } }
+.cut-svg .tick { transform-box: fill-box; transform-origin: center; }
+.cut-svg .rain { animation: rainfall .6s linear infinite; } .cut-svg .rain.r1 { animation-duration: .8s; } .cut-svg .rain.r2 { animation-duration: .5s; }
+@keyframes rainfall { from { transform: translate(0, -40px); } to { transform: translate(-12px, 40px); } }
+.cut-svg .bob { animation: bob .9s ease-in-out infinite alternate; } .cut-svg .bob.b2 { animation-delay: .45s; }
+@keyframes bob { to { transform: translateY(-3px); } }
+.cut-svg .spark { animation: twinkle 1.4s ease-in-out infinite; } .cut-svg .spark.s1 { animation-delay: .4s; } .cut-svg .spark.s2 { animation-delay: .9s; }
+@keyframes twinkle { 50% { opacity: .15; } }
+.cut-svg .beam { animation: sway 3s ease-in-out infinite alternate; transform-origin: 320px 0; } @keyframes sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+.cut-svg .glow { animation: glow 2.4s ease-in-out infinite alternate; } @keyframes glow { from { opacity: .7; } to { opacity: 1; } }
+.cut-svg .neon { animation: neon 2.2s steps(1) infinite; } @keyframes neon { 0%, 100% { opacity: 1; } 8% { opacity: .35; } 10% { opacity: 1; } 52% { opacity: .5; } 54% { opacity: 1; } }
+.cut-svg .pop { animation: pop .5s .3s cubic-bezier(.3, 1.6, .5, 1) both; transform-box: fill-box; transform-origin: center; } @keyframes pop { from { transform: scale(0); } }
+.cut-svg .wag { animation: wag .25s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: right bottom; } @keyframes wag { to { transform: rotate(-24deg); } }
+.cut-svg .swing { animation: wag .5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: top left; }
+.cut-svg .heart { animation: beat .8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; } @keyframes beat { 50% { transform: scale(1.18); } }
+.cut-svg .drive { animation: drive 6s ease-out both; } @keyframes drive { from { transform: translateX(-120px); } }
+.cut-svg .flag { animation: flagw 1.6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: left center; } @keyframes flagw { to { transform: skewY(3deg) scaleX(.96); } }
+.cut-svg .pen { animation: pen .5s ease-in-out infinite alternate; } @keyframes pen { to { transform: translate(-14px, 3px); } }
+@media (prefers-reduced-motion: reduce) { .cut-svg *, .cut figure, .cut figcaption * { animation: none !important; } .cut-svg .flash { opacity: 0; } }
+@media (max-width: 640px) { .cut figcaption { grid-template-columns: 1fr; } .cut figcaption .bug { padding: 6px 12px 5px; font-size: 13px; } .cut .hold-go { top: auto; bottom: 10px; right: 10px; } }
