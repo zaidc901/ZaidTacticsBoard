@@ -73,7 +73,9 @@
     const head = `<rect x="-6" y="${hy + 10}" width="12" height="10" fill="${shade(skin, -0.2)}"/><circle cx="0" cy="${hy}" r="16" fill="${skin}" stroke="${INK}" stroke-width="3"/>${hairP}${face}`;
     const tilt = pose === 'hands' ? 'rotate(8 0 -150)' : pose === 'kneel' ? 'rotate(-10 0 -100)' : '';
     const prop = o.prop ? `<g transform="translate(${pose === 'hold' ? 0 : pose === 'one' ? 40 : pose === 'wave' ? 52 : 28} ${pose === 'hold' ? -204 : pose === 'one' ? -200 : -80})">${o.prop}</g>` : '';
-    const body = `${legs}${shortsP}<g transform="${tilt}">${arm(A[0])}${torso}${deco}${head}${arm(A[1])}${prop}</g>`;
+    const band = o.armband ? (() => { const [sa, ea] = A[0]; const mx = (sa[0] + ea[0]) / 2, my = (sa[1] + ea[1]) / 2; return `<circle cx="${mx}" cy="${my}" r="8" fill="#e0c25a" stroke="${INK}" stroke-width="2"/>${T(mx, my + 3.5, 'C', 9, INK)}`; })() : '';
+    const cap = o.cap ? `<path d="M-17 ${hy - 6} Q-16 ${hy - 22} 0 ${hy - 21} Q16 ${hy - 22} 18 ${hy - 7} L24 ${hy - 4} Q0 ${hy - 2} -17 ${hy - 6}z" fill="${o.cap}" stroke="${INK}" stroke-width="2.5"/>` : '';
+    const body = `${legs}${shortsP}<g transform="${tilt}">${arm(A[0])}${band}${torso}${deco}${head}${cap}${arm(A[1])}${prop}</g>`;
     const shadow = `<ellipse cx="0" cy="0" rx="${pose === 'kneel' ? 62 : 34}" ry="6" fill="#000" opacity=".32"/>`;
     if (pose === 'lie') return `<g transform="translate(${x} ${y}) scale(${sc}) rotate(-90)">${body}</g>`;
     return `<g transform="translate(${x} ${y}) scale(${sc})">${shadow}${body}</g>`;
@@ -256,6 +258,49 @@
   S.final = (c) => { const rv = c.rival || {}; return stadium({ p: c.cp, s: rv.kit ? rv.kit.shirt : '#fff', arms: true, team: 0.5, night: true }) + `
     <rect x="200" y="22" width="240" height="40" fill="#0f1115" stroke="${INK}" stroke-width="3"/>${T(320, 51, 'FULL TIME', 26, '#e0a526')}
     ${fig(260, 290, 0.95, { kit: c.kit, look: c.look, num: c.num, pose: 'wave', mood: 'smile' })}${fig(380, 290, 0.95, { kit: rv.kit, look: rv.look, num: rv.num, pose: 'wave', mood: 'smile' })}`; };
+
+  const clock = (t) => `<g><rect x="18" y="16" width="118" height="34" fill="#0f1115" stroke="${INK}" stroke-width="3"/><rect x="18" y="16" width="34" height="34" fill="#c8202f"/>${T(35, 40, '⏱', 16, '#fff')}${T(94, 41, t, 22, '#e0a526')}</g>`;
+  const mic = `<g><rect x="-3" y="0" width="6" height="22" fill="${INK}"/><circle r="7" fill="#3a3f46" stroke="${INK}" stroke-width="2"/><rect x="-8" y="8" width="16" height="8" fill="#c8202f"/></g>`;
+  S.deadline = (c) => `<defs>${grad('sky', [[0, '#05070d'], [1, '#1d2433']])}</defs><rect width="640" height="300" fill="${U('sky')}"/>
+    <rect x="300" y="70" width="320" height="140" fill="#2a2e35" stroke="${INK}" stroke-width="3"/>${[...Array(4)].map((_, i) => `<rect x="${320 + i * 74}" y="92" width="50" height="34" fill="${i === 2 ? '#f6dc8a' : '#3e4652'}" stroke="${INK}" stroke-width="2"/>`).join('')}
+    <rect x="330" y="40" width="260" height="32" fill="${c.cp}" stroke="${INK}" stroke-width="3"/>${T(460, 63, c.club + ' TRAINING GROUND', 13, lum(c.cp) > 0.6 ? INK : '#fff')}
+    <rect y="210" width="640" height="90" fill="#2c2f34"/>
+    <g transform="translate(470 262)"><path d="M-120 0 V-24 Q-116 -36 -96 -38 L-60 -62 H44 Q66 -62 84 -40 L118 -34 Q124 -30 124 -18 V0z" fill="#16181c" stroke="${INK}" stroke-width="3.5"/><path d="M-52 -56 H-6 V-40 H-76z M2 -56 H40 Q56 -56 70 -40 H2z" fill="#2c3440" stroke="${INK}" stroke-width="2"/><circle cx="20" cy="-46" r="9" fill="${(c.look && c.look.skin) || '#d7a27c'}"/><path class="glow" d="M124 -20 L200 -40 L200 10z" fill="#fff6c9" opacity=".35"/><circle cx="-72" cy="0" r="18" fill="${INK}"/><circle cx="76" cy="0" r="18" fill="${INK}"/></g>
+    ${fig(150, 290, 0.95, { suit: '#2b3140', tie: '#f2d04a', look: { skin: '#e3b48e', hair: '#5a3d26' }, pose: 'one', mood: 'yell', prop: mic })}
+    <g transform="translate(40 230)"><rect x="0" y="0" width="44" height="30" fill="#1a1c20" stroke="#555"/><circle cx="44" cy="15" r="10" fill="#333"/><path d="M20 30 l-10 40 M20 30 l10 40" stroke="#333" stroke-width="3"/></g>
+    ${clock('23:01')}${flashes([[560, 230], [600, 180]])}`;
+  S.lastminute = (c) => stadium({ p: c.cp, s: c.cs, arms: true, team: 0.7, night: true }) + clock("90+3'") + `
+    ${fig(230, 288, 0.8, { kit: c.kit, look: { skin: '#b47b55', hair: '#141414' }, pose: 'up' })}${fig(420, 288, 0.8, { kit: c.kit, look: { skin: '#f1c7a8', hair: '#c9a45a' }, pose: 'up' })}
+    ${fig(325, 292, 1, { kit: c.kit, look: c.look, num: c.num, pose: 'kneel' })}${flashes([[90, 130], [540, 120], [330, 100]])}${confetti([c.cp, c.cs], 30)}`;
+  S.redcard = (c) => stadium({ p: c.opp || '#2a3d6b', s: '#f2f2ee', rows: 8, team: 0.5, arms: true }) + `
+    ${fig(420, 288, 0.95, { kit: { shirt: '#15171b', trim: '#e0c25a', shorts: '#15171b', socks: '#15171b' }, look: { skin: '#e3b48e', hair: '#3a3a3a' }, pose: 'one', mood: 'smile', prop: `<rect class="pop" x="-9" y="-14" width="18" height="26" rx="2" fill="#d4202a" stroke="${INK}" stroke-width="2.5"/>` })}
+    ${fig(230, 290, 0.95, { kit: c.kit, look: c.look, num: c.num, pose: 'hands', mood: 'sad' })}`;
+  S.testimonial = (c) => stadium({ p: c.cp, s: c.cs, arms: true, team: 0.85, banner: `${String(c.last).toUpperCase()} · 10 YEARS`, bannerY: 50, bannerBg: c.cp, bannerFg: c.cs }) + fig(320, 292, 1, { kit: c.kit, look: c.look, num: c.num, pose: 'hold', prop: `<g><rect x="-26" y="-22" width="52" height="40" fill="#e0c25a" stroke="${INK}" stroke-width="3"/>${T(0, 6, '10', 22, INK)}</g>` }) + flashes([[100, 160], [540, 150]]) + confetti([c.cp, c.cs], 40);
+  S.captain = (c) => `<rect width="640" height="300" fill="#3a3630"/><rect y="0" width="640" height="190" fill="#5b5247"/>${[...Array(8)].map((_, i) => `<g transform="translate(${50 + i * 78} 40)"><circle cx="0" cy="0" r="4" fill="#bbb"/><path d="M-22 6 L22 6 L26 70 L-26 70z" fill="${c.cp}" stroke="${INK}" stroke-width="2.5"/>${T(0, 50, (i * 3 + 2) % 23 + 1, 20, c.cs)}</g>`).join('')}
+    <rect y="190" width="640" height="26" fill="#6b4a30" stroke="${INK}" stroke-width="3"/><rect y="216" width="640" height="84" fill="#2a2622"/>
+    ${fig(330, 290, 1, { kit: c.kit, look: c.look, num: c.num, pose: 'one', mood: 'yell', armband: true })}
+    ${fig(170, 286, 0.78, { coat: '#22262e', look: { skin: '#f1c7a8', hair: '#bfbfbf' }, pose: 'hip', mood: 'smile' })}`;
+  S.charity = (c) => `<rect width="640" height="300" fill="#dfe6e3"/><rect y="0" width="640" height="40" fill="#b9cdc8"/>${[...Array(3)].map((_, i) => `<rect x="${60 + i * 200}" y="60" width="110" height="70" fill="#a9c6d6" stroke="${INK}" stroke-width="3"/>`).join('')}
+    <rect y="200" width="640" height="100" fill="#c9d3cf"/>
+    <g transform="translate(420 236)"><rect x="-90" y="-30" width="180" height="40" fill="#f4f4f0" stroke="${INK}" stroke-width="3"/><rect x="-96" y="-70" width="10" height="90" fill="#9aa0a6"/><rect x="86" y="-50" width="10" height="70" fill="#9aa0a6"/><rect x="-80" y="-44" width="40" height="16" rx="6" fill="#fff" stroke="${INK}" stroke-width="2"/></g>
+    ${fig(380, 214, 0.42, { kit: { shirt: c.cp, trim: c.cs, shorts: c.cs, socks: c.cp }, look: { skin: '#f1c7a8', hair: '#c9a45a' }, pose: 'up' })}
+    ${fig(230, 292, 0.95, { kit: c.kit, look: c.look, num: c.num, pose: 'one', mood: 'smile', prop: `<g transform="translate(0 6)"><path d="M-16 -14 L16 -14 L18 10 L-18 10z" fill="${c.cp}" stroke="${INK}" stroke-width="2"/><path d="M-6 -2 q6 6 12 -4" stroke="${INK}" stroke-width="2" fill="none"/></g>` })}
+    <path class="heart" d="M520 90 c-8 -12 -24 -4 -16 8 l16 14 16 -14 c8 -12 -8 -20 -16 -8z" fill="#d84a5a" stroke="${INK}" stroke-width="2"/>`;
+  S.comeback = (c) => `<defs>${grad('sky', [[0, '#9fb7c9'], [1, '#e6e1cf']])}</defs><rect width="640" height="300" fill="${U('sky')}"/><circle cx="540" cy="60" r="28" fill="#ffe3a1"/>
+    <rect y="170" width="640" height="130" fill="#4e8236"/>${[...Array(6)].map((_, i) => `<rect y="${170 + i * 22}" width="640" height="11" fill="#000" opacity=".05"/>`).join('')}
+    ${[...Array(7)].map((_, i) => `<path d="M${90 + i * 75} ${250 - (i % 2) * 20} l8 -16 8 16z" fill="#f08a1c" stroke="${INK}" stroke-width="2"/>`).join('')}
+    ${fig(330, 284, 0.95, { kit: { shirt: '#3c4350', trim: '#e0a526', shorts: '#15171b', socks: '#3c4350' }, look: c.look, pose: 'walk', mood: 'smile' })}
+    ${fig(150, 284, 0.82, { kit: { shirt: '#1d2b48', trim: '#fff', shorts: '#1d2b48', socks: '#1d2b48' }, look: { skin: '#d7a27c', hair: '#8c6a43' }, pose: 'up', mood: 'smile' })}`;
+  S.mascot = (c) => stadium({ p: c.cp, s: c.cs, arms: true, team: 0.6, night: true }) + `
+    ${[-2, -1, 1, 2].map((i) => fig(320 + i * 96, 286, 0.76, { kit: c.kit, look: { skin: ['#f1c7a8', '#b47b55', '#d7a27c', '#8a5636'][(i + 2) % 4], hair: '#2b2018' }, pose: 'stand' })).join('')}
+    ${fig(300, 292, 0.95, { kit: c.kit, look: c.look, num: c.num, pose: 'stand', mood: 'smile' })}
+    ${fig(350, 292, 0.48, { kit: c.kit, look: { skin: (c.look && c.look.skin) || '#d7a27c', hair: (c.look && c.look.hair) || '#2b2018' }, pose: 'wave', mood: 'smile' })}
+    <path d="M325 214 Q333 222 338 238" stroke="${(c.look && c.look.skin) || '#d7a27c'}" stroke-width="6" stroke-linecap="round" fill="none"/>${flashes([[90, 140], [560, 130]])}`;
+  S.coach = (c) => stadium({ p: c.cp, s: c.cs, arms: true, team: 0.6, rows: 9, standH: 150 }) + `
+    ${fig(470, 296, 0.5, { kit: c.kit, look: c.look, num: c.num, pose: 'one', mood: 'yell' })}
+    <rect x="0" y="180" width="300" height="120" fill="#3a3f46" opacity=".9"/>
+    ${fig(150, 300, 1.15, { coat: '#4a4238', look: { skin: '#e3b48e', hair: '#bfbfbf' }, cap: '#5a5045', pose: 'up', mood: 'smile' })}
+    ${crowd(236, 3, 10, 300, { p: c.cp, s: c.cs, team: 0.5 })}${T(470, 60, '100', 60, '#fff6d8', 'class="pop" stroke="#15110b" stroke-width="2.5"')}`;
 
   // the finishing layer: grain and a vignette over every scene
   function svg(kind, ctx = {}) {
