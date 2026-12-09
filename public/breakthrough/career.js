@@ -1237,7 +1237,8 @@
       <div class="hud-money"><b>${money(S.money)}</b><span>${money(S.contract.wage)}/wk</span></div>
       <div class="hud-week"><b>${S.year}/${String((S.year + 1) % 100).padStart(2, '0')}</b><span>${cb ? esc(cb.name) : 'Season over'}</span></div>`;
     const unread = pending().length;
-    $('#tabs').innerHTML = [['week', S.pace === 'full' ? 'This week' : 'This month'], ['table', 'League'], ['life', 'Life'], ['phone', `Phone${unread ? ` <em>${unread}</em>` : ''}`], ['career', 'Career'], ...(S.online ? [['rival', 'Rival']] : [])].map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
+    const TI = { week: '⚽', table: '☰', life: '£', phone: '✆', career: '★', rival: '⚔' };
+    $('#tabs').innerHTML = [['week', S.pace === 'full' ? 'This week' : 'This month'], ['table', 'League'], ['life', 'Life'], ['phone', `Phone${unread ? ` <em>${unread}</em>` : ''}`], ['career', 'Career'], ...(S.online ? [['rival', 'Rival']] : [])].map(([k, l]) => `<button class="tab tab-${k} ${tab === k ? 'on' : ''}" data-tab="${k}"><i aria-hidden="true">${TI[k]}</i>${l}</button>`).join('');
     $$('#tabs [data-tab]').forEach((b) => b.onclick = () => setTab(b.dataset.tab));
     (({ week: viewWeek, table: viewTable, life: viewLife, phone: viewPhone, career: viewCareer, rival: viewRival })[tab] || viewWeek)();
     if (sceneQ.length && $('#modal').hidden && $('#match').hidden) playScenes();
@@ -1255,16 +1256,17 @@
       }
       const rows = []; for (let r = B.from; r < B.to; r++) { const f = myFixture(r); if (f) { const home = f[0] === S.club, o = club(home ? f[1] : f[0]); rows.push(`<li class="${r === bigR ? 'big' : ''}"><span>${home ? 'H' : 'A'}</span>${badge(o, 18)} ${esc(o.name)}<em>${ordinal(order.indexOf(o.id) + 1)}</em></li>`); } }
       const cupNext = !sea.cup.out && !sea.cup.won && sea.cup.round < Math.floor((B.to / sea.rounds.length) * 6) ? `<li class="cup"><span>Cup</span>${esc(sea.cup.name)} ${CUP_ROUNDS[sea.cup.round].toLowerCase()}<em>${sea.cup.round >= 3 ? 'yours to play' : 'simulated'}</em></li>` : '';
-      if (S.pace !== 'full') fixtures = `<section class="panel"><h3>${esc(B.name)}: fixtures</h3><ul class="fixtures">${rows.join('')}${cupNext}</ul><p class="note">You play the biggest match you're picked for${cupNext && sea.cup.round >= 3 ? ', and the cup tie' : ''}. The rest are simulated.</p></section>`;
+      if (S.pace !== 'full') fixtures = `<section class="panel step-fix"><h3>${esc(B.name)}: fixtures</h3><ul class="fixtures">${rows.join('')}${cupNext}</ul><p class="note">You play the biggest match you're picked for${cupNext && sea.cup.round >= 3 ? ', and the cup tie' : ''}. The rest are simulated.</p></section>`;
     }
-    const tiles = (list, key, cur) => list.map((x) => { const off = (x.need === 'partner' && !S.rel) || (key === 'train' && S.injury > 0 && x.id !== 'rest'); return `<button class="tile ${cur === x.id ? 'on' : ''}" data-${key}="${x.id}" ${off ? 'disabled' : ''}><span class="ti-i">${x.icon}</span><b>${x.name}</b><small>${x.text}</small>${key === 'train' ? `<em>${x.skill ? `+${SK_SHORT[x.skill]} · −${x.cost} energy` : `+${-x.cost} energy`}</em>` : ''}</button>`; }).join('');
+    const ACC = ['#c8202f', '#1d4f9c', '#d99a1e', '#2f7a43', '#6b3fa0', '#1f8a8a', '#b4532a'];
+    const tiles = (list, key, cur) => list.map((x, i) => { const off = (x.need === 'partner' && !S.rel) || (key === 'train' && S.injury > 0 && x.id !== 'rest'); return `<button class="tile ${cur === x.id ? 'on' : ''}" style="--ac:${ACC[i % ACC.length]}" data-${key}="${x.id}" ${off ? 'disabled' : ''} aria-pressed="${cur === x.id}"><span class="ti-i">${x.icon}</span><b>${x.name}</b><small>${x.text}</small>${key === 'train' ? `<em>${x.skill ? `+${SK_SHORT[x.skill]} · −${x.cost} energy` : `+${-x.cost} energy`}</em>` : ''}</button>`; }).join('');
     const st = sea.st, avg = st.ratings.length ? (st.ratings.reduce((a, b) => a + b, 0) / st.ratings.length).toFixed(2) : '–';
     const wait = S.online && !canGo();
     const onl = S.online ? `<section class="panel net ${wait ? 'wait' : ''}"><h3>Online · room ${esc(S.online.code)}</h3><p>${wait ? esc(waitText()) : `${esc(rivalName())} is ready. Play your month.`}</p><div class="ready"><span class="on">You</span><span class="${rival() && (rival().done >= S.online.done) ? 'on' : ''}">${esc(rivalName())}</span><em>${wait ? '1/2 ready' : '2/2 ready'}</em></div></section>` : '';
     $('#view').innerHTML = `<div class="hub-grid"><div class="col-main">${onl}${next}${fixtures}
-      <section class="panel"><h3>Training focus${B && S.pace !== 'full' ? ' for the month' : ''}</h3><div class="tiles">${tiles(TRAINING, 'train', S.plan.train)}</div></section>
-      <section class="panel"><h3>Evenings</h3><div class="tiles">${tiles(EVENING, 'eve', S.plan.eve)}</div></section>
-      <div class="cta"><button class="btn big" id="go-play">▶ Play ${B ? esc(B.name) : 'on'}</button><button class="btn ghost" id="go-sim">Simulate</button></div></div>
+      <section class="panel step step-train"><h3><span class="step-n">1</span>Training focus${B && S.pace !== 'full' ? ' for the month' : ''}<small>Pick one</small></h3><div class="tiles">${tiles(TRAINING, 'train', S.plan.train)}</div></section>
+      <section class="panel step step-eve"><h3><span class="step-n">2</span>Your evenings<small>Pick one</small></h3><div class="tiles">${tiles(EVENING, 'eve', S.plan.eve)}</div></section>
+      <div class="cta step-go"><span class="step-n">3</span><button class="btn big" id="go-play">▶ Play ${B ? esc(B.name) : 'on'}</button><button class="btn ghost" id="go-sim">Simulate</button></div></div>
       <aside class="col-side"><section class="panel"><h3>Form</h3><div class="form">${S.form.map((r) => `<span class="${r >= 7.5 ? 'hi' : r < 6.2 ? 'lo' : ''}">${r.toFixed(1)}</span>`).join('') || '<p class="note">No games yet.</p>'}</div>
         <div class="mini-stats"><div><b>${st.apps}</b><small>Apps</small></div><div><b>${st.goals + st.cupGoals}</b><small>Goals</small></div><div><b>${st.assists}</b><small>Assists</small></div><div><b>${avg}</b><small>Avg</small></div></div></section>
         <section class="panel"><h3>${esc(D.LEAGUES[sea.lg].name)}</h3>${tableHtml(true)}</section></aside></div>`;
