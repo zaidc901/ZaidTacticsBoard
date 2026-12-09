@@ -4,6 +4,7 @@
 (function () {
   'use strict';
   const D = window.DUGOUT_DATA, M = window.Moments;
+  M.retro = true; // the gritty look: soft low-res, inked players, weather by fixture
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const rnd = Math.random, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const pick = (a) => a[(rnd() * a.length) | 0];
@@ -370,6 +371,18 @@
   function teamOf(c) { return { id: c.id, name: c.name, short: c.short, q: c.q, kit: kitOf(c), badge: badge(c, 54), crowd: [c.p, c.s] }; }
   function natTeam(code) { const n = nation(code); return { name: n.name, short: n.code, q: n.q, kit: natKitOf(code), badge: flag(code, 54), crowd: NAT_KIT[code] || ['#fff'] }; }
 
+  // The weather for a fixture: winter pitches turn to mud from Christmas into February,
+  // cup ties and internationals are under the lights, and some league games are midweek.
+  function moodFor(m) {
+    if (m.mood) return m.mood;
+    const n = S.season.rounds.length || 38, f = S.season.r / n, winter = f >= 0.46 && f < 0.76, x = rnd();
+    if (!m.home.id) m.mood = 'night';
+    else if (/·/.test(m.comp)) m.mood = winter ? 'winter' : 'night';
+    else if (winter) m.mood = x < 0.6 ? 'winter' : x < 0.8 ? 'night' : 'day';
+    else m.mood = x < 0.25 ? 'night' : 'day';
+    return m.mood;
+  }
+
   // Plays a match: 'play' opens Matchday, otherwise the chances are simulated.
   function runMatch(m, mode, done) {
     const us = m.us === 'home' ? m.home : m.away, them = m.us === 'home' ? m.away : m.home;
@@ -383,7 +396,7 @@
     $('#match-title').textContent = `${m.comp} · ${m.home.name} v ${m.away.name}`;
     const homeT = m.us === 'home' ? { ...m.home } : { ...m.home, kit: themKit }, awayT = m.us === 'away' ? { ...m.away } : { ...m.away, kit: themKit };
     md = new M.Matchday(host, {
-      home: homeT, away: awayT, us: m.us, comp: m.comp, role: m.sel === 'sub' ? 'bench' : 'start', events: m.events, chances: m.chances,
+      mood: moodFor(m), home: homeT, away: awayT, us: m.us, comp: m.comp, role: m.sel === 'sub' ? 'bench' : 'start', events: m.events, chances: m.chances,
       skills: S.p.skills, energy: energyFactor(), keeperQ: m.keeperQ, kit: us.kit, oppKit: themKit, keeperKit: keeperKit(us.kit, themKit),
       look: S.p.look, num: S.p.num, surname: S.p.last, crowd: [...(us.crowd || []), ...(them.crowd || [])],
       onEnd: (r) => { setTimeout(() => { closeMatch(); done(r); }, 900); },
