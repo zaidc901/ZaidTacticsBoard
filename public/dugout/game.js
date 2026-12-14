@@ -2196,6 +2196,8 @@
   // Rematches reuse the room: anything the other player wrote in an earlier game is ignored.
   const roomVal = (who, k) => { const v = roomRaw(who, k); if (!v) return null; if (S && S.online && who !== S.online.role && (v.n || 0) !== (S.online.n || 0)) return null; return v; };
   const otherProfile = () => roomVal(otherSide(), 'p');
+  // The other player already signed this window's shared target.
+  const otherClaim = (t, name) => { const p = S && S.online ? otherProfile() : null; return p && p.claim && p.claim.t === t && p.claim.name === name ? p.claim : null; };
   const otherName = () => { const p = otherProfile(); return p ? p.name.split(' ')[0] : 'your opponent'; };
   function onlineWait(test) { return new Promise(res => { const f = () => { const v = test(); if (v) { res(v); return true; } return false; }; if (!f()) ONL.waiters.push(f); }); }
   function onlineConnect() {
@@ -2228,6 +2230,7 @@
     return {
       t: S.rows.length, name: fullName(S.mgr), nation: S.mgr.nation, look: S.mgr.look, rep: S.mgr.rep, peak: S.mgr.peak, age: S.mgr.age, over: S.over || 0,
       clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, done: !!S.done,
+      claim: S.market && S.market.hot && S.market.hijacked !== S.market.t ? { t: S.market.t, name: S.market.hot.name, at: S.market.hot.at || 0 } : null, // the shared target you signed: the other player sees him gone at once
       trophies: S.trophies.map(t => ({ type: t.type, name: t.name, age: t.age, league: t.league, country: t.country, nation: t.nation, clubId: t.clubId, club: t.clubId && clubBase(t.clubId) ? club(t.clubId).name : '' })),
       stats: careerStats(), live: liveInfo(), recent: recentSeasons(),
       path: S.stintOrder.map(id => ({ clubId: id, from: S.stints[id].from, to: S.stints[id].to })),
@@ -2309,7 +2312,7 @@
     const t = S.rows.length;
     let me = S.online.ready && S.online.ready.t === t ? S.online.ready
       : { t, since: S.job ? S.job.since || 0 : 0, sab: !S.job, clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, league: S.job ? club(S.job.clubId).league : null, eff: S.job ? seasonStrength(club(S.job.clubId), S.mid && S.mid.t === t && S.mid.me != null ? 0.94 * S.mid.me + 0.34 * gauss() : null).eff : null, dv: 1,
-        tv: S.mode !== 'simple', bid: S.market && S.market.t === t && S.market.hot ? { mult: S.market.hot.mult, gain: S.market.hot.gain.q, rep: S.mgr.rep, name: S.market.hot.name } : null, intl: intlEntry(t) };
+        tv: S.mode !== 'simple', bid: S.market && S.market.t === t && S.market.hot ? { mult: S.market.hot.mult, gain: S.market.hot.gain.q, rep: S.mgr.rep, name: S.market.hot.name, at: S.market.hot.at || 0 } : null, intl: intlEntry(t) };
     S.online.ready = me; S.online.awaiting = t; save();
     await onlinePut('r', me); await onlinePublish();
     setOnlineStatus(otherProfile() ? `You're ready · waiting for ${otherName()} (1/2)` : `Waiting for a player to join with code ${S.online.code}`);
@@ -2337,7 +2340,8 @@
     let bidCut = 0;
     if (ot && me.bid && ot.bid && me.bid.name === ot.bid.name) {
       const host = S.online.role === 'host';
-      const iWin = me.bid.mult !== ot.bid.mult ? me.bid.mult > ot.bid.mult : me.bid.rep !== ot.bid.rep ? me.bid.rep > ot.bid.rep : host;
+      // Both signed him (at almost the same moment, or one of you was offline): the earlier signing stands, then the bigger offer.
+      const iWin = me.bid.at && ot.bid.at && me.bid.at !== ot.bid.at ? me.bid.at < ot.bid.at : me.bid.mult !== ot.bid.mult ? me.bid.mult > ot.bid.mult : me.bid.rep !== ot.bid.rep ? me.bid.rep > ot.bid.rep : host;
       if (iWin) { ot = { ...ot, eff: (ot.eff || 0) - ot.bid.gain }; showToast('🔥', 'Bidding war', `You beat ${otherName()} to ${me.bid.name}!`); }
       else { bidCut = me.bid.gain; onlineHijacked(t); }
     }
@@ -2362,7 +2366,7 @@
     S.kitty = (S.kitty || 0) + M.hot.cost; M.hijacked = t;
     if (S.signings && S.signings.length && S.signings[S.signings.length - 1].name === M.hot.name) S.signings.pop();
     save(); renderCard();
-    const nm = otherName(); const msg = `${nm} hijacked the deal for ${M.hot.name}. Your ${money(M.hot.cost)} goes back in the kitty.`;
+    const nm = otherName(); const msg = `${nm} signed ${M.hot.name} before you did. Your ${money(M.hot.cost)} goes back in the kitty.`;
     showToast('🕵️', 'Deal hijacked', msg);
     if (S.mode !== 'simple' && !reduceMotion) slam('HIJACKED', 'bad');
   }
@@ -3463,10 +3467,11 @@
       const hotClub = sharedHot ? [OR, c].sort((x, y) => x.q - y.q || (x.id < y.id ? -1 : 1))[0] : c; // the same player and price on both screens
       const targets = [{ kind: 'scout', fee: Math.min(...CONTINENTS.map(ct => scoutFee(ct, c))) }, marketPlayer('starter', c), sharedHot ? { ...marketPlayer('star', hotClub, hotSeed), hot: true } : marketPlayer('star', c)];
       const showTargets = () => {
+        targets.forEach(pl => { if (pl.hot && !pl.signed && !pl.gone && otherClaim(t, pl.name)) { pl.gone = true; pl.taken = true; } });
         const grid = h('div', { class: 'tw-grid' }, targets.map(pl => {
           if (pl.kind === 'scout') return scoutTile(pl);
           const gone = pl.gone; const over = pl.fee > left() + 1e-6; const reach = pl.fee * 0.75 <= left() + 1e-6; // a lowball is the cheapest way in
-          const card = playerCard(pl, { cls: pl.signed ? 'signed' : gone ? 'gone' : !reach ? 'gone' : '', note: pl.signed ? '✍ Signed' : gone ? 'Talks collapsed' : !reach ? `Out of reach · ${money(left())} left` : over ? 'Only a lowball fits your budget' : pl.hot && nm ? `🔥 ${nm} is tracking him too` : null, noteCls: pl.signed ? 'good' : gone || !reach ? 'bad' : over ? '' : 'hot' });
+          const card = playerCard(pl, { cls: pl.signed ? 'signed' : gone ? 'gone' : !reach ? 'gone' : '', note: pl.signed ? '✍ Signed' : pl.taken ? `🔥 ${nm || 'Your rival'} signed him first` : gone ? 'Talks collapsed' : !reach ? `Out of reach · ${money(left())} left` : over ? 'Only a lowball fits your budget' : pl.hot && nm ? `🔥 ${nm} is tracking him too` : null, noteCls: pl.signed ? 'good' : gone || !reach ? 'bad' : over ? '' : 'hot' });
           return h('button', { type: 'button', class: 'tw-pick', disabled: gone || !reach, onclick: () => haggle(pl) }, card);
         }));
         const got = targets.filter(x => x.signed);
@@ -3529,10 +3534,14 @@
           [...btns.children].forEach(b => { b.disabled = true; }); stage.querySelector('.tw-talks .btn').disabled = true;
           status.textContent = '📞 The phone is ringing…'; status.classList.add('ring');
           await wait(reduceMotion ? 200 : 1400); status.classList.remove('ring');
+          if (pl2.hot && otherClaim(t, pl2.name)) { // too late: the other player got him while you were on the phone. Your offer never went in.
+            status.textContent = `🔥 ${nm} already signed ${pl2.name}. Your money stays put.`; status.classList.add('bad'); pl2.gone = true; pl2.taken = true;
+            await wait(reduceMotion ? 300 : 1600); if (targets.some(x => !x.gone)) showTargets(); else finish('No deal this summer.'); return;
+          }
           if (rnd() < odds) {
             M.spent += cost; paint();
             const g = applySigning(c, pl2, cost); pl2.gain = g;
-            if (pl2.hot) M.hot = { mult: m, gain: g, name: pl2.name, cost };
+            if (pl2.hot) { M.hot = { mult: m, gain: g, name: pl2.name, cost, at: Date.now() }; save(); onlinePublish(); } // claim him straight away
             status.textContent = `✍ Deal done! ${pl2.name} signs for ${money(cost)}.`; status.classList.add('good'); confetti(36);
             showToast('✍', 'Signed', `${pl2.name} joins ${c.name} · squad +${g.q}`);
             await wait(reduceMotion ? 300 : 1700);
