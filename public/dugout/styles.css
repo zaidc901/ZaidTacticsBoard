@@ -1710,3 +1710,15 @@ body:has(#skip-hint) .toasts { bottom: calc(76px + env(safe-area-inset-bottom, 0
 @keyframes sc-flip { from { transform: rotateY(90deg) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-width: 640px) { .sc-wrap { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .sc-reveal .tw-card, .sc-map.scanning .sc-ct.on polygon { animation: none; } }
+
+/* Tournament knockouts you play */
+.ko-slot { margin: 10px 0; }
+.ko-tie { border-radius: 14px; padding: 2px 0 4px; }
+.ko-tie .race-side .flag { font-size: 22px; line-height: 1; }
+.ko-pens { display: grid; gap: 4px; margin: 8px 0 0; }
+.ko-pens:empty { display: none; }
+.ko-pen-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; background: #0000000a; min-height: 30px; }
+.ko-pen-row .flag { font-size: 18px; margin-right: 4px; }
+.ko-pen-row i { font-style: normal; font-weight: 900; width: 20px; text-align: center; animation: ko-pen .3s ease; }
+.ko-pen-row i.in { color: #059669; } .ko-pen-row i.miss { color: #dc2626; }
+@keyframes ko-pen { from { transform: scale(1.8); opacity: 0; } to { transform: none; opacity: 1; } }

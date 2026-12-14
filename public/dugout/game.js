@@ -19,7 +19,7 @@
     titleEdge: 5.2,      // how far above the league's best squad you must play to finish top
     noise: 4.6,          // season-to-season randomness in match strength
     ntForm: 1,           // form lost at your club while you also manage a national team
-    nt: { form: 2, groupScale: 4, groupEdge: 2, scale: 8, oppEdge: 3.5, rounds: [[6, 22], [2, 11], [0, 6]] }, // international tournaments: group, then R16 / QF / SF opponents by world ranking
+    nt: { form: 2, groupScale: 4, groupEdge: 2, scale: 8, oppEdge: 3.5, rounds: [[6, 22], [2, 11], [0, 6]], final: [0, 3], play: 24 }, // play: how much the strength gap tilts a knockout you play yourself (matched to the old odds) // international tournaments: group, then R16 / QF / SF opponents by world ranking
     statureCatch: 0.4,   // how fast the board's expectations catch up with a changed squad (per season)
     repWeight: 0.1,      // how much your REP lifts a squad
     standing: 0.08, standingCap: 15, // REP against the squad: a big name gets more from a club, a novice at a giant gets less
@@ -1365,20 +1365,25 @@
       if (world) { const hosts = D.NATIONS.filter(x => x.code !== nat.code && x.q >= 70); rec.host = (I && I.host) || (hosts.length ? pick(hosts).code : null); rec.group = (I && I.group) || 'ABCDEFGH'[Math.floor(rnd() * 8)]; }
       rec.tournament = tname;
       S.nt.tournaments += 1;
+      // Out of the group, offline or with no online meeting: you play the knockouts yourself after the season.
+      const peerHere = !!(ONL.season && ONL.season.other && ONL.season.other.intl && ONL.season.other.intl.name === tname);
+      if (S.mode !== 'simple' && !I && !peerHere && rec.stage !== 'Group stage') rec.open = ntOpen(nat, tname, field, rel);
+      if (rec.open) rec.stage = 'Round of 16';
       const order = ['Winners', ...stages.map(s => s[1])];
       const better = (x, y) => !y || order.indexOf(x) < order.indexOf(y);
       if (better(rec.stage, S.ntTotals.best)) S.ntTotals.best = rec.stage;
       rec.bestHere = true;
       rec.P += 5; rec.W += rec.stage === 'Winners' ? 5 : rec.stage === 'Group stage' ? 1 : 3; rec.D += 1; rec.L = rec.P - rec.W - rec.D;
-      if (rec.stage === 'Final' && !(I && I.k === 4)) {
+      if (rec.stage === 'Final' && !(I && I.k === 4) && !rec.open) {
         // Reaching the final: the player takes the penalties unless a club final is already waiting.
         const opp = pick(D.NATIONS.filter(x => x.code !== nat.code && x.q >= 80)) || pick(D.NATIONS);
         if (!S.cycleFinal && S.mode !== 'simple') { S.cycleFinal = { type: 'world', name: rec.tournament, nation: nat.code, myQ: nat.q, mode: rnd() < BAL.talkFinal ? 'talk' : 'pens', opp: { name: opp.name, short: opp.code, p: '#e7edf7', s: '#5b6b85', flag: opp.code, q: opp.q } }; }
         else if (rnd() < BAL.autoFinal) rec.stage = 'Winners';
       }
       if (rec.stage === 'Winners') { rec.won = true; addRep(worldOf(rec.tournament)[1]); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: S.mgr.age, nation: nat.code }); rec.award = true; }
-      if ((rec.stage === 'Group stage' && rel >= 80 && rnd() < 0.5) || (rec.stage === 'Round of 16' && rel >= 88 && rnd() < 0.4)) rec.fired = true;
+      if (!rec.open && ((rec.stage === 'Group stage' && rel >= 80 && rnd() < 0.5) || (rec.stage === 'Round of 16' && rel >= 88 && rnd() < 0.4))) rec.fired = true;
       rec.path = tournamentPath(nat, field, rec.stage);
+      if (rec.open) { rec.path = rec.path.filter(m => m.round === 'Group'); const ko = new Set(rec.open.ko.map(k => k.opp)); const used = new Set([...ko, ...rec.path.map(m => m.opp)]); rec.path.forEach(m => { if (ko.has(m.opp)) { const o = field.find(x => x.code !== nat.code && !used.has(x.code)); if (o) { m.opp = o.code; used.add(o.code); } } }); }
       if (I) {
         const round = ['Group', 'Round of 16', 'Quarter-final', 'Semi-final', 'Final'][I.k]; const letter = I.res === 'win' ? 'W' : I.res === 'loss' ? 'L' : 'D';
         const m = I.k === 0 ? (rec.path.find(x => x.round === 'Group' && x.r === letter) || rec.path.find(x => x.round === 'Group')) : rec.path.find(x => x.round === round);
@@ -1400,6 +1405,64 @@
   }
 
   // Match-by-match story of a tournament, ending where the team went out (or at the final).
+  // ---------- Knockouts you play ----------
+  // Your side for the summer and the four knockout opponents, drawn by world ranking like the simulated tournaments.
+  function ntOpen(nat, tname, field, rel) {
+    const T = BAL.nt; const my = nat.q + (S.world && S.world.nat === nat.code ? 4 : 0) + (S.mgr.rep - 65) * 0.18 + (has('biggame') ? 1.5 : 0) + gauss() * T.form;
+    const others = field.filter(x => x.code !== nat.code).sort((a, b) => b.q - a.q); const pool = others.length >= 4 ? others : D.NATIONS.filter(x => x.code !== nat.code).sort((a, b) => b.q - a.q);
+    const used = new Set();
+    const ko = ['Round of 16', 'Quarter-final', 'Semi-final', 'Final'].map((round, k) => {
+      const [a, b] = k < 3 ? T.rounds[k] : T.final; const lo = Math.min(a, pool.length - 1), hi = Math.min(b, pool.length - 1);
+      let o = null; for (let tries = 0; tries < 12 && (!o || used.has(o.code)); tries++) o = pool[lo + Math.floor(rnd() * (hi - lo + 1))];
+      if (used.has(o.code)) o = pool.find(x => !used.has(x.code)) || o; used.add(o.code);
+      return { round, opp: o.code, q: o.q };
+    });
+    return { my: Math.round(my * 10) / 10, rel, ko };
+  }
+  // One knockout tie: goals each minute from the strength gap and your approach, then extra time and penalties.
+  const ntTieSetup = (my, oq) => { const e = (my - oq - BAL.nt.oppEdge) / BAL.nt.play; const b = 1.3 / 90; return { e, r: [b * clamp(1 + e, 0.2, 2.6), b * clamp(1 - e, 0.2, 2.6)], g: [0, 0], min: 0 }; };
+  function ntTieStep(st, stance, R = rnd) { st.min += 1; const [f, a] = RACE_STANCE[stance] || RACE_STANCE.bal; const out = []; if (R() < st.r[0] * f) { st.g[0] += 1; out.push(0); } if (R() < st.r[1] * a) { st.g[1] += 1; out.push(1); } return out; }
+  function ntShootout(e, R = rnd) {
+    const pm = clamp(0.76 + e * 0.12, 0.55, 0.92), po = clamp(0.76 - e * 0.12, 0.55, 0.92); const me = [], th = [];
+    for (let k = 0; k < 30; k++) {
+      me.push(R() < pm); th.push(R() < po); const a = me.filter(Boolean).length, b = th.filter(Boolean).length, n = me.length;
+      if (n <= 5 ? (a > b + (5 - n) || b > a + (5 - n)) : a !== b) break;
+    }
+    return { me, th, win: me.filter(Boolean).length > th.filter(Boolean).length };
+  }
+  const ntTieDone = st => st.min >= 120 || (st.min >= 90 && st.g[0] !== st.g[1]);
+  function ntTieOdds(st, stance, n = 300) {
+    let w = 0;
+    for (let k = 0; k < n; k++) { const x = { ...st, g: [...st.g] }; while (!ntTieDone(x)) ntTieStep(x, stance, Math.random); w += x.g[0] !== x.g[1] ? (x.g[0] > x.g[1] ? 1 : 0) : (ntShootout(x.e, Math.random).win ? 1 : 0); }
+    return w / n;
+  }
+  const ntTieResult = (st, so) => ({ gf: st.g[0], ga: st.g[1], pens: !!so, et: st.min > 90, r: (so ? so.win : st.g[0] > st.g[1]) ? 'W' : 'L' });
+  // Not played (reloaded mid-tournament, or the next season started): settle the rest at a balanced approach.
+  function autoKnockouts(t) {
+    const games = [];
+    for (const k of t.open.ko) { const st = ntTieSetup(t.open.my, k.q); while (!ntTieDone(st)) ntTieStep(st, 'bal'); const so = st.g[0] === st.g[1] ? ntShootout(st.e) : null; const m = { round: k.round, opp: k.opp, ...ntTieResult(st, so) }; games.push(m); if (m.r === 'L') break; }
+    return games;
+  }
+  // The knockouts decide how far you went: the record, the trophy, the REP, and the federation's verdict.
+  function settleTourney(row, t, games) {
+    if (!t.open) return; const o = t.open; t.open = null;
+    games.forEach(m => t.path.push(m));
+    const lost = games.find(m => m.r === 'L'); const stage = lost ? lost.round : 'Winners'; t.stage = stage;
+    const order = ['Winners', 'Final', 'Semi-final', 'Quarter-final', 'Round of 16', 'Group stage'];
+    const better = (x, y) => !y || order.indexOf(x) < order.indexOf(y);
+    if (row.tourneys && row.tourneys[row.tourneys.length - 1] === t) row.ntStage = t.name + ': ' + stage;
+    if (better(stage, S.ntTotals.best)) S.ntTotals.best = stage;
+    const st = S.ntStints[t.code]; if (st && better(stage, st.best)) st.best = stage;
+    if (stage === 'Winners') {
+      if (st) st.titles += 1; addRep(worldOf(t.name)[1]);
+      S.trophies.push({ type: 'world', name: t.name, clubId: null, age: t.age, nation: t.code });
+      S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: t.age, nation: t.code });
+      row.won.push('world'); row.cups.push({ type: 'world', name: t.name }); row.awards.push({ kind: 'intl', name: 'International Manager of the Year' });
+      S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep); row.repEnd = Math.round(S.mgr.rep); row.headline = headline(row);
+    }
+    if (stage === 'Round of 16' && o.rel >= 88 && rnd() < 0.4 && S.nt && S.nt.code === t.code) { S.nt = null; row.tags.push('ntout'); }
+  }
+  function settleOpenTourneys() { (S.rows || []).slice(-3).forEach(row => (row.tourneys || []).forEach(t => { if (t.open) settleTourney(row, t, autoKnockouts(t)); })); }
   function tournamentPath(nat, field, stage) {
     const order = ['Group stage', 'Round of 16', 'Quarter-final', 'Semi-final', 'Final', 'Winners'];
     const reached = order.indexOf(stage);
@@ -1564,7 +1627,7 @@
       if (S.cycleRace && S.cycleRace.ti == null) Object.assign(S.cycleRace, { ti: row.table.length - 1, age: S.mgr.age, won: r.won.map(t => t.type) });
       r.awards.forEach(a => row.awards.push(a));
       { const wn = worldTick(); if (wn) row.world = wn; }
-      if (S.nt) { const n = simulateNationalSeason(); row.nt = n.code; if (n.path) (row.tourneys = row.tourneys || []).push({ name: n.tournament, code: n.code, stage: n.stage, path: n.path, age: S.mgr.age, host: n.host, group: n.group }); if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + n.stage; if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
+      if (S.nt) { const n = simulateNationalSeason(); row.nt = n.code; if (n.path) (row.tourneys = row.tourneys || []).push({ name: n.tournament, code: n.code, stage: n.stage, path: n.path, age: S.mgr.age, host: n.host, group: n.group, open: n.open || null }); if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + (n.open ? 'into the knockouts' : n.stage); if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
       S.mgr.age += 1;
       if (r.sacked) {
         // A final still to play: a big final, or a cup after a respectable season, becomes win-or-you're-out.
@@ -1741,6 +1804,7 @@
   }
   const fullName = (m = S.mgr) => [m.first, m.last].filter(Boolean).join(' ');
   function finishCareer() {
+    settleOpenTourneys();
     checkAchievements();
     const lg = legacy(); S.legacy = lg;
     if (S.weekly) { const rec = store.get(WEEKLY_KEY); if (rec && rec.key === S.weekly && rec.score == null) store.set(WEEKLY_KEY, { ...rec, score: lg.score, title: lg.title, peak: Math.round(S.mgr.peak), trophies: S.trophies.length, name: fullName(), nat: S.mgr.nation }); weeklySubmit(); }
@@ -1926,6 +1990,7 @@
     return {};
   }
   function advance() {
+    settleOpenTourneys();
     let row;
     if (S.mgr.age >= MAX_AGE) { S.pending = { kind: 'end' }; S.done = true; S.endReason = S.endReason || 'age'; S.endText = S.endText || `The final whistle at ${S.mgr.age}.`; finishCareer(); return { won: [], cups: [], awards: [], table: [], tags: [], seasons: 0, sabbatical: true, rep: Math.round(S.mgr.rep), repEnd: Math.round(S.mgr.rep) }; }
     if (!S.job) { row = sabbaticalYear(); S.pending = windowOffers('return'); }
@@ -3880,15 +3945,17 @@
         const verdict = pending ? 'Penalties' : m.pens ? (m.r === 'W' ? 'Won on pens' : 'Lost on pens') : { W: 'Win', D: 'Draw', L: 'Loss' }[m.r];
         return h('li', { class: 'tm ' + (pending ? 'q' : m.r.toLowerCase()) + (m.online ? ' online' : '') }, h('span', { class: 'tm-round' }, m.round), h('span', { class: 'flag' }, A.flag(t.code)), h('b', {}, pending ? 'vs' : `${m.gf}–${m.ga}`), h('span', { class: 'flag' }, A.flag(m.opp)), h('span', { class: 'tm-opp' }, opp.name, vsOnline(m)), h('em', {}, verdict));
       };
-      const verdictMsg = t.stage === 'Winners' ? [world ? `${nat.name} are world champions!` : `${nat.name} win the ${t.name}!`, 'good'] : finalNext ? ['Into the final! Penalties will decide it.', 'gold'] : t.stage === 'Final' ? ['Beaten in the final.', 'bad'] : t.stage === 'Group stage' ? ['Out in the group stage.', 'bad'] : [`Out in the ${t.stage}.`, t.stage === 'Semi-final' ? '' : 'bad'];
+      const verdictOf = () => (t.stage === 'Winners' ? [world ? `${nat.name} are world champions!` : `${nat.name} win the ${t.name}!`, 'good'] : finalNext ? ['Into the final! Penalties will decide it.', 'gold'] : t.stage === 'Final' ? ['Beaten in the final.', 'bad'] : t.stage === 'Group stage' ? ['Out in the group stage.', 'bad'] : [`Out in the ${t.stage}.`, t.stage === 'Semi-final' ? '' : 'bad']);
+      const verdictMsg = verdictOf();
       const ROUND_K = { Group: 0, 'Round of 16': 1, 'Quarter-final': 2, 'Semi-final': 3, Final: 4 };
-      if (world) await playWorldCup(t, nat, matchRow, verdictMsg, finalNext, row, pp, ROUND_K);
+      if (world) await playWorldCup(t, nat, matchRow, verdictMsg, finalNext, row, pp, ROUND_K, verdictOf);
       else {
         desk.replaceChildren(h('article', { class: 'memo memo-tour' },
           h('header', {}, h('span', { class: 'stamp' }, t.name), h('small', {}, 'Age ' + t.age)),
           h('div', { class: 'memo-title' }, h('span', { class: 'flag huge' }, A.flag(t.code)), h('div', {}, h('h3', {}, `${nat.name} at the ${t.name}`), h('p', { class: 'dtext' }, 'Your squad, your tournament.'))),
           pp ? pp.el : null, list, res));
         for (const m of t.path) { list.append(matchRow(m)); if (pp) pp.upTo(ROUND_K[m.round] || 0); await wait(reduceMotion ? 40 : 420); }
+        if (t.open) { await playKnockouts(row, t, nat, list, matchRow); Object.assign(verdictMsg, verdictOf()); }
         if (pp) { for (let k = 0; k <= 5; k++) { pp.upTo(k); await wait(reduceMotion ? 40 : 380); } }
         res.replaceChildren(h('div', { class: 'verdict tour-' + verdictMsg[1] }, h('small', {}, t.name), h('b', {}, verdictMsg[0])));
         if (t.stage === 'Winners') { confetti(); slam('Champions', 'gold'); } else if (finalNext) slam('Final!', 'gold');
@@ -3897,8 +3964,78 @@
       }
     }
   }
+  // Out of the group: every knockout is yours to play, round by round, until you go out or lift the trophy.
+  async function playKnockouts(row, t, nat, list, matchRow, onRound) {
+    const games = []; const slot = h('div', { class: 'ko-slot' }); list.after(slot);
+    for (const k of t.open.ko) {
+      const m = await ntTieEl(slot, t, nat, k); games.push(m);
+      slot.replaceChildren(); list.append(matchRow(m)); if (onRound) onRound(m);
+      await wait(reduceMotion ? 60 : 500);
+      if (m.r === 'L') break;
+    }
+    slot.remove(); settleTourney(row, t, games); save(); renderCard();
+  }
+  function ntTieEl(slot, t, nat, k) {
+    return new Promise(done => {
+      const opp = nationBy(k.opp); const st = ntTieSetup(t.open.my, k.q);
+      const side = (n, away) => h('span', { class: 'race-side' + (away ? ' away' : '') }, ...(away ? [h('span', {}, n.name), h('span', { class: 'flag' }, A.flag(n.code))] : [h('span', { class: 'flag' }, A.flag(n.code)), h('span', {}, n.name)]));
+      const sc = h('b', { class: 'race-sc' }, '0 – 0'); const clock = h('b', { class: 'race-clock' }, "0'"); const bar = h('i', { class: 'race-bar-fill' });
+      const feed = h('ol', { class: 'race-feed' }); const pens = h('div', { class: 'ko-pens' });
+      const gap = Math.round(t.open.my - k.q);
+      const fav = gap >= 4 ? `You're the favourites (${Math.round(t.open.my)} v ${k.q}).` : gap <= -4 ? `They're the favourites (${Math.round(t.open.my)} v ${k.q}). Sitting deep can take it to penalties.` : `It's close (${Math.round(t.open.my)} v ${k.q}).`;
+      const STANCES = [['hold', '🛡️', 'Sit deep', 'Hard to beat'], ['bal', '⚖️', 'Balanced', 'Play your game'], ['push', '⚔️', 'Go for it', 'More men forward'], ['all', '🔥', 'All-out attack', 'Everything forward']];
+      let stance = 'bal'; let running = false; let over = false;
+      const oddsB = h('b', {}, '–'); const oddsBar = h('i', {});
+      const odds = h('div', { class: 'race-odds' }, h('small', {}, 'Chance to go through'), oddsB, h('span', { class: 'race-odds-bar' }, oddsBar));
+      const showOdds = () => { const p = ntTieOdds(st, stance); const pc = Math.round(p * 100); oddsB.textContent = pc + '%'; oddsBar.style.width = pc + '%'; odds.className = 'race-odds ' + (p >= 0.5 ? 'good' : 'bad'); };
+      const say = (txt, cls) => { [...feed.children].forEach(li => li.classList.remove('new')); feed.prepend(h('li', { class: cls + ' new' }, h('span', { class: 'rf-ico' }, { 'race-good': '⚽', 'race-bad': '⚽', 'race-tac': '📋' }[cls] || '⏱️'), h('b', {}, st.min + "'"), h('span', {}, txt))); while (feed.children.length > 4) feed.lastChild.remove(); };
+      const btns = h('div', { class: 'race-stances', role: 'group', 'aria-label': 'Your approach' }, STANCES.map(([key, ico, label, hint]) => h('button', { type: 'button', class: 'race-st' + (key === stance ? ' on' : ''), 'data-k': key, 'aria-pressed': String(key === stance),
+        onclick: () => { if (over) return; stance = key; [...btns.children].forEach(b => { b.classList.toggle('on', b.dataset.k === key); b.setAttribute('aria-pressed', String(b.dataset.k === key)); }); if (running) say(`You switch to: ${label}.`, 'race-tac'); showOdds(); } },
+        h('span', { class: 'rs-ico' }, ico), h('b', {}, label), h('small', {}, hint))));
+      const go = h('button', { type: 'button', class: 'btn race-go' }, '▶ Kick off');
+      const box = h('div', { class: 'ko-tie' },
+        h('div', { class: 'race-board' },
+          h('div', { class: 'race-top' }, h('small', {}, `${t.name} · ${k.round}`), clock),
+          h('div', { class: 'race-bar' }, bar, h('span', { class: 'race-ht' })),
+          h('div', { class: 'race-match mine' }, h('small', { class: 'race-lbl' }, k.round === 'Final' ? 'The final' : 'Knockout'), h('div', { class: 'race-row' }, side(nat), sc, side(opp, true)))),
+        h('p', { class: 'race-intro' }, fav + ' A draw goes to extra time, then penalties.'),
+        h('small', { class: 'race-pick' }, 'Your approach · change it any time'), btns, odds, feed, pens, go);
+      slot.replaceChildren(box); box.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); showOdds();
+      go.onclick = async () => {
+        if (running) return; running = true; go.remove(); say('Kick-off.', '');
+        const tick = reduceMotion ? 20 : 120;
+        while (!ntTieDone(st)) {
+          const g = ntTieStep(st, stance);
+          clock.textContent = st.min + "'"; bar.style.width = Math.min(100, st.min / (st.min > 90 ? 120 : 90) * 100) + '%';
+          g.forEach(x => say(x === 0 ? `GOAL! ${nat.name} score. ${st.g[0]}–${st.g[1]}` : `${opp.name} score. ${st.g[0]}–${st.g[1]}`, x === 0 ? 'race-good' : 'race-bad'));
+          sc.textContent = `${st.g[0]} – ${st.g[1]}`; if (g.length) { sc.classList.remove('pop'); void sc.offsetWidth; sc.classList.add('pop'); }
+          if (g.length || st.min % 5 === 0) showOdds();
+          if (st.min === 45) say('Half-time.', '');
+          if (st.min === 90 && st.g[0] === st.g[1]) { say('Level after 90. Extra time.', 'race-tac'); await wait(reduceMotion ? 100 : 900); }
+          if (st.min >= 80) clock.classList.add('late');
+          await wait(g.length ? tick * 6 : tick);
+        }
+        over = true; [...btns.children].forEach(b => { b.disabled = true; });
+        let so = null;
+        if (st.g[0] === st.g[1]) {
+          clock.textContent = 'Pens'; odds.remove(); so = ntShootout(st.e); say('Still level. Penalties.', 'race-tac');
+          const row1 = h('div', { class: 'ko-pen-row' }, h('span', { class: 'flag' }, A.flag(nat.code))); const row2 = h('div', { class: 'ko-pen-row' }, h('span', { class: 'flag' }, A.flag(opp.code)));
+          pens.replaceChildren(row1, row2);
+          for (let i = 0; i < so.me.length; i++) {
+            row1.append(h('i', { class: so.me[i] ? 'in' : 'miss' }, so.me[i] ? '●' : '✕')); await wait(reduceMotion ? 60 : 650);
+            row2.append(h('i', { class: so.th[i] ? 'in' : 'miss' }, so.th[i] ? '●' : '✕')); await wait(reduceMotion ? 60 : 650);
+          }
+        } else { clock.textContent = st.min > 90 ? 'AET' : 'FT'; odds.remove(); }
+        const res = ntTieResult(st, so); const won = res.r === 'W';
+        const msg = won ? (k.round === 'Final' ? `${nat.name} win the ${t.name}!` : `Through! ${nat.name} beat ${opp.name}${so ? ' on penalties' : ''}.`) : `${opp.name} knock you out${so ? ' on penalties' : ''}.`;
+        box.append(h('div', { class: 'verdict so-result ' + (won ? 'good' : 'bad') }, h('small', {}, k.round), h('b', {}, msg)));
+        if (won && k.round !== 'Final') confetti(30);
+        box.append(h('button', { type: 'button', class: 'btn race-go', onclick: () => done({ round: k.round, opp: k.opp, ...res }) }, won && k.round !== 'Final' ? 'Next round →' : 'Continue'));
+      };
+    });
+  }
   // The World Cup gets its own stage: the host, the draw, a group table, and the road to the final.
-  async function playWorldCup(t, nat, matchRow, verdictMsg, finalNext, row, pp, ROUND_K) {
+  async function playWorldCup(t, nat, matchRow, verdictMsg, finalNext, row, pp, ROUND_K, verdictOf) {
     const desk = $('#desk'); const step = ms => wait(reduceMotion ? 40 : ms);
     const host = t.host ? nationBy(t.host) : null; const grp = t.group || 'A';
     const groupMs = t.path.filter(m => m.round === 'Group'); const ko = t.path.filter(m => m.round !== 'Group');
@@ -3920,9 +4057,13 @@
     // Group stage: three games, then the table.
     const glist = h('ol', { class: 'tour' }); stage.append(h('small', { class: 'wc-label' }, `Group ${grp}`), glist);
     for (const m of groupMs) { glist.append(matchRow(m)); await step(520); }
-    stage.append(wcGroupTable(t, groupMs, ko.length > 0)); if (pp) pp.upTo(0); await step(900);
+    stage.append(wcGroupTable(t, groupMs, ko.length > 0 || !!t.open)); if (pp) pp.upTo(0); await step(900);
     // The knockouts: the road to the final lights up as you go.
-    if (ko.length) {
+    if (t.open) {
+      const klist = h('ol', { class: 'tour' }); stage.append(h('small', { class: 'wc-label' }, 'Knockouts'), klist);
+      await playKnockouts(row, t, nat, klist, matchRow, m => { const stop = road.querySelector(`[data-r="${m.round}"]`); if (stop) stop.classList.add('on', ...(m.r === 'L' ? ['out'] : [])); });
+      Object.assign(verdictMsg, verdictOf());
+    } else if (ko.length) {
       const klist = h('ol', { class: 'tour' }); stage.append(h('small', { class: 'wc-label' }, 'Knockouts'), klist);
       for (const m of ko) {
         const stop = road.querySelector(`[data-r="${m.round}"]`); if (stop) stop.classList.add('on');
