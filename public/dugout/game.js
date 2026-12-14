@@ -28,6 +28,7 @@
     cupMax: 0.07, cupSlope: 0.12,
     cont: [[92, 0.11], [88, 0.045], [83, 0.012], [0, 0.003]], contSmall: [0.03, 0.008],
     shield: [0.09, 0.03],
+    repRoom: [11, 6], // experience lifts your name only to a little above the level you work at (squad + 11, fading over the last 6): beyond that, only results count
     expGain: 2.1,        // steady REP from experience every season in charge, like a player's rating rising with age
     perfGain: 0.55, youngGain: 1.5, // young managers rise fast
     trophyRep: { league: 3, leagueSmall: 1.5, cup: 0.7, continental: 4.5, shield: 1.5 },
@@ -1255,7 +1256,8 @@
     else {
       const P = prestige(L); const prime = clamp((BAL.expEnd - S.mgr.age) / 10, 0, 1);
       const R = BAL.repEvent;
-      let up = BAL.expGain * bg.learn * prime + (S.mgr.age < 52 ? BAL.youngGain * bg.learn : 0);
+      const room = clamp((c.q + BAL.repRoom[0] - S.mgr.rep) / BAL.repRoom[1], 0, 1); // a small club can only make you so famous
+      let up = (BAL.expGain * bg.learn * prime + (S.mgr.age < 52 ? BAL.youngGain * bg.learn : 0)) * room;
       let down = 0; let big = 0;
       const swing = perf * BAL.repSwing * P; if (swing > 0) up += swing * bg.learn; else down += swing;
       won.forEach(t => { const v = { league: R.title * lgPrestige(L), cup: R.cup * lgPrestige(TF || L), continental: A.isSouth(L.c) ? R.libertadores : R.continental, shield: A.isSouth(L.c) ? R.sudamericana : R.shield, playoff: R.playoff * Math.max(lgPrestige(L), 0.3) }[t.type] || 0; if ((t.type === 'league' && (L.top || (!L.up && lgPrestige(L) >= 0.3))) || t.type === 'continental') big += v; else up += v; /* a title in a known league makes your name: the next big job calls */ });
@@ -1499,7 +1501,7 @@
     if (rnd() < (rank <= 3 ? BAL.rivalCup[0] : BAL.rivalCup[1])) won.push({ type: 'cup', name: A.CUPS[RL.c] || 'Cup', league: rc.league, country: RL.c });
     if ((RL.top || RL.cont) && rank <= 3 && rc.q >= 84 && rnd() < BAL.rivalCont + (rc.q - 84) * 0.01) won.push({ type: 'continental', name: A.isSouth(RL.c) ? 'Copa Libertadores' : 'Champions League' });
     won.forEach(t => R.trophies.push({ ...t, age: S.mgr.age - 1, club: rc.name }));
-    const pk = R.peakAge || 56; const drift = S.mgr.age < pk ? BAL.rivalGrow + (R.talent || 0) : S.mgr.age > pk + 6 ? -0.9 : 0.1;
+    const pk = R.peakAge || 56; const drift = S.mgr.age < pk ? (BAL.rivalGrow + (R.talent || 0)) * clamp((rc.q + BAL.repRoom[0] - R.rep) / BAL.repRoom[1], 0, 1) : S.mgr.age > pk + 6 ? -0.9 : 0.1; // like yours, his name only grows past his club through results
     const gain = drift + clamp((ex - rank) * 0.45, -2.5, 2.5) + won.reduce((a, t) => a + ({ league: 3, cup: 1, continental: 4 }[t.type] || 0), 0) + gauss() * 0.8;
     // Like yours, the rival's REP climbs slowly near the top.
     R.rep = clamp(R.rep + (gain > 0 && R.rep > 72 ? gain * clamp((96 - R.rep) / BAL.rivalCap, 0.06, 1) : gain), 30, 94);
@@ -1521,7 +1523,7 @@
     if (R.racePend) { /* nobody moves before the final day */ }
     else if (rank > ex + 4 && rnd() < 0.6) { to = rivalClub(R, R.rep - 6); why = 'Sacked, then hired by'; R.rep = clamp(R.rep - 1.5, 30, 94); }
     else if (leftNow && leftNow !== R.clubId && (R.oldClubs || 0) < BAL.rivalOldMax && Math.abs(club(leftNow).q - R.rep) < 10 && rnd() < BAL.rivalOld) { to = leftNow; why = 'Now in charge of your old club,'; R.oldClubs = (R.oldClubs || 0) + 1; }
-    else if (R.rep > rc.q + 2 && rnd() < (won.length ? 0.45 : 0.18)) { to = rivalClub(R, R.rep + 1); why = 'Poached by'; }
+    else if (R.rep > rc.q + 2 && rnd() < (won.length ? 0.45 : R.rep > rc.q + 6 ? 0.4 : 0.18)) { to = rivalClub(R, R.rep + 1); why = 'Poached by'; } // outgrown his club: bigger ones call
     (R.seasons = R.seasons || []).push({ age: S.mgr.age - 1, clubId: rc.id, league: rc.league, pos: rank, won: won.map(t => t.type), rep: Math.round(R.rep) });
     if (R.path && R.path.length) R.path[R.path.length - 1].to = S.mgr.age - 1;
     if (to) { R.clubId = to; rivalJoin(R, to, S.mgr.age); line += ` ${why} ${club(to).name}.`; R.moves = (R.moves || 0) + 1; }
