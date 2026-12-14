@@ -966,7 +966,8 @@
     // Federations hire proven, older managers: the bigger the nation, the more REP, age and silverware it wants.
     const age = S.mgr.age; const silver = S.trophies.length;
     const ok = n => n.q >= 85 ? r >= n.q - 8 && age >= 50 && silver >= 1 : n.q >= 78 ? r >= n.q - 9 && age >= 47 && silver >= 1 : r >= n.q - 11 && age >= 45;
-    const pool = D.NATIONS.filter(n => (!cur || (n.code !== cur.code && n.q > cur.q + 2)) && ok(n) && r >= BAL.ntRep && n.q >= r - 26);
+    const taken = S.online && otherProfile() && otherProfile().live ? otherProfile().live.nt : null; // online: a nation the other player manages isn't hiring
+    const pool = D.NATIONS.filter(n => n.code !== taken && (!cur || (n.code !== cur.code && n.q > cur.q + 2)) && ok(n) && r >= BAL.ntRep && n.q >= r - 26);
     if (!pool.length) return null;
     const weighted = pool.map(n => ({ n, w: (n.code === S.mgr.nation ? 3 : 1) * (0.5 + rnd()) * (n.q / 80) })).sort((a, b) => b.w - a.w);
     const nat = weighted[0].n;
@@ -1906,7 +1907,7 @@
       if (e.q && S.job) setClub(S.job.clubId, { q: clamp(club(S.job.clubId).q + e.q + dealer, 35, 95) });
       if (e.trust && S.job) S.job.trust = clamp(S.job.trust + e.trust, 0, 100);
       if (e.formation && p.newShape) { S.mgr.formation = p.newShape; if (S.mgr.shapes[S.mgr.shapes.length - 1] !== p.newShape) S.mgr.shapes.push(p.newShape); }
-      if (e.nt) { S.nt = { code: p.ntCode, seasons: 0, tournaments: 0, since: S.mgr.age }; if (!S.ntOrder.includes(p.ntCode)) S.ntOrder.push(p.ntCode); }
+      if (e.nt) { S.nt = { code: p.ntCode, seasons: 0, tournaments: 0, since: S.mgr.age, at: Date.now() }; if (!S.ntOrder.includes(p.ntCode)) S.ntOrder.push(p.ntCode); if (S.online) onlinePublish(); }
       if (e.ultimatum && S.job) S.job.ultimatum = true;
       const ns = o.style || p.newStyle; if (e.style && ns) { S.mgr.signature = ns; S.mgr.phil = ns; S.mgr.tactics = { ...D.IDEAL[ns] }; S.mgr.styles = [...new Set([...(S.mgr.styles || []), ns])]; S.flags.reinvent = true; }
       if (e.caretaker && S.job) { S.job.role = 'head'; S.job.trust = 42; S.job.seasons = 0; S.job.caretaker = true; }
@@ -2314,7 +2315,7 @@
     const t = S.rows.length;
     let me = S.online.ready && S.online.ready.t === t ? S.online.ready
       : { t, since: S.job ? S.job.since || 0 : 0, sab: !S.job, clubId: S.job ? S.job.clubId : null, role: S.job ? S.job.role : null, league: S.job ? club(S.job.clubId).league : null, eff: S.job ? seasonStrength(club(S.job.clubId), S.mid && S.mid.t === t && S.mid.me != null ? 0.94 * S.mid.me + 0.34 * gauss() : null).eff : null, dv: 1,
-        tv: S.mode !== 'simple', bid: S.market && S.market.t === t && S.market.hot ? { mult: S.market.hot.mult, gain: S.market.hot.gain.q, rep: S.mgr.rep, name: S.market.hot.name, at: S.market.hot.at || 0 } : null, intl: intlEntry(t) };
+        tv: S.mode !== 'simple', bid: S.market && S.market.t === t && S.market.hot ? { mult: S.market.hot.mult, gain: S.market.hot.gain.q, rep: S.mgr.rep, name: S.market.hot.name, at: S.market.hot.at || 0 } : null, intl: intlEntry(t), nt: S.nt ? { code: S.nt.code, at: S.nt.at || 0 } : null };
     S.online.ready = me; S.online.awaiting = t; save();
     await onlinePut('r', me); await onlinePublish();
     setOnlineStatus(otherProfile() ? `You're ready · waiting for ${otherName()} (1/2)` : `Waiting for a player to join with code ${S.online.code}`);
@@ -2335,6 +2336,14 @@
         me = { ...me, clubId: cn.id, league: cn.league, eff: seasonStrength(cn).eff, since: S.job.since, moved: true };
         S.online.ready = me; save(); await onlinePut('r', me); await onlinePublish(); renderCard(); renderRival(); renderTable();
       }
+    }
+    // Both took the same national job (offers crossed in the same season): whoever was appointed first keeps it.
+    if (ot && me.nt && ot.nt && me.nt.code === ot.nt.code && S.nt && S.nt.code === me.nt.code) {
+      const iKeep = me.nt.at && ot.nt.at && me.nt.at !== ot.nt.at ? me.nt.at < ot.nt.at : S.online.role === 'host';
+      const nat = nationBy(me.nt.code);
+      if (iKeep) showToast('🏳️', 'You got there first', `${otherName()} wanted the ${nat.name} job too. The federation stuck with you.`);
+      else { S.nt = null; me = { ...me, intl: null, nt: null }; S.online.ready = me; save(); await onlinePut('r', me); await onlinePublish(); renderCard();
+        showToast('📰', 'Too late', `${otherName()} was appointed ${nat.name} manager first. The federation went with them.`); }
     }
     onlineFollow();
     setOnlineStatus('2/2 ready · kick-off');
