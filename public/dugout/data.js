@@ -467,6 +467,37 @@
     ['continents', 'Three Continents', 'Manage clubs on three continents'], ['hundred', 'The Hundred Club', 'Reach 100 points in a league season'], ['invincible', 'Invincibles', 'Go a league season unbeaten'],
     ['thousand', 'A Thousand Games', 'Manage 1,000 games'], ['reinvent', 'Reinvented', 'Change your style of play mid-career'],
   ].map(([id, name, desc]) => ({ id, name, desc }));
+  // Every league and every promotion, then the strange careers in between.
+  const COUNTRY = c => { const n = NATIONS.find(x => x.code === c); return n ? n.name : c; };
+  Object.entries(LEAGUES).forEach(([k, L]) => ACHIEVEMENTS.push({ id: 'lg_' + k, name: `${L.name === 'National' ? 'Championnat National' : L.name} champions`, desc: `Win the league title in ${L.name} (${COUNTRY(L.c)})`, group: 'league' }));
+  Object.entries(LEAGUES).filter(([, L]) => L.up).forEach(([k, L]) => ACHIEVEMENTS.push({ id: 'up_' + k, name: `Up from ${L.name}`, desc: `Win promotion from ${L.name} (${COUNTRY(L.c)})`, group: 'promo' }));
+  [
+    ['bigfive', 'The Big Five', 'Win the league in England, Spain, Italy, Germany and France'], ['conquistador', 'Conquistador', 'Win league titles in three different countries'],
+    ['fullclimb', 'The Full Climb', 'Take one club up from League One, up from the Championship, then win the Premier League'], ['uptochamps', 'Promoted to Champions', 'Win a top-flight title with a club you promoted'],
+    ['miracle', '5000 to 1', 'Win a top-flight title with a club tipped to finish 10th or lower'], ['oldfirm', 'Break the Old Firm', 'Win the Scottish Premiership with anyone but Celtic or Rangers'],
+    ['smallfish', 'Small Fish, Big Pond', 'Win the Champions League with a club from outside the big five leagues'], ['relegated', 'Going Down', 'Get relegated'],
+    ['bottom', 'Wooden Spoon', 'Finish bottom of a league'], ['yoyo', 'Yo-Yo', 'Get relegated and promoted with the same club'],
+    ['tentitles', 'Serial Winner', 'Win ten league titles'], ['threepeat', 'Three-Peat', 'Win the league three seasons in a row with the same club'],
+    ['journeyman', 'Journeyman', 'Be head coach at ten different clubs'], ['younggun', 'Young Gun', 'Win a league title before you turn 40'],
+    ['oldmaster', 'Never Too Old', 'Win a trophy at 70 or older'], ['cupsthree', 'Cup Collector', 'Win domestic cups in three different countries'],
+    ['longshot', 'Against All Odds', 'Qualify for a tournament with less than a 35% chance'], ['dnq', 'Watching From Home', 'Fail to qualify for a tournament'],
+    ['ntsacked', 'Thanks for Nothing', 'Get sacked by a national federation'], ['goldkid', 'Struck Gold', 'Sign an elite wonderkid'],
+    ['flopkid', 'Never Kicked On', 'Sign a wonderkid who turns out to be a flop'], ['sixkids', 'Six Continents', 'Sign a wonderkid from every continent'],
+    ['marquee', 'Marquee Man', 'Sign a marquee player'],
+  ].forEach(([id, name, desc]) => ACHIEVEMENTS.push({ id, name, desc, group: 'odd' }));
 
-  window.DUGOUT_DATA = { MOVED, FORMATIONS, PHILOSOPHIES, BACKGROUNDS, LEAGUES, CLUBS, NATIONS, EVENTS, NT_EVENT, ULTIMATUM, TRAITS, TRAIT_EVENTS, INSTRUCTIONS, IDEAL, LOOK, NICKNAMES, ACHIEVEMENTS };
+  // Sorted into categories for the achievements panel.
+  const ACH_CATS = [
+    ['trophies', '🏆', 'Trophies', 'silverware champions continent double treble shootout finalday hundred invincible tentitles threepeat cupsthree bigfive conquistador home'],
+    ['clubs', '🧭', 'Clubs and journeys', 'promoted escape underdog miracle uptochamps fullclimb oldfirm smallfish globetrotter continents journeyman icon bigmoney'],
+    ['lows', '📉', 'Highs and lows', 'survivor relegated bottom yoyo marathon outontop'],
+    ['career', '⏳', 'Career milestones', 'centurion thousand elite legend moty worldmoty allgoals younggun oldmaster seventyfive rare shapeshifter reinvent'],
+    ['intl', '🌍', 'International', 'world worldcup longshot dnq ntsacked'],
+    ['market', '✍', 'Transfers', 'goldkid flopkid sixkids marquee'],
+    ['league', '🥇', 'Win every league', ''],
+    ['promo', '⬆', 'Go up from every league', ''],
+  ].map(([k, ico, name, ids]) => ({ k, ico, name, ids: ids.split(' ').filter(Boolean) }));
+  ACHIEVEMENTS.forEach(a => { a.cat = a.group === 'league' || a.group === 'promo' ? a.group : (ACH_CATS.find(c => c.ids.includes(a.id)) || ACH_CATS[3]).k; });
+
+  window.DUGOUT_DATA = { MOVED, FORMATIONS, PHILOSOPHIES, BACKGROUNDS, LEAGUES, CLUBS, NATIONS, EVENTS, NT_EVENT, ULTIMATUM, TRAITS, TRAIT_EVENTS, INSTRUCTIONS, IDEAL, LOOK, NICKNAMES, ACHIEVEMENTS, ACH_CATS };
 })();

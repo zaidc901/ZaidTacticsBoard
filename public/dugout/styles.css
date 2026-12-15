@@ -1624,7 +1624,17 @@ body:has(#skip-hint) .toasts { bottom: calc(76px + env(safe-area-inset-bottom, 0
 .hof-score { font: 900 16px var(--display); color: var(--gold); }
 .ach-bar { height: 5px; border-radius: 99px; background: #ffffff10; overflow: hidden; margin: -2px 0 12px; }
 .ach-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--teal), var(--gold)); border-radius: inherit; min-width: 4px; }
-.ach-grid { display: flex; flex-wrap: wrap; gap: 4px; max-height: 168px; overflow: auto; }
+.ach-group { border-top: 1px solid #ffffff0d; }
+.ach-group summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 18px 1fr auto 44px; align-items: center; gap: 8px; padding: 7px 2px; font-size: 11px; }
+.ach-group summary::-webkit-details-marker { display: none; }
+.ach-group summary b { font-weight: 800; color: var(--text, #e2e8f0); }
+.ach-group summary:hover b { color: var(--gold); }
+.ach-group .ach-n { color: var(--muted); font-size: 10px; font-weight: 800; }
+.ach-group.done .ach-n { color: var(--gold); }
+.ach-mini { height: 4px; border-radius: 99px; background: linear-gradient(90deg, var(--gold) var(--p), #ffffff12 var(--p)); }
+.ach-group[open] summary { padding-bottom: 6px; }
+.ach-group .ach-grid { padding: 0 0 10px; }
+.ach-grid { display: flex; flex-wrap: wrap; gap: 4px; max-height: 180px; overflow: auto; }
 .ach { font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 6px; background: #ffffff08; color: var(--dim); }
 .ach.got { background: #fcd34d1c; color: var(--gold); }
 .start-side .online-box { margin: 0; border-radius: 18px; border-color: #3b82f655; background: radial-gradient(260px 140px at 100% 0%, #22c55e1a, transparent 70%), linear-gradient(135deg, #0f1a3a, #111827); }

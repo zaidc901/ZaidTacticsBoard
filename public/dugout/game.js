@@ -37,7 +37,7 @@
     kid: { per: 0.1, cap: 1.5, left: 4 }, // a wonderkid lifts the squad 0.1 for every point he is better than it, up to 1.5, while he grows for four summers
     market: { budget: [1.6, 45, 10.5], carry: 0.5, sell: 0.28, value: 0.75 /* a player's price, as a share of the budget of a club at his level */,
       lvl: { prospect: [-9, -6], starter: [-1, 3], star: [3, 6] }, cap: 92 /* almost nobody is better than this */,
-      gain: [0.5, 0.14, 0.15, 1.3] /* squad gain: base + per rating point above your level, clamped */, grow: 0.75, stack: 0.55 /* each extra signing in one window adds this much less */, churn: 0.85 /* squad lost each summer to departures and age: a good window only replaces it */, dofChurn: 0.35 /* a window your director runs: like-for-like, but a little weaker */, dofAsk: 0.35 /* most summers your director of football runs the window; this often he asks you in */, janAsk: 0.4 /* and this often in January, when the season is on the line */, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, fair: 0.15, generous: 0.3, oddsMax: 0.88 /* paying over the odds helps, but nothing is certain */, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 1.6 /* transfer budget at a big-money club */, starTrust: 8 },
+      gain: [0.6, 0.2, 0.15, 1.8] /* squad gain: base + per rating point above your level, clamped */, grow: 0.75, stack: 0.7 /* each extra signing in one window adds this much less */, churn: 0.85 /* squad lost each summer to departures and age: a good window only replaces it */, dofChurn: 0.35 /* a window your director runs: like-for-like, but a little weaker */, dofAsk: 0.35 /* most summers your director of football runs the window; this often he asks you in */, janAsk: 0.4 /* and this often in January, when the season is on the line */, odds: { prospect: 0.62, starter: 0.55, star: 0.42 }, fair: 0.15, generous: 0.3, oddsMax: 0.88 /* paying over the odds helps, but nothing is certain */, cheeky: 0.85 /* share of the usual odds a lowball bid keeps */, bigMoney: 1.6 /* transfer budget at a big-money club */, starTrust: 8 },
     derbySwing: 1.5, // online: beating the other player in your league's derby lifts your season, and dents theirs
     raceGap: 1.4, raceChance: 0.45, // only a title race this close (squad, form, REP and luck all counted) goes to the final day, and not always
     dynasty: { step: 1.3, keep: 0.65, cap: 3.6, staleFrom: 7, stale: 0.25, staleCap: 2 }, // recent titles put a target on your back (rivals invest, the hunger fades); a very long reign goes stale
@@ -587,8 +587,10 @@
     const r = k => ((hashStr(c.name + k) % 1000) / 1000 - 0.5) * 9;
     const tilt = { defensive: [1, 0, 0], counter: [0, 0.5, 1], possession: [0, 1, 0], press: [0, 0.5, 0.5], direct: [0, -0.5, 1.5] }[c.profile] || [0, 0, 0];
     const d = r('d') + tilt[0], m = r('m') + tilt[1], a = r('a') + tilt[2]; const avg = (d + m + a) / 3;
-    const b = c.u || {}; // signings and sales shift the balance of the squad
-    return { def: d - avg + (b.def || 0), mid: m - avg + (b.mid || 0), att: a - avg + (b.att || 0) };
+    // Signings and sales shift the balance of the squad, not its level: the squad rating is the level, and the units
+    // only say where it is stronger or weaker. Signing for every unit lifts the squad, not all three units above it.
+    const b = c.u || {}; const bu = ['def', 'mid', 'att'].map(k => b[k] || 0); const bm = (bu[0] + bu[1] + bu[2]) / 3; const lean = i => clamp(bu[i] - bm, -5, 5);
+    return { def: d - avg + lean(0), mid: m - avg + lean(1), att: a - avg + lean(2) };
   }
   // Extra match strength from a formation that plays to the squad's strengths (about ±2).
   function shapeBonus(c, f = S.mgr.formation) {
@@ -1248,7 +1250,10 @@
       if (L.down && exp >= L.size - 3 && rank <= L.size - 3) S.flags.escape = true;
       if (rank === 1 && exp >= 5) S.flags.underdog = true;
       if (rank === 1 && L.c === S.mgr.nation) S.flags.home = true;
-      if (tags.includes('up')) { S.flags.promoted = true; S.promotions += 1; }
+      if (tags.includes('up')) { S.flags.promoted = true; S.promotions += 1; (S.promoLog = S.promoLog || []).push({ from: c.league, clubId: c.id, age: S.mgr.age }); }
+      if (tags.includes('down')) (S.downLog = S.downLog || []).push({ from: c.league, clubId: c.id, age: S.mgr.age });
+      if (rank === L.size) S.flags.bottom = true;
+      if (rank === 1 && L.top && exp >= 10) S.flags.miracle = true;
     }
 
     // Reputation & board trust
@@ -1364,6 +1369,7 @@
   function ntApplyJudge(j) {
     const x = j.rep != null ? j.rep : BAL.ntRepJudge[j.k] || 0;
     if (x > 0) addRep(x); else if (x < 0) S.mgr.rep = clamp(S.mgr.rep + x, Math.max(20, S.mgr.peak - BAL.repFloor), 99);
+    if (j.k === 'sacked') S.flags.ntSacked = true;
     if (j.k === 'sacked' && S.nt) S.ntBan = { ...(S.ntBan || {}), [S.nt.code]: S.mgr.age + 8 }; // the federation that sacked you won't call again for years
     if (S.nt) { if (j.k === 'warn') S.nt.warn = 1; else if (j.k !== 'sacked') S.nt.warn = 0; }
     return j.k === 'sacked';
@@ -1400,11 +1406,11 @@
     const Q = tname ? preQ || ntQualify(nat, tname) : null;
     if (tname && !Q.ok) {
       S.nt.pre = null; const rel = ntRel(nat, tname);
-      rec.dnq = { name: tname, code: nat.code, p: Q.p, age: S.mgr.age }; rec.target = ntTargetOf(rel);
+      rec.dnq = { name: tname, code: nat.code, p: Q.p, age: S.mgr.age }; S.flags.dnq = true; rec.target = ntTargetOf(rel);
       rec.judge = ntJudge('Did not qualify', rec.target, nat, rel); rec.dnq.judge = rec.judge; rec.dnq.target = rec.target;
       if (ntApplyJudge(rec.judge)) rec.fired = true;
     } else if (tname) {
-      if (Q.p < 0.6) { rec.qual = Q.p; addRep(BAL.ntQual.rep * (0.6 - Q.p)); } // qualifying as an outsider makes your name
+      if (Q.p < 0.6) { rec.qual = Q.p; if (Q.p < 0.35) S.flags.longshot = true; addRep(BAL.ntQual.rep * (0.6 - Q.p)); } // qualifying as an outsider makes your name
       const world = tname === 'World Cup';
       const field = ntField(nat, world);
       // Online, the tournament was drawn before the season (so both players know how far each side gets).
@@ -1796,7 +1802,35 @@
       continents: new Set(S.stintOrder.filter(id => S.stints[id].role === 'head').map(id => A.confedOf(D.LEAGUES[clubBase(id).league].c))).size >= 3,
       hundred: S.rows.some(r => (r.table || []).some(x => x.pts >= 100)), invincible: S.rows.some(r => (r.table || []).some(x => x.L === 0 && r.role === 'head')),
       thousand: S.totals.P >= 1000, reinvent: !!S.flags.reinvent,
+      ...specificAchievements(),
     };
+  }
+  // The obscure ones: every league, every promotion, and the strange careers in between.
+  function specificAchievements() {
+    const T = S.trophies; const out = {}; const lg = T.filter(t => t.type === 'league' && t.league);
+    const won = new Set(lg.map(t => t.league)); const ups = S.promoLog || []; const downs = S.downLog || [];
+    Object.keys(D.LEAGUES).forEach(k => { out['lg_' + k] = won.has(k); if (D.LEAGUES[k].up) out['up_' + k] = ups.some(u => u.from === k); });
+    const clubName = id => (clubBase(id) || {}).name || '';
+    const titleWith = (id, k) => lg.some(t => t.clubId === id && (!k || t.league === k));
+    out.bigfive = ['ENG1', 'ESP1', 'ITA1', 'GER1', 'FRA1'].every(k => won.has(k));
+    out.conquistador = new Set([...won].map(k => D.LEAGUES[k].c)).size >= 3;
+    out.fullclimb = ups.some(u => u.from === 'ENG3' && ups.some(v => v.from === 'ENG2' && v.clubId === u.clubId && v.age >= u.age) && titleWith(u.clubId, 'ENG1'));
+    out.uptochamps = ups.some(u => lg.some(t => t.clubId === u.clubId && D.LEAGUES[t.league].top && t.age > u.age));
+    out.miracle = !!S.flags.miracle;
+    out.oldfirm = lg.some(t => t.league === 'SCO1' && !['Celtic', 'Rangers'].includes(clubName(t.clubId)));
+    out.smallfish = T.some(t => t.type === 'continental' && t.name === 'Champions League' && t.clubId && !D.LEAGUES[(clubBase(t.clubId) || {}).league || 'ENG1'].top);
+    out.relegated = downs.length > 0; out.bottom = !!S.flags.bottom;
+    out.yoyo = downs.some(d => ups.some(u => u.clubId === d.clubId));
+    out.tentitles = lg.length >= 10;
+    out.threepeat = lg.some(t => lg.some(x => x.clubId === t.clubId && x.age === t.age + 1) && lg.some(x => x.clubId === t.clubId && x.age === t.age + 2));
+    out.journeyman = S.stintOrder.filter(id => S.stints[id].role === 'head').length >= 10;
+    out.younggun = lg.some(t => t.age < 40); out.oldmaster = T.some(t => t.age >= 70);
+    out.longshot = !!S.flags.longshot; out.dnq = !!S.flags.dnq; out.ntsacked = !!S.flags.ntSacked;
+    const sg = S.signings || []; const kids = sg.filter(x => x.kind === 'wonderkid');
+    out.goldkid = kids.some(x => x.tier === 'elite'); out.flopkid = kids.some(x => x.tier === 'flop');
+    out.sixkids = new Set(kids.map(x => x.cont)).size >= 6; out.marquee = sg.some(x => x.kind === 'star');
+    out.cupsthree = new Set(T.filter(t => t.type === 'cup' && t.league).map(t => D.LEAGUES[t.league].c)).size >= 3;
+    return out;
   }
   function checkAchievements() {
     const got = store.get(ACH_KEY) || {}; const fresh = [];
@@ -2086,7 +2120,12 @@
     const n = D.ACHIEVEMENTS.filter(a => got[a.id]).length;
     const ha = $('#hero-ach'); if (ha) ha.replaceChildren(h('b', {}, String(D.ACHIEVEMENTS.length)), ' achievements');
     $('#ach').innerHTML = '';
-    $('#ach').append(h('h3', {}, 'Achievements', h('span', {}, `${n}/${D.ACHIEVEMENTS.length}`)), h('div', { class: 'ach-bar' }, h('i', { style: `width:${Math.round(n / D.ACHIEVEMENTS.length * 100)}%` })), h('div', { class: 'ach-grid' }, D.ACHIEVEMENTS.map(a => h('span', { class: 'ach' + (got[a.id] ? ' got' : ''), title: a.name + ': ' + a.desc }, got[a.id] ? '★ ' : '☆ ', a.name))));
+    $('#ach').append(h('h3', {}, 'Achievements', h('span', {}, `${n}/${D.ACHIEVEMENTS.length}`)), h('div', { class: 'ach-bar' }, h('i', { style: `width:${Math.round(n / D.ACHIEVEMENTS.length * 100)}%` })), ...D.ACH_CATS.map((cat, ci) => { const list = D.ACHIEVEMENTS.filter(a => a.cat === cat.k); const n2 = list.filter(a => got[a.id]).length;
+      // League and promotion lists are long: sorted by country so a country's divisions sit together.
+      const rows = cat.k === 'league' || cat.k === 'promo' ? [...list].sort((x, y) => { const cx = D.LEAGUES[x.id.slice(3)].c, cy = D.LEAGUES[y.id.slice(3)].c; return cx < cy ? -1 : cx > cy ? 1 : x.id < y.id ? -1 : 1; }) : list;
+      return h('details', { class: 'ach-group' + (n2 === list.length ? ' done' : ''), ...(ci === 0 ? { open: '' } : {}) },
+        h('summary', {}, h('span', { class: 'ach-ico' }, cat.ico), h('b', {}, cat.name), h('span', { class: 'ach-n' }, `${n2}/${list.length}`), h('i', { class: 'ach-mini', style: `--p:${Math.round(n2 / list.length * 100)}%` })),
+        h('div', { class: 'ach-grid' }, rows.map(a => h('span', { class: 'ach' + (got[a.id] ? ' got' : ''), title: a.name + ': ' + a.desc }, got[a.id] ? '★ ' : '☆ ', (cat.k === 'league' || cat.k === 'promo') ? A.flag(D.LEAGUES[a.id.slice(3)].c) + ' ' : '', a.name)))); }));
   }
 
   // ---------- Quick setup ----------
