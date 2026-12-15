@@ -1722,3 +1722,15 @@ body:has(#skip-hint) .toasts { bottom: calc(76px + env(safe-area-inset-bottom, 0
 .ko-pen-row i { font-style: normal; font-weight: 900; width: 20px; text-align: center; animation: ko-pen .3s ease; }
 .ko-pen-row i.in { color: #059669; } .ko-pen-row i.miss { color: #dc2626; }
 @keyframes ko-pen { from { transform: scale(1.8); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Federation targets and verdicts */
+.tour-goal { margin: 4px 0 0; font-weight: 800; font-size: 13px; color: #fcd34d; }
+.memo-tour:not(.wc) .dtext { font-weight: 700; }
+.tour-judge { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 13.5px; font-weight: 700; line-height: 1.35; background: #0000000d; }
+.tour-judge.beat, .tour-judge.met, .tour-judge.proud { background: #05966922; color: #065f46; }
+.tour-judge.warn { background: #f59e0b26; color: #92400e; }
+.tour-judge.sacked { background: #dc262624; color: #991b1b; }
+.wc .tour-judge { background: #ffffff14; color: #e2e8f0; }
+.wc .tour-judge.beat, .wc .tour-judge.met, .wc .tour-judge.proud { background: #05966940; color: #d1fae5; }
+.wc .tour-judge.warn { background: #f59e0b38; color: #fde68a; }
+.wc .tour-judge.sacked { background: #dc262640; color: #fecaca; }

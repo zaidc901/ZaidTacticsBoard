@@ -46,6 +46,7 @@
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     offerAim: [2, 6], offerSpread: 5, // offers centre this far below your REP (normally, and fresh from a sacking), give or take this much
     ntChance: 0.08, ntSwitch: 0.15, ntRep: 50,
+    ntTarget: [[87, 'Semi-final'], [82, 'Quarter-final'], [74, 'Round of 16']], ntSackBig: 0.55, ntRepJudge: { beat: 2.5, met: 1, warn: -1, sacked: -2.5, proud: 1 }, // federation targets by how strong you are in the field: met about 55-75% of the time
     moneyChance: 0.18,   // a big-money offer from a rich league joins the window
     ownGrowth: 0.3,      // your own club: extra squad growth every season from the owner's investment
     build: { title: 2, over: 1, under: -0.8, cap: 10 }, // a club you lift raises its own level: titles and overachieving stick, slumps wear it off
@@ -1324,6 +1325,27 @@
   const NT_ORDER = ['Group stage', 'Round of 16', 'Quarter-final', 'Semi-final', 'Final', 'Winners'];
   // Regional tournaments are judged against the region's best side, not the world's.
   const ntField = (nat, world) => (world ? D.NATIONS : D.NATIONS.filter(x => A.confedOf(x.code) === A.confedOf(nat.code)));
+  // How strong you are in this tournament's field: the federation sets its target from it.
+  function ntRel(nat, tname) { const world = tname === 'World Cup'; const field = ntField(nat, world); const topQ = Math.max(...field.map(x => x.q)); return world ? nat.q : nat.q + (BAL.regionalTop - topQ) - (field.length < 6 ? 3 : 0); }
+  const ntTargetOf = rel => (BAL.ntTarget.find(([x]) => rel >= x) || [0, null])[1];
+  const NT_GOAL = { 'Round of 16': 'get out of the group', 'Quarter-final': 'reach the quarter-finals', 'Semi-final': 'reach the semi-finals' };
+  // The federation's verdict on a tournament: praise, a warning, or the sack. A second miss in a row is the end; so is a big miss, more often than not.
+  function ntJudge(stage, target, nat) {
+    const NT = ['Group stage', 'Round of 16', 'Quarter-final', 'Semi-final', 'Final', 'Winners']; const got = NT.indexOf(stage);
+    if (!target) return got >= 2 ? { k: 'proud', text: `No target was set, and you went further than anyone expected. ${nat.name} love you for it.` } : { k: 'none', text: 'No target was set. The federation is happy enough.' };
+    const d = got - NT.indexOf(target); const warned = !!(S.nt && S.nt.warn);
+    if (d >= 2) return { k: 'beat', target, text: `Target smashed. Asked to ${NT_GOAL[target]}, you went much further.` };
+    if (d >= 0) return { k: 'met', target, text: `Target met: ${NT_GOAL[target]}. The federation is pleased.` };
+    if (d === -1 && !warned) return { k: 'warn', target, text: `Target missed: ${NT_GOAL[target]}. The federation backs you, but that's your one warning.` };
+    if (d <= -2 && !warned && rnd() >= BAL.ntSackBig) return { k: 'warn', target, text: `Well short of the target (${NT_GOAL[target]}). You survive, just. One more miss and you're gone.` };
+    return { k: 'sacked', target, text: warned ? `Target missed again (${NT_GOAL[target]}). The ${nat.name} federation has let you go.` : `Far short of the target (${NT_GOAL[target]}). The ${nat.name} federation has let you go.` };
+  }
+  function ntApplyJudge(j) {
+    const x = BAL.ntRepJudge[j.k] || 0;
+    if (x > 0) addRep(x); else if (x < 0) S.mgr.rep = clamp(S.mgr.rep + x, Math.max(20, S.mgr.peak - BAL.repFloor), 99);
+    if (S.nt) { if (j.k === 'warn') S.nt.warn = 1; else if (j.k !== 'sacked') S.nt.warn = 0; }
+    return j.k === 'sacked';
+  }
   function ntScore(nat, tname) {
     const world = tname === 'World Cup'; const field = ntField(nat, world); const topQ = Math.max(...field.map(x => x.q));
     const rel = world ? nat.q : nat.q + (BAL.regionalTop - topQ) - (field.length < 6 ? 3 : 0); // small regions are no shortcut
@@ -1381,7 +1403,8 @@
         else if (rnd() < BAL.autoFinal) rec.stage = 'Winners';
       }
       if (rec.stage === 'Winners') { rec.won = true; addRep(worldOf(rec.tournament)[1]); S.trophies.push({ type: 'world', name: rec.tournament, clubId: null, age: S.mgr.age, nation: nat.code }); S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: S.mgr.age, nation: nat.code }); rec.award = true; }
-      if (!rec.open && ((rec.stage === 'Group stage' && rel >= 80 && rnd() < 0.5) || (rec.stage === 'Round of 16' && rel >= 88 && rnd() < 0.4))) rec.fired = true;
+      rec.target = ntTargetOf(rel);
+      if (!rec.open) { rec.judge = ntJudge(rec.stage, rec.target, nat); if (ntApplyJudge(rec.judge)) rec.fired = true; }
       rec.path = tournamentPath(nat, field, rec.stage);
       if (rec.open) { rec.path = rec.path.filter(m => m.round === 'Group'); const ko = new Set(rec.open.ko.map(k => k.opp)); const used = new Set([...ko, ...rec.path.map(m => m.opp)]); rec.path.forEach(m => { if (ko.has(m.opp)) { const o = field.find(x => x.code !== nat.code && !used.has(x.code)); if (o) { m.opp = o.code; used.add(o.code); } } }); }
       if (I) {
@@ -1460,7 +1483,7 @@
       row.won.push('world'); row.cups.push({ type: 'world', name: t.name }); row.awards.push({ kind: 'intl', name: 'International Manager of the Year' });
       S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep); row.repEnd = Math.round(S.mgr.rep); row.headline = headline(row);
     }
-    if (stage === 'Round of 16' && o.rel >= 88 && rnd() < 0.4 && S.nt && S.nt.code === t.code) { S.nt = null; row.tags.push('ntout'); }
+    if (S.nt && S.nt.code === t.code) { t.judge = ntJudge(stage, t.target || null, nationBy(t.code)); if (ntApplyJudge(t.judge)) { S.nt = null; row.tags.push('ntout'); } row.repEnd = Math.round(S.mgr.rep); }
   }
   function settleOpenTourneys() { (S.rows || []).slice(-3).forEach(row => (row.tourneys || []).forEach(t => { if (t.open) settleTourney(row, t, autoKnockouts(t)); })); }
   function tournamentPath(nat, field, stage) {
@@ -1627,7 +1650,7 @@
       if (S.cycleRace && S.cycleRace.ti == null) Object.assign(S.cycleRace, { ti: row.table.length - 1, age: S.mgr.age, won: r.won.map(t => t.type) });
       r.awards.forEach(a => row.awards.push(a));
       { const wn = worldTick(); if (wn) row.world = wn; }
-      if (S.nt) { const n = simulateNationalSeason(); row.nt = n.code; if (n.path) (row.tourneys = row.tourneys || []).push({ name: n.tournament, code: n.code, stage: n.stage, path: n.path, age: S.mgr.age, host: n.host, group: n.group, open: n.open || null }); if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + (n.open ? 'into the knockouts' : n.stage); if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
+      if (S.nt) { const n = simulateNationalSeason(); row.nt = n.code; if (n.path) (row.tourneys = row.tourneys || []).push({ name: n.tournament, code: n.code, stage: n.stage, path: n.path, age: S.mgr.age, host: n.host, group: n.group, open: n.open || null, target: n.target || null, judge: n.judge || null }); if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + (n.open ? 'into the knockouts' : n.stage); if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
       S.mgr.age += 1;
       if (r.sacked) {
         // A final still to play: a big final, or a cup after a respectable season, becomes win-or-you're-out.
@@ -2174,7 +2197,7 @@
           h('div', { class: 'pills' }, natPill(nat), h('span', { class: 'pill phil' }, D.PHILOSOPHIES[m.phil].name), h('span', { class: 'pill' }, m.formation), m.traits.map(tr => h('span', { class: 'pill pill-trait', tabindex: '0', 'data-tip': D.TRAITS[tr].name + ': ' + D.TRAITS[tr].desc, 'aria-label': D.TRAITS[tr].name + ': ' + D.TRAITS[tr].desc }, D.TRAITS[tr].icon))),
           h('b', { class: 'mc-name' }, fullName()),
           h('div', { class: 'mc-club' }, c ? shield(c, 22) : null, h('span', {}, c ? c.name : roleName()), c ? storyChip(c.id, true) : null, c ? legacyChip(c.id, true) : null, c ? leagueEl(c.league, 16) : null, c ? h('small', {}, roleName()) : null),
-          S.nt ? h('div', { class: 'mc-club mc-nt' }, h('span', { class: 'flag' }, A.flag(S.nt.code)), h('span', {}, nationBy(S.nt.code).name), h('small', {}, (() => { const nx = nextTourney(S.nt.code); return `${nx.in ? 'Next' : 'This summer'}: ${nx.name}${nx.in ? ' · next season' : ''}`; })())) : null),
+          S.nt ? h('div', { class: 'mc-club mc-nt' }, h('span', { class: 'flag' }, A.flag(S.nt.code)), h('span', {}, nationBy(S.nt.code).name), h('small', {}, (() => { const nx = nextTourney(S.nt.code); const tg = ntTargetOf(ntRel(nationBy(S.nt.code), nx.name)); return `${nx.in ? 'Next' : 'This summer'}: ${nx.name}${nx.in ? ' · next season' : ''}${tg ? ' · target: ' + { 'Round of 16': 'last 16', 'Quarter-final': 'quarters', 'Semi-final': 'semis' }[tg] : ''}${S.nt.warn ? ' · ⚠️ on a warning' : ''}`; })())) : null),
         h('div', { class: 'mc-side' }, h('small', {}, 'Age'), h('b', { 'data-k': 'age' }, FMT.age(v.age)), h('small', {}, 'Peak'), h('b', { class: 'peak', title: 'Highest REP of your career' }, String(Math.round(m.peak))), h('small', {}, 'Wage'), h('b', { 'data-k': 'wage', class: 'wage' }, FMT.wage(v.wage)))),
       h('div', { class: 'mc-stats strip' }, statEl('games', 'Games', FMT.games(v.games)), statEl('wins', 'Wins', FMT.wins(v.wins)), statEl('winp', 'Win %', winPct(v)),
         S.job && S.job.role === 'head' && !S.done
@@ -3933,6 +3956,8 @@
       if (pp) { pp.upTo(5); await wait(reduceMotion ? 200 : 1200); await tourneySync(peer, t, 'end'); }
     }
   }
+  const ntGoalLine = t => (t.target ? `🎯 Federation target: ${NT_GOAL[t.target]}.` : t.target === null && 'target' in t ? 'No target set. Do yourself proud.' : 'Your squad, your tournament.');
+  const judgeEl = t => { const j = t.judge; const ico = { beat: '🌟', met: '✅', proud: '🌟', none: '🤝', warn: '⚠️', sacked: '🚪' }[j.k]; return h('p', { class: 'tour-judge ' + j.k }, h('span', {}, ico), h('span', {}, j.text)); };
   async function playOneTournament(row, t, pp) {
     const desk = $('#desk');
     {
@@ -3952,15 +3977,15 @@
       else {
         desk.replaceChildren(h('article', { class: 'memo memo-tour' },
           h('header', {}, h('span', { class: 'stamp' }, t.name), h('small', {}, 'Age ' + t.age)),
-          h('div', { class: 'memo-title' }, h('span', { class: 'flag huge' }, A.flag(t.code)), h('div', {}, h('h3', {}, `${nat.name} at the ${t.name}`), h('p', { class: 'dtext' }, 'Your squad, your tournament.'))),
+          h('div', { class: 'memo-title' }, h('span', { class: 'flag huge' }, A.flag(t.code)), h('div', {}, h('h3', {}, `${nat.name} at the ${t.name}`), h('p', { class: 'dtext' }, ntGoalLine(t)))),
           pp ? pp.el : null, list, res));
         for (const m of t.path) { list.append(matchRow(m)); if (pp) pp.upTo(ROUND_K[m.round] || 0); await wait(reduceMotion ? 40 : 420); }
         if (t.open) { await playKnockouts(row, t, nat, list, matchRow); Object.assign(verdictMsg, verdictOf()); }
         if (pp) { for (let k = 0; k <= 5; k++) { pp.upTo(k); await wait(reduceMotion ? 40 : 380); } }
         res.replaceChildren(h('div', { class: 'verdict tour-' + verdictMsg[1] }, h('small', {}, t.name), h('b', {}, verdictMsg[0])));
         if (t.stage === 'Winners') { confetti(); slam('Champions', 'gold'); } else if (finalNext) slam('Final!', 'gold');
-        if (row.tags.includes('ntout') && !finalNext && t === row.tourneys[row.tourneys.length - 1]) res.append(h('p', { class: 'tour-fired' }, `The ${nat.name} federation has let you go.`));
-        await wait(reduceMotion ? 300 : 1600);
+        if (t.judge && !finalNext) res.append(judgeEl(t)); else if (row.tags.includes('ntout') && !finalNext && t === row.tourneys[row.tourneys.length - 1]) res.append(h('p', { class: 'tour-fired' }, `The ${nat.name} federation has let you go.`));
+        await wait(reduceMotion ? 300 : t.judge ? 2600 : 1600);
       }
     }
   }
@@ -4046,7 +4071,7 @@
       h('div', { class: 'wc-glow', 'aria-hidden': 'true' }),
       h('header', {}, h('span', { class: 'stamp' }, 'World Cup'), h('small', {}, host ? `Hosted by ${host.name} · age ${t.age}` : 'Age ' + t.age)),
       h('div', { class: 'wc-hero' }, h('div', { class: 'wc-trophy', html: A.trophySvg({ type: 'world', name: 'World Cup' }, 72) }),
-        h('div', {}, h('small', { class: 'wc-kicker' }, host ? `${A.flag(host.code)} ${host.name}` : 'The world is watching'), h('h3', {}, `${nat.name} at the World Cup`), h('p', { class: 'dtext' }, 'Every four years, the whole world stops. This time it stops for your team.'))),
+        h('div', {}, h('small', { class: 'wc-kicker' }, host ? `${A.flag(host.code)} ${host.name}` : 'The world is watching'), h('h3', {}, `${nat.name} at the World Cup`), h('p', { class: 'dtext' }, 'Every four years, the whole world stops. This time it stops for your team.'), h('p', { class: 'tour-goal' }, ntGoalLine(t)))),
       pp ? pp.el : null, draw, road, stage, res);
     desk.replaceChildren(memo); memo.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
     // The draw: your group fills in one ball at a time.
@@ -4075,8 +4100,8 @@
     if (t.stage === 'Winners') road.querySelector('[data-r="Winners"]').classList.add('on');
     res.replaceChildren(h('div', { class: 'verdict tour-' + verdictMsg[1] }, h('small', {}, 'World Cup'), h('b', {}, verdictMsg[0])));
     if (t.stage === 'Winners') { memo.classList.add('champions'); confetti(160); slam('World champions', 'gold'); } else if (finalNext) slam('World Cup final!', 'gold');
-    if (row.tags.includes('ntout') && !finalNext && t === row.tourneys[row.tourneys.length - 1]) res.append(h('p', { class: 'tour-fired' }, `The ${nat.name} federation has let you go.`));
-    await wait(reduceMotion ? 300 : 2400);
+    if (t.judge && !finalNext) res.append(judgeEl(t)); else if (row.tags.includes('ntout') && !finalNext && t === row.tourneys[row.tourneys.length - 1]) res.append(h('p', { class: 'tour-fired' }, `The ${nat.name} federation has let you go.`));
+    await wait(reduceMotion ? 300 : t.judge ? 3000 : 2400);
   }
   // A group table that agrees with your results: through means top two.
   function wcGroupTable(t, groupMs, through) {
