@@ -2125,7 +2125,7 @@
       const rows = cat.k === 'league' || cat.k === 'promo' ? [...list].sort((x, y) => { const cx = D.LEAGUES[x.id.slice(3)].c, cy = D.LEAGUES[y.id.slice(3)].c; return cx < cy ? -1 : cx > cy ? 1 : x.id < y.id ? -1 : 1; }) : list;
       return h('details', { class: 'ach-group' + (n2 === list.length ? ' done' : ''), ...(ci === 0 ? { open: '' } : {}) },
         h('summary', {}, h('span', { class: 'ach-ico' }, cat.ico), h('b', {}, cat.name), h('span', { class: 'ach-n' }, `${n2}/${list.length}`), h('i', { class: 'ach-mini', style: `--p:${Math.round(n2 / list.length * 100)}%` })),
-        h('div', { class: 'ach-grid' }, rows.map(a => h('span', { class: 'ach' + (got[a.id] ? ' got' : ''), title: a.name + ': ' + a.desc }, got[a.id] ? '★ ' : '☆ ', (cat.k === 'league' || cat.k === 'promo') ? A.flag(D.LEAGUES[a.id.slice(3)].c) + ' ' : '', a.name)))); }));
+        h('div', { class: 'ach-grid' }, rows.map(a => h('span', { class: 'ach' + (got[a.id] ? ' got' : ''), 'data-ach': a.id, tabindex: '0' }, got[a.id] ? '★ ' : '☆ ', (cat.k === 'league' || cat.k === 'promo') ? A.flag(D.LEAGUES[a.id.slice(3)].c) + ' ' : '', a.name)))); }));
   }
 
   // ---------- Quick setup ----------
@@ -5196,7 +5196,7 @@
         h('section', { class: 'sx-card them' }, h('div', { class: 'sx-head' }, h('b', {}, `${rnm}'s journey`), h('small', {}, `${X.clubs} clubs · ${X.countries} countries`)), journey(X.journey || [])))
       : h('section', { class: 'sx-card' }, h('div', { class: 'sx-head' }, h('b', {}, 'The journey'), h('small', {}, `${S.stintOrder.length} clubs · ${S.countries.length} countries`)), journey(myPath())),
       S.goals ? h('section', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('b', {}, `Career goals · ${S.goals.filter(g => g.done).length}/3`)), h('div', { class: 'goals big' }, S.goals.map(g => h('span', { class: 'goal-chip t' + g.tier + (g.done ? ' done' : '') }, h('i', {}, g.done ? '✓' : '✗'), g.text, h('em', {}, `+${GOAL_REWARD[g.tier]}`))))) : null,
-      (S.careerAch || []).length ? h('section', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('b', {}, 'Achievements this career')), h('div', { class: 'ach-list' }, [...S.careerAch].sort((x, y) => ((S.achAt || {})[x] || {}).season - ((S.achAt || {})[y] || {}).season).map(id => { const a = D.ACHIEVEMENTS.find(x => x.id === id); const at = (S.achAt || {})[id]; return a ? h('span', { class: 'ach got', title: a.desc }, '★ ' + a.name, at ? h('em', {}, `Season ${Math.max(1, at.season)} · age ${at.age}`) : null) : null; }))) : null,
+      (S.careerAch || []).length ? h('section', { class: 'sum-card' }, h('div', { class: 'sc-head' }, h('b', {}, 'Achievements this career')), h('div', { class: 'ach-list' }, [...S.careerAch].sort((x, y) => ((S.achAt || {})[x] || {}).season - ((S.achAt || {})[y] || {}).season).map(id => { const a = D.ACHIEVEMENTS.find(x => x.id === id); const at = (S.achAt || {})[id]; return a ? h('span', { class: 'ach got', 'data-ach': a.id, tabindex: '0' }, '★ ' + a.name, at ? h('em', {}, `Season ${Math.max(1, at.season)} · age ${at.age}`) : null) : null; }))) : null,
       h('div', { class: 'board-handoff' }, miniPitch(m.formation, best ? best.p : '#e2e8f0', best ? best.s : '#0b1220'),
         h('div', {}, h('small', { class: 'eyebrow' }, 'ZaidTacticsBoard'), h('h3', {}, 'Take your system to the board'),
           h('p', { class: 'muted' }, `Opens the tactics board with ${best ? best.name : 'your side'} lined up in your ${m.formation}.`),
@@ -5432,7 +5432,28 @@
   function restart() { if (S && S.online) { if (ONL.conn) ONL.conn.close(); ONL.conn = null; } store.del(S && S.online ? onlineKey() : SAVE_KEY); S = null; renderQuick(); renderStart(); show('s-start'); }
 
   // ---------- Wire up ----------
+  // Hover (or tap) an achievement: what it is and how to get it, in a small card by the chip.
+  function achTips() {
+    const tip = h('div', { class: 'ach-tip', role: 'tooltip' }); document.body.append(tip); let on = null;
+    const hide = () => { tip.classList.remove('on'); on = null; };
+    const show = el => {
+      const a = D.ACHIEVEMENTS.find(x => x.id === el.dataset.ach); if (!a) return; on = el;
+      const at = (store.get(ACH_KEY) || {})[a.id]; const cat = (D.ACH_CATS || []).find(c => c.k === a.cat);
+      tip.replaceChildren(h('small', {}, cat ? `${cat.ico} ${cat.name}` : 'Achievement'), h('b', {}, a.name), h('p', {}, a.desc + '.'),
+        h('em', { class: at ? 'got' : '' }, at ? `★ Unlocked ${new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : '☆ Not unlocked yet'));
+      tip.classList.add('on'); const r = el.getBoundingClientRect(); const w = tip.offsetWidth, hh = tip.offsetHeight;
+      const x = clamp(r.left + r.width / 2 - w / 2, 8, window.innerWidth - w - 8); const above = r.top - hh - 8 > 8;
+      tip.style.left = x + 'px'; tip.style.top = (above ? r.top - hh - 8 : r.bottom + 8) + 'px';
+    };
+    const pick = e => e.target.closest && e.target.closest('[data-ach]');
+    document.addEventListener('mouseover', e => { const el = pick(e); if (el) { if (el !== on) show(el); } else if (on) hide(); });
+    document.addEventListener('focusin', e => { const el = pick(e); if (el) show(el); });
+    document.addEventListener('focusout', e => { if (pick(e)) hide(); });
+    document.addEventListener('click', e => { const el = pick(e); if (el) { if (el === on) hide(); else show(el); } else if (on) hide(); });
+    document.addEventListener('scroll', hide, true);
+  }
   document.addEventListener('DOMContentLoaded', () => {
+    achTips();
     $('#start').addEventListener('click', quickStart);
     $('#q-name').addEventListener('input', e => { quick.name = e.target.value; });
     $('#q-nation').addEventListener('change', e => { quick.nation = e.target.value; });
