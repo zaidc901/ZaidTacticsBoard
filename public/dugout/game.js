@@ -968,7 +968,7 @@
     const age = S.mgr.age; const silver = S.trophies.length;
     const ok = n => n.q >= 85 ? r >= n.q - 8 && age >= 50 && silver >= 1 : n.q >= 78 ? r >= n.q - 9 && age >= 47 && silver >= 1 : r >= n.q - 11 && age >= 45;
     const taken = S.online && otherProfile() && otherProfile().live ? otherProfile().live.nt : null; // online: a nation the other player manages isn't hiring
-    const pool = D.NATIONS.filter(n => n.code !== taken && (!cur || (n.code !== cur.code && n.q > cur.q + 2)) && ok(n) && r >= BAL.ntRep && n.q >= r - 26);
+    const pool = D.NATIONS.filter(n => n.code !== taken && !((S.ntBan || {})[n.code] > S.mgr.age) && (!cur || (n.code !== cur.code && n.q > cur.q + 2)) && ok(n) && r >= BAL.ntRep && n.q >= r - 26);
     if (!pool.length) return null;
     const weighted = pool.map(n => ({ n, w: (n.code === S.mgr.nation ? 3 : 1) * (0.5 + rnd()) * (n.q / 80) })).sort((a, b) => b.w - a.w);
     const nat = weighted[0].n;
@@ -1343,6 +1343,7 @@
   function ntApplyJudge(j) {
     const x = BAL.ntRepJudge[j.k] || 0;
     if (x > 0) addRep(x); else if (x < 0) S.mgr.rep = clamp(S.mgr.rep + x, Math.max(20, S.mgr.peak - BAL.repFloor), 99);
+    if (j.k === 'sacked' && S.nt) S.ntBan = { ...(S.ntBan || {}), [S.nt.code]: S.mgr.age + 8 }; // the federation that sacked you won't call again for years
     if (S.nt) { if (j.k === 'warn') S.nt.warn = 1; else if (j.k !== 'sacked') S.nt.warn = 0; }
     return j.k === 'sacked';
   }
@@ -1481,6 +1482,7 @@
       S.trophies.push({ type: 'world', name: t.name, clubId: null, age: t.age, nation: t.code });
       S.awards.push({ kind: 'intl', name: 'International Manager of the Year', age: t.age, nation: t.code });
       row.won.push('world'); row.cups.push({ type: 'world', name: t.name }); row.awards.push({ kind: 'intl', name: 'International Manager of the Year' });
+      if (t.name === 'World Cup' && rnd() < 0.4) { const wa = { kind: 'world', name: 'World Manager of the Year', age: t.age }; S.awards.push(wa); row.awards.push(wa); }
       S.mgr.peak = Math.max(S.mgr.peak, S.mgr.rep); row.repEnd = Math.round(S.mgr.rep); row.headline = headline(row);
     }
     if (S.nt && S.nt.code === t.code) { t.judge = ntJudge(stage, t.target || null, nationBy(t.code)); if (ntApplyJudge(t.judge)) { S.nt = null; row.tags.push('ntout'); } row.repEnd = Math.round(S.mgr.rep); }
@@ -1650,7 +1652,7 @@
       if (S.cycleRace && S.cycleRace.ti == null) Object.assign(S.cycleRace, { ti: row.table.length - 1, age: S.mgr.age, won: r.won.map(t => t.type) });
       r.awards.forEach(a => row.awards.push(a));
       { const wn = worldTick(); if (wn) row.world = wn; }
-      if (S.nt) { const n = simulateNationalSeason(); row.nt = n.code; if (n.path) (row.tourneys = row.tourneys || []).push({ name: n.tournament, code: n.code, stage: n.stage, path: n.path, age: S.mgr.age, host: n.host, group: n.group, open: n.open || null, target: n.target || null, judge: n.judge || null }); if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + (n.open ? 'into the knockouts' : n.stage); if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
+      if (S.nt) ntSeasonInto(row);
       S.mgr.age += 1;
       if (r.sacked) {
         // A final still to play: a big final, or a cup after a respectable season, becomes win-or-you're-out.
@@ -1685,13 +1687,18 @@
     return row;
   }
 
+  // A season with your national team, written into this row of the career table.
+  function ntSeasonInto(row) { const n = simulateNationalSeason(); row.nt = n.code; if (n.path) (row.tourneys = row.tourneys || []).push({ name: n.tournament, code: n.code, stage: n.stage, path: n.path, age: S.mgr.age, host: n.host, group: n.group, open: n.open || null, target: n.target || null, judge: n.judge || null }); if (n.stage) row.ntStage = (n.tournament ? n.tournament + ': ' : '') + (n.open ? 'into the knockouts' : n.stage); if (n.won) { row.won.push('world'); row.cups.push({ type: 'world', name: n.tournament }); } if (n.award) row.awards.push({ kind: 'intl', name: 'International Manager of the Year' }); if (n.fired) { S.nt = null; row.tags.push('ntout'); } }
   function sabbaticalYear() {
     const startAge = S.mgr.age; const bg = D.BACKGROUNDS[S.mgr.bg];
     const before = Math.round(S.mgr.rep);
     S.mgr.rep = clamp(S.mgr.rep + 1.6 * bg.learn * clamp((99 - S.mgr.rep) / 32, 0.1, 1), 20, 99);
-    S.mgr.age += 1;
     const row = { age: startAge, sabbatical: true, rep: before, repEnd: Math.round(S.mgr.rep), P: 0, W: 0, D: 0, L: 0, won: [], cups: [], awards: [], table: [], tags: [], seasons: 1 };
-    row.headline = pick([`${lastName()} spotted studying training sessions across Europe`, `${lastName()} takes a year out to recharge`, `Sabbatical: ${lastName()} writes a coaching book`]);
+    const ntHere = S.nt ? nationBy(S.nt.code) : null;
+    if (S.nt) { ntSeasonInto(row); row.repEnd = Math.round(S.mgr.rep); } // no club, but your country still needs you: a full-time year with the national team
+    S.mgr.age += 1;
+    if (S.cycleFinal) { S.finalQ = [{ ...S.cycleFinal, age: S.mgr.age - 1, rowIndex: S.rows.length }]; S.cycleFinal = null; } // a national final to play
+    row.headline = ntHere ? `${lastName()} works full-time with ${ntHere.name} between club jobs` : pick([`${lastName()} spotted studying training sessions across Europe`, `${lastName()} takes a year out to recharge`, `Sabbatical: ${lastName()} writes a coaching book`]);
     if (S.rival && !S.online) { rivalTick(); row.rival = S.rival.news; }
     { const wn = worldTick(); if (wn) row.world = wn; }
     S.rows.push(row);
@@ -2239,7 +2246,7 @@
   function rowEl(r, fresh) {
     const delta = (r.repEnd ?? r.rep) - r.rep;
     const repCell = h('td', { class: 'rep-cell' }, h('b', {}, String(r.repEnd ?? r.rep)), delta ? h('small', { class: delta > 0 ? 'up' : 'down' }, (delta > 0 ? '+' : '') + delta) : null);
-    if (r.sabbatical) return h('tr', { class: 'sab' + (fresh ? ' fresh' : ''), title: r.headline }, h('td', { class: 'age' }, String(r.age)), h('td', {}, h('span', { class: 'cl' }, h('span', { class: 'cl-ico' }, '🌴'), h('span', { class: 'cl-name' }, 'Sabbatical'))), h('td', {}, '–'), h('td', {}, '–'), h('td', {}, '–'), h('td', { class: 'wins' }, '–'), repCell, h('td'));
+    if (r.sabbatical) return h('tr', { class: 'sab' + (fresh ? ' fresh' : ''), title: r.headline }, h('td', { class: 'age' }, String(r.age)), h('td', {}, h('span', { class: 'cl' }, ...(r.nt ? [h('span', { class: 'flag' }, A.flag(r.nt)), h('span', { class: 'cl-name' }, nationBy(r.nt).name + ' (full-time)')] : [h('span', { class: 'cl-ico' }, '🌴'), h('span', { class: 'cl-name' }, 'Sabbatical')]))), h('td', {}, '–'), h('td', {}, '–'), h('td', {}, '–'), h('td', { class: 'wins' }, '–'), repCell, h('td', {}, (r.won || []).includes('world') ? '🏆' : ''));
     const seasons = r.table || [];
     // A title race still to be played on the final day: no position, points or grade until it is decided.
     const ri = S.rows.indexOf(r); const rq = (S.pending && S.pending.kind === 'race' && S.pending.race) || S.raceQ;
