@@ -670,7 +670,7 @@ test('tournaments follow one calendar: the same summers for everyone, however lo
     const S = G.state; S.job = { clubId: D.CLUBS[0].id, role: 'head', trust: 60 };
     for (let t = 0; t < hired; t++) S.rows.push({});
     S.nt = { code: 'FRA', seasons: 0, tournaments: 0 };
-    for (let t = hired; t < 9; t++) { S.nt = S.nt || { code: 'FRA', seasons: 0, tournaments: 0 }; S.mgr.age = 40 + t; const r = G.natSeason(); const name = r.tournament || null; const key = t; if (seen[key] === undefined) seen[key] = name; else assert.equal(name, seen[key], `season ${t} hired at ${hired}`); S.rows.push({}); }
+    for (let t = hired; t < 9; t++) { S.nt = S.nt || { code: 'FRA', seasons: 0, tournaments: 0 }; S.mgr.age = 40 + t; const r = G.natSeason(); const name = r.tournament || (r.dnq && r.dnq.name) || null; const key = t; if (seen[key] === undefined) seen[key] = name; else assert.equal(name, seen[key], `season ${t} hired at ${hired}`); S.rows.push({}); }
   }
   assert.equal(seen[1], 'World Cup'); assert.equal(seen[5], 'World Cup'); assert.equal(seen[3], 'European Championship'); assert.equal(seen[2], null);
 });

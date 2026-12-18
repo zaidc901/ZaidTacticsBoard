@@ -456,7 +456,7 @@
   // Achievements persist across careers.
   const ACHIEVEMENTS = [
     ['silverware', 'Silverware', 'Win your first trophy'], ['champions', 'Champions', 'Win a league title'], ['continent', 'Kings of the Continent', 'Win the Champions League or Libertadores'],
-    ['double', 'The Double', 'League and cup in the same season'], ['treble', 'The Treble', 'League, cup and continental title in one season'], ['promoted', 'Going Up', 'Win promotion'],
+    ['double', 'The Double', 'League and cup in the same season'], ['treble', 'The Treble', 'League, cup and a continental trophy (either one) in the same season'], ['promoted', 'Going Up', 'Win promotion'],
     ['escape', 'Great Escape', 'Survive at a club tipped for relegation'], ['underdog', 'Fairytale', 'Win a title with a club expected to finish 5th or lower'], ['world', 'International Glory', 'Win a tournament with a national team'],
     ['globetrotter', 'Globetrotter', 'Manage in four different countries'], ['icon', 'One-Club Icon', 'Spend 10 seasons at one club'], ['survivor', 'Survivor', 'Get sacked three times and keep going'],
     ['centurion', 'Five Hundred', 'Win 500 games'], ['elite', 'Elite', 'Reach 80 REP'], ['legend', 'Living Legend', 'Reach 95 REP'],
@@ -478,7 +478,7 @@
     ['smallfish', 'Small Fish, Big Pond', 'Win the Champions League with a club from outside the big five leagues'], ['relegated', 'Going Down', 'Get relegated'],
     ['bottom', 'Wooden Spoon', 'Finish bottom of a league'], ['yoyo', 'Yo-Yo', 'Get relegated and promoted with the same club'],
     ['tentitles', 'Serial Winner', 'Win ten league titles'], ['threepeat', 'Three-Peat', 'Win the league three seasons in a row with the same club'],
-    ['journeyman', 'Journeyman', 'Be head coach at ten different clubs'], ['younggun', 'Young Gun', 'Win a league title before you turn 40'],
+    ['journeyman', 'Journeyman', 'Be head coach at ten different clubs'], ['younggun', 'Young Gun', 'Win a league title before you turn 43'],
     ['oldmaster', 'Never Too Old', 'Win a trophy at 70 or older'], ['cupsthree', 'Cup Collector', 'Win domestic cups in three different countries'],
     ['longshot', 'Against All Odds', 'Qualify for a tournament with less than a 35% chance'], ['dnq', 'Watching From Home', 'Fail to qualify for a tournament'],
     ['ntsacked', 'Thanks for Nothing', 'Get sacked by a national federation'], ['goldkid', 'Struck Gold', 'Sign an elite wonderkid'],

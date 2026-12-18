@@ -42,6 +42,7 @@
     raceGap: 1.4, raceChance: 0.45, // only a title race this close (squad, form, REP and luck all counted) goes to the final day, and not always
     dynasty: { step: 1.3, keep: 0.65, cap: 3.6, staleFrom: 7, stale: 0.25, staleCap: 2 }, // recent titles put a target on your back (rivals invest, the hunger fades); a very long reign goes stale
     parity: { USA1: 0.45, MEX1: 0.4, BRA1: 0.3, ARG1: 0.3 }, // leagues settled by play-offs: the best side often doesn't lift the title
+    unbeaten: [5, 0.006, 0.06], // a champion this far clear of the best rival can go the league season unbeaten: +0.6% per point beyond, up to 6%
     titleHold: 0.35, titleGap: 0.07, titleMax: 0.85, // a side that tops the table holds on: often pipped when it's neck and neck, rarely with a big lead
     hireAbove: 5, reach: [6, 14], reachChance: 0.38,
     offerAim: [2, 6], offerSpread: 5, // offers centre this far below your REP (normally, and fresh from a sacking), give or take this much
@@ -1144,20 +1145,20 @@
     const M0 = !O && S.mid && S.mid.t === S.rows.length && S.mid.me != null ? S.mid : null;
     let { mgrBonus, eff } = seasonStrength(c, M0 ? 0.94 * M0.me + 0.34 * gauss() : null); // the run-in follows on from your first half
     if (O && O.myEff != null) eff = O.myEff; // the strength you sent before the season
-    let rank;
+    let rank; let lead = 0; // lead: how far clear of the best rival this season (a runaway champion piles up points)
     if (O) {
       // Both players see the same table: the other clubs' luck comes from a shared seed, and the other player's club uses their own strength.
       const ot = O.other && !O.other.sab && !O.other.done && O.other.clubId && O.other.clubId !== c.id && O.other.league === c.league ? O.other : null;
       const g = seededGauss(`${O.seed}|${O.t}|${c.league}`);
       const rs = sharedRivals(c, ot && ot.clubId).map(q => q + g() * BAL.rivalNoise);
-      rank = 1 + rs.filter(q => q > eff).length + (ot && ot.eff > eff ? 1 : 0);
+      rank = 1 + rs.filter(q => q > eff).length + (ot && ot.eff > eff ? 1 : 0); lead = eff - Math.max(...rs, ot && ot.eff != null ? ot.eff : -Infinity);
       if (rank === 1 && !ot && rnd() > titleHold(eff, rs)) rank = 2;
       if (O.copy) rank = O.copy.rank; // the same club as the other player: their season is your season
     } else {
       // Every rival has its own season; you finish where your strength lands among them.
       const rq = leagueRivals(c); const mz = S.mid && S.mid.t === S.rows.length && S.mid.z && S.mid.z.length === rq.length ? S.mid.z : null;
       const rs = rq.map((q, i) => q + BAL.rivalNoise * (mz ? 0.94 * mz[i] + 0.34 * gauss() : gauss())); // the run-in follows on from Christmas
-      rank = 1 + rs.filter(q => q > eff).length;
+      rank = 1 + rs.filter(q => q > eff).length; lead = eff - Math.max(...rs);
       // Neck and neck: the title goes to the final day, which you play. Until then, you're second.
       const gap = eff - Math.max(-Infinity, ...rs); const close = Math.abs(gap) < BAL.raceGap; const side = close && rank === 1 ? 'ahead' : close && rank === 2 ? 'behind' : null;
       if (side && S.lastOfCycle !== false && !assistant && S.mode !== 'simple' && !S.cycleRace && !S.raceQ && rnd() < BAL.raceChance) {
@@ -1212,9 +1213,12 @@
     if (O && O.copy) { won.length = 0; O.copy.won.forEach(t => won.push({ ...t })); const lf = (O.copy.fins || []).find(e => e.play && e.clubId === c.id); if (lf) S.online.follow = { t: O.t, key: lf.key, same: true, fin: { ...lf.t, clubId: c.id } }; }
     // League record follows the finishing position; cup and continental games add to the totals.
     const LG = L.games;
-    const ppg = clamp(2.25 - (rank - 1) / (L.size - 1) * 1.6 + gauss() * 0.05, 0.45, 2.3);
-    const lD = clamp(Math.round(LG * (0.2 + rnd() * 0.1)), 0, LG);
-    const lW = clamp(Math.round((ppg * LG - lD) / 3), 0, LG - lD); const lL = LG - lW - lD;
+    const runaway = rank === 1 ? clamp(lead, 0, 12) : 0; // champions who are far clear of the rest win more and lose less
+    const ppg = clamp(2.25 - (rank - 1) / (L.size - 1) * 1.6 + runaway * 0.02 + gauss() * 0.05, 0.45, 2.3 + runaway * 0.02);
+    let lD = clamp(Math.round(LG * (0.2 + rnd() * 0.1)), 0, LG);
+    let lW = clamp(Math.round((ppg * LG - lD) / 3), 0, LG - lD); let lL = LG - lW - lD;
+    if (lL < 1 && LG > 0) { lL = 1; if (lD > 0) lD -= 1; else lW -= 1; } // someone always beats you once, unless...
+    if (runaway > BAL.unbeaten[0] && rnd() < Math.min(BAL.unbeaten[2], (runaway - BAL.unbeaten[0]) * BAL.unbeaten[1])) { lD += lL; lL = 0; } // an unbeaten season: only for a champion far ahead of everyone
     const extra = games - LG; const eW = Math.round(extra * winPct); const eD = Math.round((extra - eW) * 0.35);
     const W = lW + eW; const Dr = lD + eD; const Lo = games - W - Dr;
     const table = { pos: rank, pts: lW * 3 + lD - (worldPenalty(c) ? 10 : 0), W: lW, D: lD, L: lL, size: L.size, key: c.league, down: !!L.down && rank > L.size - 3, up: !!L.up && rank <= 2 };
@@ -1253,7 +1257,7 @@
       if (tags.includes('up')) { S.flags.promoted = true; S.promotions += 1; (S.promoLog = S.promoLog || []).push({ from: c.league, clubId: c.id, age: S.mgr.age }); }
       if (tags.includes('down')) (S.downLog = S.downLog || []).push({ from: c.league, clubId: c.id, age: S.mgr.age });
       if (rank === L.size) S.flags.bottom = true;
-      if (rank === 1 && L.top && exp >= 10) S.flags.miracle = true;
+      if (rank === 1 && !L.up && exp >= 10) S.flags.miracle = true;
     }
 
     // Reputation & board trust
@@ -1788,10 +1792,15 @@
   }
 
   // ---------- Achievements & legacy ----------
+  // Trophies won by one club in one season, however they were won (a final played later, the final day): a double or treble counts.
+  function seasonHas(types) {
+    const by = {}; S.trophies.forEach(x => { if (!x.clubId) return; const k = x.clubId + '|' + x.age; (by[k] = by[k] || new Set()).add(x.type); });
+    return Object.values(by).some(set => types.every(ty => set.has(ty)));
+  }
   function earnedAchievements() {
     const t = S.trophies.map(x => x.type); const longest = Math.max(0, ...Object.values(S.stints).map(s => s.seasons || 0));
     return {
-      silverware: S.trophies.length > 0, champions: t.includes('league'), continent: t.includes('continental'), double: !!S.flags.double, treble: !!S.flags.treble,
+      silverware: S.trophies.length > 0, champions: t.includes('league'), continent: t.includes('continental'), double: !!S.flags.double || seasonHas(['league', 'cup']), treble: !!S.flags.treble || seasonHas(['league', 'cup', 'continental']) || seasonHas(['league', 'cup', 'shield']),
       promoted: !!S.flags.promoted, escape: !!S.flags.escape, underdog: !!S.flags.underdog, world: t.includes('world'), globetrotter: S.countries.length >= 4,
       icon: longest >= 12, survivor: S.sackCount >= 3, centurion: S.totals.W >= 500, elite: S.mgr.peak >= 80, legend: S.mgr.peak >= 95,
       shapeshifter: new Set(S.mgr.shapes).size >= 4, home: !!S.flags.home, marathon: S.mgr.age >= MAX_AGE && S.sackCount === 0,
@@ -1824,7 +1833,7 @@
     out.tentitles = lg.length >= 10;
     out.threepeat = lg.some(t => lg.some(x => x.clubId === t.clubId && x.age === t.age + 1) && lg.some(x => x.clubId === t.clubId && x.age === t.age + 2));
     out.journeyman = S.stintOrder.filter(id => S.stints[id].role === 'head').length >= 10;
-    out.younggun = lg.some(t => t.age < 40); out.oldmaster = T.some(t => t.age >= 70);
+    out.younggun = lg.some(t => t.age < 43); out.oldmaster = T.some(t => t.age >= 70);
     out.longshot = !!S.flags.longshot; out.dnq = !!S.flags.dnq; out.ntsacked = !!S.flags.ntSacked;
     const sg = S.signings || []; const kids = sg.filter(x => x.kind === 'wonderkid');
     out.goldkid = kids.some(x => x.tier === 'elite'); out.flopkid = kids.some(x => x.tier === 'flop');
@@ -2009,7 +2018,7 @@
     if (S.job && S.job.clubId === r.clubId && S.job.role === 'head') { S.job.trust = clamp(S.job.trust + 28, 0, 100); setClub(r.clubId, { lastRank: 1 }); S.job.streak = (S.job.streak || 0) + 1; }
     const ws = r.won || [];
     if (ws.includes('cup')) S.flags.double = true; if (ws.includes('cup') && ws.includes('continental')) S.flags.treble = true;
-    if (L.c === S.mgr.nation) S.flags.home = true; if (r.exp >= 5) S.flags.underdog = true;
+    if (L.c === S.mgr.nation) S.flags.home = true; if (r.exp >= 5) S.flags.underdog = true; if (!L.up && r.exp >= 10) S.flags.miracle = true;
     S.flags.finalday = true;
     if (row) { row.repEnd = Math.round(S.mgr.rep); row.headline = headline(row); }
   }
